@@ -7,6 +7,19 @@ function item(id: string, groupId?: string) {
 }
 
 describe("QuestionFocusPage", () => {
+  it("activates a question once and leaves embedded controls independent", () => {
+    const activate = vi.fn();
+    const answer = vi.fn();
+    render(<QuestionFocusPage items={[{ ...item("1"), node: <button type="button" onClick={answer}>정답 보기</button> }]} onActivateQuestion={activate} />);
+    fireEvent.click(screen.getByRole("button", { name: "정답 보기" }));
+    expect(answer).toHaveBeenCalledOnce();
+    expect(activate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "1번 문항 선택" }));
+    expect(activate).toHaveBeenCalledExactlyOnceWith("1");
+    fireEvent.click(screen.getByRole("button", { name: "1번 문항 선택" }).parentElement!);
+    expect(activate).toHaveBeenCalledTimes(2);
+  });
+
   it("packs ordinary questions in pairs and keeps an odd final question alone", () => {
     render(<QuestionFocusPage items={[item("1"), item("2"), item("3"), item("4"), item("5")]} />);
     expect(screen.getByLabelText("집중 보기 1페이지")).toHaveTextContent("1");

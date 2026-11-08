@@ -1,0 +1,4 @@
+.concept-relationship-list { display: grid; padding: 0; list-style: none; }
+.concept-relationship-list > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line-subtle); }
+.concept-relationship-list li { overflow-wrap: anywhere; }
+.concept-relationship-list button { text-align: left; white-space: normal; }

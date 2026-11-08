@@ -1,3 +1,4 @@
+import QuestionMoveStatus from "../../../components/QuestionMoveStatus";
 import { getEntryTitle } from "../../../utils/entry";
 import AssessmentCard from "../../import/vision/AssessmentCard";
 import { publishStudySelection } from "../../study-ai/activeSelection";
@@ -357,6 +358,7 @@ export default function EntryDetail({
   const pendingSheetQuestionScrollRef = useRef<string | null>(null);
   const sheetSearchTriggerRef = useRef<HTMLButtonElement>(null);
   const sheetSearchInputRef = useRef<HTMLInputElement>(null);
+  const restoreSheetSearchFocus = useRef(false);
 
   const updateViewPreference = useCallback(<K extends keyof ViewPreferences>(key: K, value: ViewPreferences[K]) => {
     if (key === "sheetLayout") setSheetLayout(value as SheetLayout);
@@ -545,20 +547,19 @@ export default function EntryDetail({
   if (previousSearchKey !== searchKey) { setPreviousSearchKey(searchKey); setActiveSearchIndex(0); }
 
   useEffect(() => {
-    if (!sheetSearchOpen) return undefined;
+    if (!sheetSearchOpen) {
+      if (restoreSheetSearchFocus.current) sheetSearchTriggerRef.current?.focus();
+      restoreSheetSearchFocus.current = false;
+      return;
+    }
     const frame = window.requestAnimationFrame(() => sheetSearchInputRef.current?.focus());
-    const closeSearch = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSheetSearchOpen(false);
-        sheetSearchTriggerRef.current?.focus();
-      }
-    };
-    document.addEventListener("keydown", closeSearch);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener("keydown", closeSearch);
-    };
+    return () => window.cancelAnimationFrame(frame);
   }, [sheetSearchOpen]);
+
+  const closeSheetSearch = () => {
+    restoreSheetSearchFocus.current = true;
+    setSheetSearchOpen(false);
+  };
 
   useEffect(() => {
     if (!isSheet || detailViewMode !== "paper") return undefined;
@@ -1459,12 +1460,15 @@ export default function EntryDetail({
           <div className="problem-sheet-primary-toolbar" aria-label="문제지 도구 모음">
             <span className="problem-sheet-primary-title">{getEntryTitle(entry)}</span>
             <div className="problem-sheet-primary-controls">
+              <div className="problem-sheet-command-group" role="group" aria-label="시험과 표시">
               {onStartExam && <button type="button" className="ui-button ui-button--primary" onClick={() => { rememberReading(); onStartExam?.(); }}>{startExamLabel}</button>}
               {onStartRealExam && <button type="button" className="ui-button ui-button--secondary" onClick={() => { rememberReading(); onStartRealExam?.(); }}>{startRealExamLabel}</button>}
               <div className="problem-sheet-display-mode" role="group" aria-label="문제지 표시 방식">
                 <button type="button" className={(showOriginalStudy ? "exam" : problemSheetDisplayMode) === "questions" ? "active" : ""} aria-pressed={!showOriginalStudy && problemSheetDisplayMode === "questions"} onClick={() => changeProblemSheetDisplayMode("questions")}>문항별</button>
                 <button type="button" data-testid="problem-sheet-display-exam" className={(showOriginalStudy ? "exam" : problemSheetDisplayMode) === "exam" ? "active" : ""} aria-pressed={showOriginalStudy || problemSheetDisplayMode === "exam"} onClick={() => changeProblemSheetDisplayMode("exam")}>{entry.sourcePageImages?.length ? "원본 시험지" : "텍스트 시험지"}</button>
               </div>
+              </div>
+              <div className="problem-sheet-command-group" role="group" aria-label="문항 도구">
               {embeddedSheetReading && questionAnchors.length > 0 && <button type="button" className="btn-secondary btn-sm" aria-expanded={sheetTocOpen} aria-controls="sheet-question-toc" onClick={() => setSheetTocOpen(value => !value)}>문항 목록</button>}
               <button type="button" className={`btn-icon ${selectionMode ? "active" : ""}`} aria-pressed={selectionMode} onClick={() => setSelectionMode((value) => {
                 const next = !value;
@@ -1474,8 +1478,43 @@ export default function EntryDetail({
                 }
                 return next;
               })}>선택</button>
-              {sheetSearchOpen ? (
-                <div id="problem-sheet-search" className="sheet-search sheet-search--inline">
+              <button ref={sheetSearchTriggerRef} type="button" className="btn-icon" aria-label="시험지 검색" title="시험지 검색" aria-expanded={sheetSearchOpen} aria-controls={sheetSearchOpen ? "problem-sheet-search" : undefined} onClick={() => sheetSearchOpen ? closeSheetSearch() : setSheetSearchOpen(true)}><Search size={17} aria-hidden="true" /></button>
+              </div>
+              <div className="problem-sheet-command-group" role="group" aria-label="기타 작업">
+              <Menu label="더보기" triggerAriaLabel="문제지 더보기" className="detail-more-menu problem-sheet-actions-menu">
+                <div role="group" aria-label="보기" data-menu-group="보기">
+                  <button type="button" onClick={() => handleStudyModeChange("solution")}>해설지</button>
+                  <button type="button" onClick={() => handleStudyModeChange("learning")}>특강</button>
+                  <button type="button" onClick={() => handleStudyModeChange("analysis")}>분석</button>
+                  {isFocusable && <button type="button" onClick={openFocusMode}>집중 보기</button>}
+                  <button type="button" onClick={() => setQuickViewSettingsRequested(true)}>보기 설정</button>
+                </div>
+                <div role="group" aria-label="내보내기" data-menu-group="내보내기">
+                  <button type="button" onClick={() => openExportHub()}>공유·내보내기</button>
+                  <button type="button" onClick={() => onOpenPrint ? onOpenPrint() : openExportHub("exam-pdf")}>인쇄</button>
+                </div>
+                <div role="group" aria-label="편집" data-menu-group="편집">
+                  {onQuickGptSolution && <button type="button" onClick={onQuickGptSolution}>GPT 해설</button>}
+                  <button type="button" onClick={onEdit}>수정</button>
+                  {onTitleChange && <button type="button" onClick={() => setTitleEditing(true)}>이름 변경</button>}
+                  <button type="button" aria-pressed={memoMode} onClick={() => setMemoMode(value => !value)}>{memoMode ? "메모 닫기" : "메모 열기"}</button>
+                </div>
+                <div role="group" aria-label="학습 상태" data-menu-group="학습 상태">
+                  <button type="button" onClick={handleToggleDifficultWithToast}>{entry.difficult ? "어려움 표시 해제" : "어려움 표시"}</button>
+                  <button type="button" onClick={onToggleMastered}>{entry.mastered ? "완료 해제" : "복습 완료"}</button>
+                </div>
+                <div role="group" aria-label="삭제" data-menu-group="삭제">
+                  <button type="button" className="problem-sheet-menu-danger" onClick={onDelete}>삭제</button>
+                </div>
+              </Menu>
+              </div>
+              {sheetSearchOpen && (
+                <div id="problem-sheet-search" className="sheet-search sheet-search--inline" onKeyDown={event => {
+                  if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closeSheetSearch();
+                }}>
                   <input
                     ref={sheetSearchInputRef}
                     type="search"
@@ -1493,31 +1532,9 @@ export default function EntryDetail({
                   <span aria-live="polite">{sheetSearch.trim() ? `${sheetMatches.length ? activeSearchIndex + 1 : 0}/${sheetMatches.length}` : "검색"}</span>
                   <button type="button" className="btn-icon" onClick={() => moveSearch(-1)} disabled={sheetMatches.length === 0} aria-label="이전 검색 결과" title="이전 검색 결과"><ChevronUp size={16} aria-hidden="true" /></button>
                   <button type="button" className="btn-icon" onClick={() => moveSearch(1)} disabled={sheetMatches.length === 0} aria-label="다음 검색 결과" title="다음 검색 결과"><ChevronDown size={16} aria-hidden="true" /></button>
-                  <button type="button" className="btn-icon" onClick={() => {
-                    setSheetSearchOpen(false);
-                    requestAnimationFrame(() => sheetSearchTriggerRef.current?.focus());
-                  }} aria-label="시험지 검색 닫기" title="시험지 검색 닫기"><X size={16} aria-hidden="true" /></button>
+                  <button type="button" className="btn-icon" onClick={closeSheetSearch} aria-label="시험지 검색 닫기" title="시험지 검색 닫기"><X size={16} aria-hidden="true" /></button>
                 </div>
-              ) : (
-                <button ref={sheetSearchTriggerRef} type="button" className="btn-icon" aria-label="시험지 검색" title="시험지 검색" aria-expanded={false} aria-controls="problem-sheet-search" onClick={() => setSheetSearchOpen(true)}><Search size={17} aria-hidden="true" /></button>
               )}
-              <Menu label="더보기" triggerAriaLabel="문제지 더보기" className="detail-more-menu">
-                <button type="button" className="btn-icon" onClick={() => handleStudyModeChange("paper")}>문제로 돌아가기</button>
-                <button type="button" className="btn-icon" onClick={() => handleStudyModeChange("solution")}>해설지</button>
-                <button type="button" className="btn-icon" onClick={() => handleStudyModeChange("learning")}>특강</button>
-                <button type="button" className="btn-icon" onClick={() => handleStudyModeChange("analysis")}>분석</button>
-                {isFocusable && <button type="button" className="btn-icon" onClick={openFocusMode}>집중 보기</button>}
-                <button type="button" className="btn-icon" onClick={() => openExportHub()}>공유·내보내기</button>
-                <button type="button" className="btn-icon" onClick={() => onOpenPrint ? onOpenPrint() : openExportHub("exam-pdf")}>인쇄</button>
-                {onQuickGptSolution && <button type="button" className="btn-icon" onClick={onQuickGptSolution}>GPT 해설</button>}
-                <button type="button" className="btn-icon" onClick={onEdit}>수정</button>
-                <button type="button" className="btn-icon" onClick={() => setQuickViewSettingsRequested(true)}>보기 설정</button>
-                {onTitleChange && <button type="button" className="btn-icon" onClick={() => setTitleEditing(true)}>이름 변경</button>}
-                <button type="button" className={`btn-icon ${memoMode ? "active" : ""}`} onClick={() => setMemoMode((value) => !value)}>메모</button>
-                <button type="button" className={`btn-icon ${entry.difficult ? "active-difficult" : ""}`} onClick={handleToggleDifficultWithToast}>어려움 표시</button>
-                <button type="button" className={`btn-icon ${entry.mastered ? "success" : ""}`} onClick={onToggleMastered}>{entry.mastered ? "완료 해제" : "복습 완료"}</button>
-                <button type="button" className="btn-icon danger" onClick={onDelete}>삭제</button>
-              </Menu>
               {quickViewSettingsRequested && <QuickViewSettingsMenu
                 layout={sheetLayout}
                 onLayoutChange={(layout) => updateViewPreference("sheetLayout", layout)}
@@ -1686,6 +1703,7 @@ export default function EntryDetail({
         </div>
       )}
 
+      <QuestionMoveStatus entryId={entry.id} label={questionIdentifier(focusedQuestion) ?? String(focusedQuestion?.displayNumber ?? "")} index={focusedQuestionIndex} total={questionAnchors.length} active={isSheet && !theaterQuestion} />
       {isFocusExpanded && isSheet && (
         <div className="focused-sheet-nav" aria-label="문제 집중 보기 이동">
           {focusedQuestion && chatGptPreferences && onChatGptPreferencesChange && onSyncExportContext && (
@@ -1867,6 +1885,9 @@ export default function EntryDetail({
           ) : null}
           {isLecture ? (
             <LectureReaderView
+              onImportLecture={onImportLecture}
+              onEditLecture={onEdit}
+              onChecklistChange={onChecklistChange}
               entry={entry}
               onWikiLinkClick={onWikiLinkClick}
               existingTargets={existingTargets}
@@ -1888,6 +1909,7 @@ export default function EntryDetail({
                   />
                 </div>
                 <LearningContentPanel
+                  onChecklistChange={onChecklistChange}
                   entry={entry}
                   onWikiLinkClick={onWikiLinkClick}
                   existingTargets={existingTargets}
@@ -1901,6 +1923,7 @@ export default function EntryDetail({
               <StudyAnalysisView entry={entry} />
             ) : detailViewMode === "learning" ? (
               <LearningContentPanel
+                  onChecklistChange={onChecklistChange}
                 entry={entry}
                 variant="main"
                 onWikiLinkClick={onWikiLinkClick}
@@ -1955,6 +1978,7 @@ export default function EntryDetail({
                 </StudyZoomViewport>}
                 {!originalReading && <CollapsibleSection title="학습 내용" defaultOpen={false}>
                   <LearningContentPanel
+                  onChecklistChange={onChecklistChange}
                     entry={entry}
                     onWikiLinkClick={onWikiLinkClick}
                     existingTargets={existingTargets}
@@ -2618,6 +2642,7 @@ export default function EntryDetail({
             <span>{isSheet && focusedQuestion ? focusedQuestion.body.trim() || entry.title || "현재 문제" : entry.question.trim() || "현재 오답"}</span>
           </button>
           <div className="focus-mini-actions">
+            {isSheet && <><button type="button" aria-label="축소 보기 이전 문제" disabled={focusedQuestionIndex === 0} onClick={() => moveFocusedQuestion(-1)}>이전</button><span>{focusedQuestionIndex + 1} / {questionAnchors.length}</span></>}
             <button type="button" onClick={() => setFocusMode("expanded")}>
               확대
             </button>

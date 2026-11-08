@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { KnowledgeEntity } from "../../../types";
 import KnowledgeGraphView, { SubjectDraftInput } from "./KnowledgeGraphView";
 import type { KnowledgeEntityUpdate } from "../../../hooks/useKnowledgeGraph";
+import type { QuestionBankItem } from "../../question-bank/model/questionBankTypes";
 
 vi.mock("../../../shared/ui/AppDialogProvider", () => ({ useAppDialog: () => ({ confirm: vi.fn(), prompt: vi.fn() }) }));
 
@@ -50,6 +51,48 @@ const entity = (subject = "수학"): KnowledgeEntity => ({
   provenance: "manual",
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
+});
+
+describe("explicit concept links", () => {
+  it("waits for confirmation, retains the selected target on failure and resets after retry", async () => {
+    const onSaveRelation = vi.fn().mockRejectedValueOnce(new Error("연결 저장 실패")).mockResolvedValueOnce(undefined);
+    render(<KnowledgeGraphView graph={{ entities: [entity(), { ...entity(), id: "integral", name: "적분" }], relations: [], questionLinks: [] }}
+      questionBankItems={[]} onEnsureEntity={async item => item} onSaveRelation={onSaveRelation}
+      onUpdateEntity={vi.fn()} onCreateEntity={vi.fn()} onSaveQuestionLink={vi.fn()} onRemoveRelation={vi.fn()}
+      onRemoveQuestionLink={vi.fn()} onRemoveEntity={vi.fn()} onOpenQuestion={vi.fn()} onStartReview={vi.fn()} />);
+    const target = screen.getByRole("combobox", { name: "연결할 개념" });
+    fireEvent.change(target, { target: { value: "integral" } });
+    expect(onSaveRelation).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "연결" }));
+    await screen.findByRole("alert");
+    expect(target).toHaveValue("integral");
+    fireEvent.click(screen.getByRole("button", { name: "연결 다시 시도" }));
+    await waitFor(() => expect(target).toHaveValue(""));
+    expect(onSaveRelation).toHaveBeenCalledTimes(2);
+    expect(onSaveRelation).toHaveBeenLastCalledWith(expect.objectContaining({ fromEntityId: entity().id, toEntityId: "integral" }));
+  });
+
+  it("limits rendered candidates while searching the whole bank", () => {
+    const questionBankItems: QuestionBankItem[] = Array.from({ length: 300 }, (_, i) => ({
+      id: String(i), entryId: "source", entryTitle: "연결 자료", questionNumber: String(i + 1),
+      questionText: i === 299 ? "마지막 검색어" : "기본 문항", subject: "수학", entryKind: "problem_sheet",
+      source: { type: "unknown" }, classification: { subject: "수학", sourceType: "unknown", isPastExam: false },
+      questionImages: [], sourcePageImages: [], hasAnswer: false, hasExplanation: false, hasImages: false,
+      isWrong: false, isMastered: false, reviewDue: false, updatedAt: "",
+    }));
+    render(<KnowledgeGraphView graph={{ entities: [entity()], relations: [], questionLinks: [] }}
+      questionBankItems={questionBankItems} onEnsureEntity={async item => item} onSaveRelation={vi.fn()}
+      onUpdateEntity={vi.fn()} onCreateEntity={vi.fn()} onSaveQuestionLink={vi.fn()} onRemoveRelation={vi.fn()}
+      onRemoveQuestionLink={vi.fn()} onRemoveEntity={vi.fn()} onOpenQuestion={vi.fn()} onStartReview={vi.fn()} />);
+    expect(screen.getAllByRole("button", { name: /번 · 연결 자료/ })).toHaveLength(30);
+    fireEvent.click(screen.getByRole("button", { name: "30개 더 보기" }));
+    expect(screen.getAllByRole("button", { name: /번 · 연결 자료/ })).toHaveLength(60);
+    const search = screen.getByRole("textbox", { name: "연결할 문항 검색" });
+    fireEvent.change(search, { target: { value: "마지막 검색어" } });
+    expect(screen.getByRole("button", { name: "300번 · 연결 자료" })).toBeVisible();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getAllByRole("button", { name: /번 · 연결 자료/ })).toHaveLength(30);
+  });
 });
 
 describe("SubjectDraftInput", () => {

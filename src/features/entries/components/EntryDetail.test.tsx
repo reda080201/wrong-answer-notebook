@@ -248,7 +248,7 @@ describe("EntryDetail sheet layout", () => {
     expect(displayExam).toHaveTextContent("텍스트 시험지");
     fireEvent.click(displayExam);
     expect(document.querySelector(".study-paper--exam")).toBeTruthy();
-    expect(screen.getByRole("status")).toHaveTextContent("원본 PDF 페이지가 연결되지 않아 텍스트를 재배치해 표시합니다.");
+    expect(screen.getByText(/^원본 PDF 페이지가 연결되지 않아 텍스트를 재배치해 표시합니다/)).toHaveAttribute("role", "status");
 
     fireEvent.click(screen.getByRole("button", { name: "1번 정답 보기" }));
     expect(document.querySelector(".structured-problem-sheet-answer")).toHaveTextContent("①");
@@ -256,7 +256,7 @@ describe("EntryDetail sheet layout", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "1번 정답 숨기기" }));
     expect(document.querySelector(".structured-problem-sheet-answer")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("원본 PDF 페이지가 연결되지 않아 텍스트를 재배치해 표시합니다.");
+    expect(screen.getByText(/^원본 PDF 페이지가 연결되지 않아 텍스트를 재배치해 표시합니다/)).toHaveAttribute("role", "status");
   });
 
   it("persists the selected two-column sheet layout", () => {
@@ -326,6 +326,9 @@ describe("EntryDetail sheet layout", () => {
     expect(screen.getByRole("button", { name: "1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "2" })).toBeInTheDocument();
     expect(screen.getByText("1/1")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "시험지 안에서 검색" }), { key: "Escape" });
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "시험지 검색" })).toHaveFocus();
   });
 
   it("renames a problem sheet title inline", async () => {
@@ -372,7 +375,9 @@ describe("EntryDetail sheet layout", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "☆ 중요" }));
+    const importantButton = screen.getByRole("button", { name: "1번 문제 중요 표시" });
+    expect(importantButton).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(importantButton);
 
     await waitFor(() => {
       expect(onQuestionMetaChange).toHaveBeenCalledWith(sheetEntry, expect.any(Function));
@@ -1069,7 +1074,7 @@ describe("EntryDetail sheet layout", () => {
     expect(within(bar).queryByRole("button", { name: "하단 문제지 모드" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "문제지 더보기" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "하단 빠른 메모" })).toHaveTextContent("메모");
-    expect(within(bar).queryByRole("button", { name: "하단 맞음" })).not.toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "하단 맞음" })).toBeEnabled();
 
     openSecondaryAction("해설지");
     expect(screen.getByText("교재형 해설지")).toBeInTheDocument();
@@ -1475,6 +1480,28 @@ describe("EntryDetail view settings integration", () => {
   beforeEach(() => {
     localStorage.clear();
     Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("groups sheet actions and restores the trigger after keyboard navigation", () => {
+    render(<EntryDetail entry={sheetEntry} onEdit={vi.fn()} onDelete={vi.fn()} onToggleMastered={vi.fn()}
+      onToggleDifficult={vi.fn()} onAnnotationsChange={vi.fn()} onWikiLinkClick={vi.fn()} existingTargets={new Set()} />);
+    const trigger = screen.getByRole("button", { name: "문제지 더보기" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getAllByRole("group").map(group => group.getAttribute("aria-label")))
+      .toEqual(["보기", "내보내기", "편집", "학습 상태", "삭제"]);
+    expect(within(menu).queryByRole("menuitem", { name: "문제로 돌아가기" })).not.toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "해설지" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(within(menu).getByRole("menuitem", { name: "특강" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(within(within(menu).getByRole("group", { name: "삭제" })).getByRole("menuitem", { name: "삭제" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    expect(within(menu).getByRole("menuitem", { name: "해설지" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(menu).not.toBeInTheDocument();
   });
 
   it("keeps subject metadata under the title instead of the top toolbar", () => {

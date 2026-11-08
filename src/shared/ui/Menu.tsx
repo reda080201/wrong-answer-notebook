@@ -53,6 +53,7 @@ export default function Menu({ label, children, className = "", triggerAriaLabel
     const currentIndex = items.indexOf(document.activeElement as HTMLElement);
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       closeMenu(true);
       return;
     }
@@ -72,7 +73,10 @@ export default function Menu({ label, children, className = "", triggerAriaLabel
       const fragment = child as React.ReactElement<{ children?: ReactNode }>;
       return Children.map(fragment.props.children, addMenuItemRole);
     }
-    const element = child as React.ReactElement<{ role?: string; onClick?: (event: React.MouseEvent) => void }>;
+    const element = child as React.ReactElement<{ role?: string; children?: ReactNode; onClick?: (event: React.MouseEvent) => void }>;
+    if (element.props.role === "group") {
+      return cloneElement(element, {}, Children.map(element.props.children, addMenuItemRole));
+    }
     const elementType = typeof element.type === "string" ? element.type : "";
     const isInteractive = element.props.role === "menuitem"
       || Boolean(element.props.onClick)
@@ -113,7 +117,10 @@ export default function Menu({ label, children, className = "", triggerAriaLabel
           }
         }}
       >{label}</button>
-      {open && <div ref={menuRef} className="detail-more-menu-popover" role="menu" onKeyDown={handleMenuKeyDown}>{menuChildren}</div>}
+      {open && <div ref={menuRef} className="detail-more-menu-popover" role="menu" onKeyDown={handleMenuKeyDown}
+        onClickCapture={event => {
+          if (event.target instanceof Element && event.target.closest('[role="menuitem"]:not([disabled])')) triggerRef.current?.focus();
+        }}>{menuChildren}</div>}
     </div>
   );
 }

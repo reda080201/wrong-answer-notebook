@@ -1,9 +1,10 @@
-.sheet-search--inline {
+.sheet-search.sheet-search--inline {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto auto;
   align-items: center;
   gap: var(--space-2);
-  width: clamp(320px, 38vw, 420px);
+  flex: 1 0 100%;
+  box-sizing: border-box;
   max-width: 100%;
   margin: 0;
   padding: var(--space-2);
@@ -12,7 +13,7 @@
   background: var(--surface);
 }
 
-.sheet-search--inline input {
+.sheet-search.sheet-search--inline input {
   min-width: 0;
   height: var(--control-height-compact);
 }
@@ -21,22 +22,46 @@
   margin-bottom: var(--space-3);
 }
 
-.problem-sheet-primary-controls > button,
-.problem-sheet-primary-controls > .problem-sheet-display-mode {
-  flex-shrink: 0;
-  white-space: nowrap;
+.detail-toolbar.detail-toolbar--problem-sheet {
+  max-height: none;
+  overflow: visible;
 }
 
-@media (max-width: 720px) {
-  .detail-toolbar.detail-toolbar--problem-sheet {
-    max-height: none;
-    overflow: visible;
-  }
-  .detail-toolbar--problem-sheet .problem-sheet-primary-controls {
-    flex-wrap: wrap;
-    overflow: visible;
-  }
+.detail-toolbar--problem-sheet .problem-sheet-primary-toolbar,
+.detail-toolbar--problem-sheet .problem-sheet-primary-controls {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
 }
+.detail-toolbar--problem-sheet .problem-sheet-primary-controls { flex: 1 1 auto; justify-content: flex-end; }
+.problem-sheet-command-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.problem-sheet-command-group button { white-space: nowrap; }
+
+.problem-sheet-actions-menu > .detail-more-menu-popover {
+  max-height: min(55dvh, 30rem);
+  overflow-y: auto;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.problem-sheet-actions-menu [data-menu-group] { display: grid; gap: var(--space-1); }
+.problem-sheet-actions-menu [data-menu-group] + [data-menu-group] { border-top: 1px solid var(--line-subtle); padding-top: var(--space-1); }
+.problem-sheet-actions-menu [data-menu-group]::before {
+  content: attr(data-menu-group);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--text-muted);
+}
+.problem-sheet-actions-menu [role="menuitem"] {
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: var(--space-2);
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+}
+.problem-sheet-actions-menu [role="menuitem"]:is(:hover, :focus-visible) { background: var(--surface-hover); }
+.problem-sheet-actions-menu [role="menuitem"].problem-sheet-menu-danger { color: var(--danger); }
 
 @media screen {
   .detail-title-block.detail-title-block--sheet-reading {
@@ -47,7 +72,6 @@
 }
 
 @media (max-width: 1100px) {
-  .sheet-search--inline { width: min(100%, 360px); grid-column: 1 / -1; }
   .problem-sheet-primary-toolbar {
     align-items: flex-start;
     flex-wrap: wrap;
@@ -57,13 +81,9 @@
     flex: 1 1 100%;
   }
 
-  .problem-sheet-primary-controls {
+  .detail-toolbar--problem-sheet .problem-sheet-primary-controls {
     flex: 1 1 100%;
-    justify-content: flex-end;
-    max-width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-    padding-bottom: 2px;
+    justify-content: flex-start;
   }
 
   .detail-scroll {

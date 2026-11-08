@@ -14,8 +14,10 @@
 .ai-exam-composer input:not([type=checkbox]),.ai-exam-composer select,.ai-exam-composer textarea,.study-ai-panel select,.study-ai-panel input:not([type=checkbox]),.study-ai-panel textarea{padding:7px 9px;border:1px solid var(--line-subtle,#deddd8);border-radius:6px;background:var(--surface-primary,#fff);color:var(--ink-primary,#202124);font:inherit}
 
 .study-ai-panel > header,.study-ai-panel > .ai-context-summary,.ai-chat-footer{flex:0 0 auto}
-.study-ai-panel > .ai-context-summary{max-height:72px;overflow:auto}
-.ai-chat-controls{min-height:0;max-height:35%;flex:0 1 auto;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px}
+.ai-context-summary p { margin: var(--space-1) 0 0; }
+.ai-chat-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ai-chat-scroll .ai-messages { overflow: visible; }
+.ai-chat-controls{display:flex;flex-direction:column;gap:8px}
 .ai-chat-controls > *{flex-shrink:0}
 .ai-conversation-management{font-size: var(--text-ui);border:1px solid var(--line-subtle,#deddd8);border-radius:8px;padding:8px}
 .ai-conversation-management summary,.ai-material-picker summary{cursor:pointer}
@@ -26,7 +28,6 @@
 .ai-chat-footer form{margin:0;display:flex;flex-direction:column;gap:8px}
 .ai-chat-footer small{font-size: var(--text-caption);line-height:1.5}
 .ai-chat-errors:empty{display:none}
-.ai-chat-errors{max-height:80px;overflow:auto}
 .ai-proposal-heading{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:10px 0 14px}
 .ai-proposal-heading strong{font-size: 1.125rem}
 .ai-proposal-heading label{display:flex;align-items:center;gap:8px}
@@ -65,13 +66,13 @@ body:has(.study-control-bar) > .study-ai-launcher { display: none; }
 body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer]) .study-control-bar { visibility: hidden; pointer-events: none; }
 
 /* Material review owns the available panel space until the user returns to chat. */
-.study-ai-panel--materials .ai-messages,
-.study-ai-panel--materials .ai-chat-footer,
-.study-ai-panel--materials .ai-conversation-tools { display: none; }
-.study-ai-panel--materials .ai-chat-controls { flex: 1; max-height: none; overflow: hidden; }
+.study-ai-panel--materials .ai-chat-scroll,
+.study-ai-panel--materials .ai-chat-footer { display: none; }
 .study-ai-panel--materials .ai-material-picker { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
 .study-ai-panel--materials .ai-material-picker > :not(.ai-material-list) { flex-shrink: 0; }
-.study-ai-panel--materials .ai-material-list { flex: 1; min-height: 80px; overflow-y: auto; }
+.study-ai-panel--materials .ai-material-list { flex: 1; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
 .study-ai-panel--materials .ai-selected-materials { max-height: none; overflow: visible; }
 .study-ai-panel button { min-height: 36px; font-size: var(--text-ui); }
 @media (max-width: 700px) { .study-ai-panel button { min-height: 40px; } }
+
+.ai-material-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
