@@ -100,9 +100,12 @@ export default function EntryListPane({
     [activeSection, filtered],
   );
 
-  const orderedEntries = activeSection === "problem_sheet"
+  const orderedEntries = useMemo(() => activeSection === "problem_sheet"
     ? groupedSheets.flatMap(item => item.kind === "single" ? [item.entry] : item.entries)
-    : filtered;
+    : filtered, [activeSection, groupedSheets, filtered]);
+  const allGroupIds = useMemo(() => new Set(entries.flatMap(entry => entry.entryKind === "problem_sheet" && entry.sheetGroup
+    ? [entry.sheetGroup.groupId || entry.sheetGroup.groupTitle] : [])), [entries]);
+  const visibleExpandedGroups = new Set([...expandedGroupIds].filter(id => allGroupIds.has(id)));
   const listKey = JSON.stringify([activeSection, viewKey]);
   const baseCount = windowState.key === listKey ? windowState.count : 30;
   const selectionIndex = selectedId !== windowState.revealedSelection && selectedId
@@ -112,9 +115,10 @@ export default function EntryListPane({
   const visibleCount = selectionIndex >= 0
     ? Math.max(baseCount, Math.ceil((selectionIndex + 1) / 30) * 30)
     : baseCount;
-  if (windowState.key !== listKey || windowState.count !== visibleCount || windowState.revealedSelection !== revealedSelection) {
-    setWindowState({ key: listKey, count: visibleCount, revealedSelection });
-  }
+  useEffect(() => {
+    setWindowState(current => current.key === listKey && current.count === visibleCount && current.revealedSelection === revealedSelection
+      ? current : { key: listKey, count: visibleCount, revealedSelection });
+  }, [listKey, visibleCount, revealedSelection]);
   const visibleIds = new Set(orderedEntries.slice(0, visibleCount).map(entry => entry.id));
 
   const selectEntry = (entryId: string) => {
@@ -125,20 +129,13 @@ export default function EntryListPane({
     setSelectedId(entryId);
   };
 
-  if (activeSection === "problem_sheet") {
-    const existing = new Set(groupedSheets.filter((item) => item.kind === "group").map((item) => item.groupId));
-    if ([...expandedGroupIds].some(id => !existing.has(id))) {
-      setExpandedGroupIds(current => new Set([...current].filter(id => existing.has(id))));
-    }
-  }
-
-  const expandedValue = JSON.stringify([...expandedGroupIds]);
+  const expandedValue = JSON.stringify([...visibleExpandedGroups]);
   const persistedExpandedValue = useRef(expandedValue);
   useEffect(() => {
-    if (persistedExpandedValue.current === expandedValue) return;
+    if (loading || persistedExpandedValue.current === expandedValue) return;
     writeUiStorageJson(EXPANDED_GROUPS_KEY, JSON.parse(expandedValue));
     persistedExpandedValue.current = expandedValue;
-  }, [expandedValue]);
+  }, [expandedValue, loading]);
 
   const updateExpandedGroups = (updater: (current: Set<string>) => Set<string>) => {
     setExpandedGroupIds((current) => {
@@ -360,7 +357,7 @@ export default function EntryListPane({
                   </button>
                 ))}
               </div>
-              {expandedGroupIds.has(item.groupId) && (
+              {visibleExpandedGroups.has(item.groupId) && (
                 <div className="sheet-group-parts">
                   {item.entries.filter(entry => visibleIds.has(entry.id)).map((entry) => renderEntryCard(entry))}
                 </div>

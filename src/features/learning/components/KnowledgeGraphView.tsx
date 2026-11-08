@@ -92,11 +92,21 @@ export default function KnowledgeGraphView({
   const [relationType, setRelationType] = useState<KnowledgeRelationType>("related");
   const [entityType, setEntityType] = useState<KnowledgeEntityType>("concept");
   const [pickerQuery, setPickerQuery] = useState("");
+  const [pickerLimit, setPickerLimit] = useState(30);
+  const matchingQuestions = useMemo(() => {
+    const key = pickerQuery.trim().toLowerCase();
+    if (!key) return questionBankItems;
+    return questionBankItems.filter(item => [
+      item.questionText, item.entryTitle, item.questionNumber, item.subject, item.source.sourceLabel,
+      item.source.publisher, item.source.examName, item.source.examYear, item.classification.unit,
+    ].join(" ").toLowerCase().includes(key));
+  }, [pickerQuery, questionBankItems]);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [retryMutation, setRetryMutation] = useState<(() => Promise<void>) | null>(null);
   const [undoAlias, setUndoAlias] = useState<{ entityId: string; alias: string } | null>(null);
   const [relationSelection, setRelationSelection] = useState({ sourceId: "", targetId: "" });
   const [relationBusy, setRelationBusy] = useState(false);
+  const [relationError, setRelationError] = useState<{ sourceId: string; targetId: string; message: string } | null>(null);
   const relationLock = useRef(false);
   const [aliasBusy, setAliasBusy] = useState(false);
   const aliasBusyRef = useRef(false);
@@ -133,6 +143,9 @@ export default function KnowledgeGraphView({
   };
   const visibleGraphEntities = useMemo(() => graph.entities.filter((entity) => !subjectFilter || entity.subject === subjectFilter), [graph.entities, subjectFilter]);
   const selected = visibleGraphEntities.find((entity) => entity.id === selectedId) ?? visibleGraphEntities[0];
+  const relationTarget = relationSelection.sourceId === selected?.id
+    ? visibleGraphEntities.find(entity => entity.id === relationSelection.targetId && entity.id !== selected.id)
+    : undefined;
   const entities = useMemo(() => {
     const key = normalizeKnowledgeLabel(query);
     if (!key) return visibleGraphEntities;
@@ -162,20 +175,20 @@ export default function KnowledgeGraphView({
     if (!selected || writeBlocked || relationLock.current) return;
     const sourceId = selected.id;
     const targetId = target.id;
-    await runMutation(async () => {
-      if (relationLock.current) return;
-      relationLock.current = true;
-      setRelationBusy(true);
-      try {
-        const source = await onEnsureEntity(selected);
-        const resolvedTarget = await onEnsureEntity(target);
-        await onSaveRelation({ id: "knowledge-relation:" + crypto.randomUUID(), fromEntityId: source.id, toEntityId: resolvedTarget.id, type: relationType, provenance: "manual" });
-        setRelationSelection(current => current.sourceId === sourceId && current.targetId === targetId ? { sourceId, targetId: "" } : current);
-      } finally {
-        relationLock.current = false;
-        setRelationBusy(false);
-      }
-    });
+    relationLock.current = true;
+    setRelationBusy(true);
+    setRelationError(null);
+    try {
+      const source = await onEnsureEntity(selected);
+      const resolvedTarget = await onEnsureEntity(target);
+      await onSaveRelation({ id: "knowledge-relation:" + crypto.randomUUID(), fromEntityId: source.id, toEntityId: resolvedTarget.id, type: relationType, provenance: "manual" });
+      setRelationSelection(current => current.sourceId === sourceId && current.targetId === targetId ? { sourceId, targetId: "" } : current);
+    } catch (cause) {
+      setRelationError({ sourceId, targetId, message: cause instanceof Error ? cause.message : "개념을 연결하지 못했습니다." });
+    } finally {
+      relationLock.current = false;
+      setRelationBusy(false);
+    }
   };
 
   const saveQuestionLinkWithEntity = async (item: QuestionBankItem) => {
@@ -210,14 +223,14 @@ export default function KnowledgeGraphView({
         <aside className="knowledge-graph-outline">
           <label htmlFor="knowledge-graph-search">개념 검색</label>
           <input id="knowledge-graph-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="개념, 인물, 이론" />
-          <div role="listbox" aria-label="개념 목록">
+          <ul className="knowledge-graph-entity-list" aria-label="개념 목록" role="list">
             {entities.map((entity) => (
-              <button key={entity.id} type="button" role="option" aria-selected={selected?.id === entity.id} className={selected?.id === entity.id ? "is-selected" : ""} onClick={() => setSelectedId(entity.id)}>
+              <li key={entity.id}><button type="button" aria-current={selected?.id === entity.id ? "true" : undefined} onClick={() => setSelectedId(entity.id)}>
                 <span>{entity.name}</span><small>{entity.type === "concept" ? "개념" : entity.type}</small>
-              </button>
+              </button></li>
             ))}
-            {!entities.length && <p className="knowledge-graph-empty">일치하는 개념이 없습니다.</p>}
-          </div>
+          </ul>
+          {!entities.length && <p className="knowledge-graph-empty">일치하는 개념이 없습니다.</p>}
         </aside>
         <main className="knowledge-graph-detail" inert={writeBlocked}>
           {selected ? <>
@@ -230,10 +243,43 @@ export default function KnowledgeGraphView({
             />
             <section><h3>별칭</h3><div className="knowledge-graph-question-picker">{selected.aliases.map((alias) => <span className="knowledge-graph-alias" key={alias}><span>{alias}</span><button type="button" aria-label={`${alias} 별칭 삭제`} disabled={aliasBusy} onClick={() => void changeAlias(selected.id, alias, false)}><Unlink size={14} aria-hidden="true" />삭제</button></span>)}<button type="button" disabled={aliasBusy} onClick={() => void (async () => { const alias = await prompt({ title: "별칭 추가", message: "별칭을 입력하세요." }); const next = alias?.trim(); if (!next) return; await runMutation(() => onUpdateEntity(selected.id, current => ({ aliases: current.aliases.some(item => normalizeKnowledgeLabel(item) === normalizeKnowledgeLabel(next)) ? current.aliases : [...current.aliases, next] }))); })()}>별칭 추가</button></div></section>
             <section><h3>관련 개념</h3><div className="knowledge-graph-relations">{relatedEntities.length ? relatedEntities.map(({ relation, entity }) => <div className="knowledge-graph-relation" key={relation.id}><button type="button" onClick={() => setSelectedId(entity.id)}>{entity.name}</button><span>{relationLabels.find(([type]) => type === relation.type)?.[1] ?? relation.type}</span><button type="button" className="ui-icon-button" aria-label={`${entity.name} 연결 해제`} onClick={() => void runMutation(() => onRemoveRelation(relation.id))}><Unlink size={15} /></button></div>) : <p className="knowledge-graph-muted">연결된 개념이 없습니다.</p>}</div>
-              <div className="knowledge-graph-link-controls"><select value={relationType} onChange={(event) => setRelationType(event.target.value as KnowledgeRelationType)} aria-label="관계 유형">{relationLabels.map(([type, label]) => <option key={type} value={type}>{label}</option>)}</select><select aria-label="연결할 개념" disabled={relationBusy || writeBlocked} value={relationSelection.sourceId === selected.id ? relationSelection.targetId : ""} onChange={(event) => { const target = graph.entities.find((entity) => entity.id === event.target.value); setRelationSelection({ sourceId: selected.id, targetId: event.target.value }); if (target) void saveRelationWithEntities(target); }}><option value="">개념 연결</option>{graph.entities.filter((entity) => entity.id !== selected.id && (!subjectFilter || entity.subject === subjectFilter)).map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}</select></div>
+              <div className="knowledge-graph-link-controls">
+                <select value={relationType} disabled={relationBusy} onChange={(event) => {
+                  setRelationType(event.target.value as KnowledgeRelationType);
+                  setRelationError(null);
+                }} aria-label="관계 유형">
+                  {relationLabels.map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+                </select>
+                <select aria-label="연결할 개념" disabled={relationBusy || writeBlocked} value={relationTarget?.id ?? ""}
+                  onChange={(event) => {
+                    setRelationSelection({ sourceId: selected.id, targetId: event.target.value });
+                    setRelationError(null);
+                  }}>
+                  <option value="">개념 선택</option>
+                  {visibleGraphEntities.filter(entity => entity.id !== selected.id).map(entity => <option key={entity.id} value={entity.id}>{entity.name}</option>)}
+                </select>
+                <button type="button" className="btn-secondary" disabled={!relationTarget || relationBusy || writeBlocked}
+                  onClick={() => { if (relationTarget) void saveRelationWithEntities(relationTarget); }}>
+                  {relationBusy ? "연결 중…" : relationError?.sourceId === selected.id && relationError.targetId === relationTarget?.id ? "연결 다시 시도" : "연결"}
+                </button>
+              </div>
+              {relationError?.sourceId === selected.id && relationError.targetId === relationTarget?.id && <p className="form-error" role="alert">{relationError.message}</p>}
             </section>
             <section><div className="knowledge-graph-section-heading"><h3>연결 문항 <span>{linkedItems.length}</span></h3>{linkedItems.length > 0 && <button type="button" className="ui-button ui-button--secondary" onClick={() => onStartReview(linkedItems)}>이 문항 복습</button>}</div><div className="knowledge-graph-questions">{selected && graph.questionLinks.filter((link) => link.entityId === selected.id).map((link) => { const item = questionBankItems.find((candidate) => candidate.entryId === link.entryId && normalizeQuestionNumber(candidate.questionNumber) === normalizeQuestionNumber(link.questionNumber)); return item ? <div key={link.id}><button type="button" onClick={() => onOpenQuestion(item)}><strong>{item.questionNumber}번</strong><span>{item.questionText.slice(0, 90)}</span></button><button type="button" aria-label={`${item.questionNumber}번 연결 해제`} onClick={() => void runMutation(() => onRemoveQuestionLink(link.id))}><Unlink size={14}/></button></div> : null; })}{!linkedItems.length && <p className="knowledge-graph-muted">아직 연결된 문항이 없습니다.</p>}</div></section>
-            {questionBankItems.length > 0 && <section><h3>문항 연결</h3><input value={pickerQuery} onChange={(event) => setPickerQuery(event.target.value)} placeholder="문항, 과목, 출처 검색" aria-label="연결할 문항 검색" /><div className="knowledge-graph-question-picker">{questionBankItems.filter((item) => !pickerQuery || `${item.questionText} ${item.entryTitle} ${item.questionNumber} ${item.subject} ${item.source.sourceLabel ?? ""} ${item.source.publisher ?? ""} ${item.source.examName ?? ""} ${item.source.examYear ?? ""} ${item.classification.unit ?? ""}`.toLowerCase().includes(pickerQuery.toLowerCase())).map((item) => <button type="button" key={item.id} onClick={() => void saveQuestionLinkWithEntity(item)}><Link2 size={14} />{item.questionNumber}번 · {item.entryTitle}</button>)}</div></section>}
+            {questionBankItems.length > 0 && <section>
+              <h3>문항 연결</h3>
+              <input value={pickerQuery} onChange={event => { setPickerQuery(event.target.value); setPickerLimit(30); }}
+                placeholder="문항, 과목, 출처 검색" aria-label="연결할 문항 검색" />
+              <p role="status">{matchingQuestions.length ? `${Math.min(pickerLimit, matchingQuestions.length)} / ${matchingQuestions.length}문항 표시` : "일치하는 문항이 없습니다."}</p>
+              <div className="knowledge-graph-question-picker">
+                {matchingQuestions.slice(0, pickerLimit).map(item => (
+                  <button type="button" key={item.id} onClick={() => void saveQuestionLinkWithEntity(item)}>
+                    <Link2 size={14} aria-hidden="true" />{item.questionNumber}번 · {item.entryTitle}
+                  </button>
+                ))}
+              </div>
+              {matchingQuestions.length > pickerLimit && <button type="button" className="btn-secondary" onClick={() => setPickerLimit(limit => limit + 30)}>30개 더 보기</button>}
+            </section>}
           </> : <div className="knowledge-graph-empty-detail"><strong>개념을 선택하세요</strong><p>왼쪽 목록에서 개념을 선택하거나 새로 추가하세요.</p></div>}
         </main>
       </div>

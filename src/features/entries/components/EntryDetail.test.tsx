@@ -326,6 +326,9 @@ describe("EntryDetail sheet layout", () => {
     expect(screen.getByRole("button", { name: "1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "2" })).toBeInTheDocument();
     expect(screen.getByText("1/1")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "시험지 안에서 검색" }), { key: "Escape" });
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "시험지 검색" })).toHaveFocus();
   });
 
   it("renames a problem sheet title inline", async () => {
@@ -1477,6 +1480,28 @@ describe("EntryDetail view settings integration", () => {
   beforeEach(() => {
     localStorage.clear();
     Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("groups sheet actions and restores the trigger after keyboard navigation", () => {
+    render(<EntryDetail entry={sheetEntry} onEdit={vi.fn()} onDelete={vi.fn()} onToggleMastered={vi.fn()}
+      onToggleDifficult={vi.fn()} onAnnotationsChange={vi.fn()} onWikiLinkClick={vi.fn()} existingTargets={new Set()} />);
+    const trigger = screen.getByRole("button", { name: "문제지 더보기" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getAllByRole("group").map(group => group.getAttribute("aria-label")))
+      .toEqual(["보기", "내보내기", "편집", "학습 상태", "삭제"]);
+    expect(within(menu).queryByRole("menuitem", { name: "문제로 돌아가기" })).not.toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "해설지" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(within(menu).getByRole("menuitem", { name: "특강" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(within(within(menu).getByRole("group", { name: "삭제" })).getByRole("menuitem", { name: "삭제" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    expect(within(menu).getByRole("menuitem", { name: "해설지" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(menu).not.toBeInTheDocument();
   });
 
   it("keeps subject metadata under the title instead of the top toolbar", () => {

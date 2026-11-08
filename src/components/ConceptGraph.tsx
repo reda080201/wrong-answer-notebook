@@ -1,5 +1,6 @@
 import type { WrongAnswerEntry } from "../types";
 import { buildConceptGraph } from "../utils/concepts";
+import "./ConceptGraph.css";
 
 interface ConceptGraphProps {
   entries: WrongAnswerEntry[];
@@ -48,7 +49,20 @@ export default function ConceptGraph({ entries, focusEntry, onOpenEntry }: Conce
 
   return (
     <section aria-label="개념 연결">
-      <ul>{nodes.map(node => <li key={node.id}>{node.entryId ? <button type="button" onClick={() => onOpenEntry(node.entryId!)}>{node.label} 항목 열기</button> : node.label}<ul>{graph.edges.filter(edge => edge.from === node.id).map(edge => <li key={edge.to}>{graph.nodes.find(target => target.id === edge.to)?.label}</li>)}</ul></li>)}</ul>
+      <ul className="concept-relationship-list" aria-label="개념 관계 목록" role="list">
+        {nodes.map(node => {
+          const entryId = node.entryId;
+          const targets = graph.edges.filter(edge => edge.from === node.id)
+            .flatMap(edge => graph.nodes.filter(target => target.id === edge.to));
+          return <li key={node.id}>
+            {entryId ? <button type="button" className="btn-link" onClick={() => onOpenEntry(entryId)}
+              aria-label={`${node.label} 항목 열기`}>{node.label}</button> : <strong>{node.label}</strong>}
+            {targets.length > 0 && <ul aria-label={`${node.label} 연결 개념`}>
+              {targets.map(target => <li key={target.id}>{target.label}</li>)}
+            </ul>}
+          </li>;
+        })}
+      </ul>
       <details><summary>연결 그래프 보기</summary>
     <svg className="concept-graph" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="개념 연결 그래프">
       {visibleEdges.map((edge) => {

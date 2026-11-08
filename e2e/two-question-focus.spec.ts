@@ -39,6 +39,11 @@ test.describe("two-question focus view", () => {
     await expect(focus.locator(".question-focus-spread:not([hidden]) .question-focus-item")).toHaveCount(2);
     await expect(focus.locator(".question-focus-spread:not([hidden]) footer")).toHaveText("1–2 / 5");
     await expect(focus.locator(".question-focus-spread:not([hidden]) .structured-question-choices li")).toHaveCount(5);
+    const second = focus.getByRole("button", { name: "2번 문항 선택" });
+    await second.press("Enter");
+    await expect(focus.locator('[data-focus-number="2"]')).toHaveAttribute("aria-current", "step");
+    await focus.getByRole("button", { name: "1번 문항 선택" }).press("Space");
+    await expect(focus.locator('[data-focus-number="1"]')).toHaveAttribute("aria-current", "step");
     await page.screenshot({ path: "test-results/focus-1536-choice.png", fullPage: true });
 
     await focus.getByRole("button", { name: "다음" }).first().click();
