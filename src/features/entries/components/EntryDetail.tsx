@@ -564,6 +564,7 @@ export default function EntryDetail({
   useEffect(() => {
     if (!isSheet || detailViewMode !== "paper") return undefined;
     const openSearch = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector('[role="dialog"]')) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
         setSheetSearchOpen(true);

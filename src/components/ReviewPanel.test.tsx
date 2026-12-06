@@ -36,6 +36,19 @@ const entryB: WrongAnswerEntry = {
 };
 
 describe("ReviewPanel", () => {
+  it("returns to an ungraded item after grading the last item first", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<ReviewPanel title="복습" entries={[entry, entryB]} onSessionSave={save} onClose={vi.fn()} onReview={vi.fn()} onOpenEntry={vi.fn()} onWikiLinkClick={vi.fn()} existingTargets={new Set()} />);
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "정답 보기" }));
+    fireEvent.click(screen.getByRole("button", { name: "맞음" }));
+    await waitFor(() => expect(save.mock.lastCall?.[0]).toMatchObject({ currentIndex: 0, completedItemKeys: ["entry:review-2"] }));
+    expect(save.mock.lastCall?.[0].completedAt).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "정답 보기" }));
+    fireEvent.click(screen.getByRole("button", { name: "맞음" }));
+    await waitFor(() => expect(save.mock.lastCall?.[0].completedAt).toBeTruthy());
+  });
+
   it("reveals answer and submits self review", async () => {
     const onReview = vi.fn().mockResolvedValue(undefined);
     render(

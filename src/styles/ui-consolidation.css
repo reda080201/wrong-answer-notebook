@@ -97,7 +97,7 @@
 .toolbar { position: relative; flex-wrap: wrap; min-width: 0; background: var(--surface); }
 .toolbar-filter-button { min-height: var(--control-height); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); white-space: nowrap; }
 .toolbar-filter-button[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.toolbar-settings-button.btn-icon { width: var(--control-height); min-width: var(--control-height); padding: 0; }
+.toolbar-settings-button.btn-icon { min-height: 32px; width: var(--control-height); min-width: var(--control-height); padding: 0; }
 .toolbar-active-chips { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-1); }
 .toolbar-active-chips button { min-height: 28px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: 999px; background: var(--surface-soft); color: var(--text); font-size: 12px; }
 .toolbar-filter-panel { display: grid; gap: var(--space-4); }

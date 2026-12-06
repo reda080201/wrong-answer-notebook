@@ -16,7 +16,9 @@ function isEditableTarget(target: EventTarget | null) {
   return ["input", "textarea", "select", "button", "a", "summary"].includes(element.tagName.toLowerCase()) || element.isContentEditable || Boolean(element.closest("[role=dialog]"));
 }
 
-export default function CommandPalette({ commands }: { commands: AppCommand[] }) {
+const executeDefault = (command: AppCommand) => command.onExecute();
+
+export default function CommandPalette({ commands, execute = executeDefault }: { commands: AppCommand[]; execute?: (command: AppCommand) => void }) {
   const [open, setOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -34,7 +36,12 @@ export default function CommandPalette({ commands }: { commands: AppCommand[] })
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
-      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+      if (event.defaultPrevented) return;
+      const paletteShortcut = event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey);
+      const dialogs = document.querySelectorAll('[role="dialog"]:not([aria-hidden="true"])');
+      const editingEntry = dialogs.length === 1 && dialogs[0].matches(".entry-form-dialog");
+      if (!open && dialogs.length && !(editingEntry && paletteShortcut)) return;
+      if (paletteShortcut) {
         event.preventDefault();
         setOpen(true);
         return;
@@ -54,7 +61,8 @@ export default function CommandPalette({ commands }: { commands: AppCommand[] })
         }
         if (event.key === "Enter") {
           event.preventDefault();
-          filtered[Math.min(activeIndex, Math.max(filtered.length - 1, 0))]?.onExecute();
+          const command = filtered[Math.min(activeIndex, filtered.length - 1)];
+          if (command) execute(command);
           if (filtered.length) closePalette();
           return;
         }
@@ -64,7 +72,7 @@ export default function CommandPalette({ commands }: { commands: AppCommand[] })
         const command = event.key.toLowerCase() === "n" ? commands.find((item) => item.id === "new-entry") : event.key.toLowerCase() === "i" ? commands.find((item) => item.id === "import") : undefined;
         if (command) {
           event.preventDefault();
-          command.onExecute();
+          execute(command);
           return;
         }
       }
@@ -75,7 +83,8 @@ export default function CommandPalette({ commands }: { commands: AppCommand[] })
         return;
       }
       if (event.key.toLowerCase() === "r") {
-        commands.find((item) => item.id === "today-review")?.onExecute();
+        const command = commands.find((item) => item.id === "today-review");
+        if (command) execute(command);
         return;
       }
       if (event.key === "/") {
@@ -85,13 +94,13 @@ export default function CommandPalette({ commands }: { commands: AppCommand[] })
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [activeIndex, commands, filtered, open, query]);
+  }, [activeIndex, commands, execute, filtered, open, query]);
   return <>
   <Dialog open={open} size="sm" ariaLabel="명령 팔레트" title="명령 팔레트" onClose={closePalette}>
     <div className="command-palette" data-dialog-editing="true">
       <input autoFocus type="search" value={query} onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }} placeholder="명령 검색" aria-label="명령 검색" role="combobox" aria-controls="command-palette-list" aria-activedescendant={filtered[activeIndex] ? `command-${filtered[activeIndex].id}` : undefined} aria-expanded="true" />
       <div id="command-palette-list" role="listbox" aria-label="명령 목록">
-        {filtered.length ? filtered.map((command, index) => <button id={`command-${command.id}`} key={command.id} type="button" role="option" aria-selected={index === activeIndex} onMouseEnter={() => setActiveIndex(index)} onClick={() => { closePalette(); command.onExecute(); }}><span>{command.label}</span>{command.hint && <small>{command.hint}</small>}</button>) : <p className="empty-state">일치하는 명령이 없습니다.</p>}
+        {filtered.length ? filtered.map((command, index) => <button id={`command-${command.id}`} key={command.id} type="button" role="option" aria-selected={index === activeIndex} onFocus={() => setActiveIndex(index)} onMouseEnter={() => setActiveIndex(index)} onClick={() => { closePalette(); execute(command); }}><span>{command.label}</span>{command.hint && <small>{command.hint}</small>}</button>) : <p className="empty-state">일치하는 명령이 없습니다.</p>}
       </div>
     </div>
   </Dialog>
