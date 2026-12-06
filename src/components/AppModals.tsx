@@ -77,7 +77,7 @@ type PendingSupplementalImport = {
 interface AppModalsProps {
   modalController?: AppModalControllerGroup;
   workspaceActions: { registerDraftFlush(registration: TransientWriteRegistration): void };
-  form: { show: boolean; editingEntry?: WrongAnswerEntry; handleSave(data: EntryFormData, removedImages: string[]): Promise<void>; close(): void; activeSection: EntryKind; prefilledTitle: string; importedInitialData?: Partial<EntryFormData> };
+  form: { transitionRef?: import("../features/entries/components/EntryForm").EntryTransitionRef; show: boolean; editingEntry?: WrongAnswerEntry; handleSave(data: EntryFormData, removedImages: string[]): Promise<void>; close(): void; activeSection: EntryKind; prefilledTitle: string; importedInitialData?: Partial<EntryFormData> };
   settings: { value: AppSettings; saveTemplate(template: EntryTemplate): Promise<void>; aiProviderStatus: AiProviderStatus | null; setLastImportTemplate(templateId: string): Promise<void>; savePromptTemplate(template: PromptTemplate): Promise<void>; open?(tab?: SettingsTab): void };
   importFlow: { cancelPending?(): Promise<void>; show: boolean; mode: "import" | "solution"; solutionSourceEntry?: WrongAnswerEntry; fallbackSubject: Subject; close(): void; apply(data: Partial<EntryFormData>, applyMode?: GptSolutionApplyMode, assetFiles?: File[]): void; applyEntries(entries: Partial<EntryFormData>[], assetFiles?: File[], assetSession?: ImportWorkspace["assetSession"], plannedIds?: string[]): Promise<string[] | void> };
   learningImport: {
@@ -542,6 +542,7 @@ export default function AppModals({
       {showForm && (
         <ProtectedExamContent sourceId={editingEntry?.id} onClose={closeForm}>
         <EntryForm
+          transitionRef={form.transitionRef}
           entry={editingEntry}
           onSave={handleSave}
           onClose={closeForm}

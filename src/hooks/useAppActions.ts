@@ -851,10 +851,6 @@ export function useAppActions({
   };
 
   const openNew = () => {
-    if (activeSection === "lecture") {
-      setShowLearningImportModal(true);
-      return;
-    }
     setPrefilledTitle("");
     setImportedInitialData(undefined);
     setEditingEntry(undefined);

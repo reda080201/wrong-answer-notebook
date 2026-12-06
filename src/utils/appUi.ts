@@ -183,6 +183,10 @@ export function entryKindName(kind: EntryKind): string {
   return "오답";
 }
 
+export function newEntryLabel(kind: EntryKind): string {
+  return kind === "problem_sheet" ? "새 문제지 추가" : `새 ${entryKindName(kind)} 추가`;
+}
+
 export function entryKindWithParticle(kind: EntryKind, particle: "subject" | "object"): string {
   const name = entryKindName(kind);
   const hasFinalConsonant = kind === "wrong_answer" || kind === "concept";

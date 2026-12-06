@@ -43,7 +43,9 @@ export function useNavigationHistory({ snapshot, restore }: Options) {
       window.history.replaceState({ [HISTORY_KEY]: next }, "");
       return;
     }
-    if (firstRef.current) {
+    const previous = window.history.state?.[HISTORY_KEY] as NavigationSnapshot | undefined;
+    const sameScreen = previous?.destination === next.destination && previous.section === next.section && previous.selectedId === next.selectedId;
+    if (firstRef.current || sameScreen) {
       firstRef.current = false;
       window.history.replaceState({ [HISTORY_KEY]: next }, "");
     } else {

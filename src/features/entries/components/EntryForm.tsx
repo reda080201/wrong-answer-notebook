@@ -22,7 +22,10 @@ import {
   mergeEntryDraft,
 } from "../model/entryDraft";
 
+export type EntryTransitionRef = React.RefObject<((proceed: () => void) => void) | null>;
+
 interface EntryFormProps {
+  transitionRef?: EntryTransitionRef;
   entry?: WrongAnswerEntry;
   onSave: (data: EntryFormData, removedImages: string[]) => Promise<void>;
   onClose: () => void;
@@ -120,6 +123,7 @@ export default function EntryForm({
   entry,
   onSave,
   onClose,
+  transitionRef,
   defaultEntryKind,
   prefilledTitle,
   initialData,
@@ -146,7 +150,6 @@ export default function EntryForm({
   const shouldResetForm = initialInputs.entry?.id !== entry?.id ||
     (initialInputs.entry === undefined && entry === undefined && (
       initialInputs.initialData !== initialData ||
-      initialInputs.defaultEntryKind !== defaultEntryKind ||
       initialInputs.prefilledTitle !== prefilledTitle
     ));
   if (shouldResetForm) {
@@ -436,14 +439,34 @@ export default function EntryForm({
 
   const isDirty = () => JSON.stringify(form) !== initialSignatureRef.current || removedImages.length > 0;
 
-  const handleClose = () => {
+  const pendingTransition = useRef<(() => void) | null>(null);
+  const lastField = useRef<HTMLElement | null>(null);
+  const continueEditing = () => {
+    pendingTransition.current = null;
+    setDiscardConfirmOpen(false);
+    requestAnimationFrame(() => lastField.current?.focus());
+  };
+  const discardDraft = () => {
+    const proceed = pendingTransition.current;
+    pendingTransition.current = null;
+    setDiscardConfirmOpen(false);
+    proceed?.();
+  };
+  const requestTransition = (proceed: () => void) => {
     if (saving) return;
     if (isDirty()) {
+      pendingTransition.current = proceed;
       setDiscardConfirmOpen(true);
       return;
     }
-    onClose();
+    proceed();
   };
+  useLayoutEffect(() => {
+    if (!transitionRef) return;
+    transitionRef.current = requestTransition;
+    return () => { transitionRef.current = null; };
+  });
+  const handleClose = () => requestTransition(onClose);
 
   return (
     <>
@@ -461,7 +484,7 @@ export default function EntryForm({
           <button type="submit" form="entry-edit-form" className="btn-primary" disabled={saving}>{saving ? "저장 중…" : "저장"}</button>
         </div>}
       >
-        <form id="entry-edit-form" onSubmit={handleSubmit} onInvalidCapture={(event) => {
+        <form id="entry-edit-form" onFocusCapture={event => { lastField.current = event.target; }} onSubmit={handleSubmit} onInvalidCapture={(event) => {
           const field = event.target as HTMLElement;
           let parent = field.parentElement;
           let revealed = false;
@@ -1364,8 +1387,8 @@ export default function EntryForm({
         size="sm"
         title="작성 중인 내용이 있습니다"
         ariaLabel="작성 중인 내용 확인"
-        onClose={() => setDiscardConfirmOpen(false)}
-        footer={<><button type="button" className="btn-secondary" onClick={() => setDiscardConfirmOpen(false)}>계속 작성</button><button type="button" className="btn-danger" onClick={() => { setDiscardConfirmOpen(false); onClose(); }}>변경사항 버리고 닫기</button></>}
+        onClose={continueEditing}
+        footer={<><button type="button" className="btn-secondary" onClick={continueEditing}>계속 작성</button><button type="button" className="btn-danger" onClick={discardDraft}>변경사항 버리고 닫기</button></>}
       >
         <p>아직 저장하지 않은 내용이 사라집니다.</p>
       </Dialog>

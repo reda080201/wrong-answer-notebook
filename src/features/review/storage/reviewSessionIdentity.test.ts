@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewItem, ReviewSession } from "../../../types";
+import { normalizeReviewSession } from "./reviewSessionStorage";
 import { canResumeReviewSession, reviewSessionFingerprint, reviewSessionCompletedCount } from "./reviewSessionIdentity";
 
 const entry = (id: string): ReviewItem => ({ kind: "entry", entry: { id } } as ReviewItem);
@@ -20,6 +21,16 @@ function session(items: ReviewItem[], completedItemKeys: string[], overrides: Pa
 }
 
 describe("review session resume identity", () => {
+  it("recovers premature completion while preserving assessed items and genuine completions", () => {
+    const items = [entry("a"), entry("b")];
+    const finished = { currentIndex: 2, completedAt: "2026-01-02T00:00:00.000Z" };
+    const recovered = normalizeReviewSession(session(items, ["entry:b"], finished));
+    expect(recovered.completedAt).toBeUndefined();
+    expect(recovered.currentIndex).toBe(0);
+    expect(recovered.completedItemKeys).toEqual(["entry:b"]);
+    expect(canResumeReviewSession(recovered, "selection", items)).toBe(true);
+    expect(normalizeReviewSession(session(items, ["entry:a", "entry:b"], finished)).completedAt).toBe(finished.completedAt);
+  });
   it("only resumes a matching session with partial completed items", () => {
     const items = [entry("a"), entry("b"), entry("c")];
     const keys = ["entry:a"];

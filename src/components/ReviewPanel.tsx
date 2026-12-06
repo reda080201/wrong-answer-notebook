@@ -42,7 +42,7 @@ const EMPTY_COMPLETED_KEYS: string[] = [];
 
 interface PendingSessionCommit {
   session: ReviewSession;
-  shouldAdvance: boolean;
+  nextIndex: number;
 }
 
 export default function ReviewPanel({
@@ -197,12 +197,12 @@ export default function ReviewPanel({
     [reviewItems.length, index],
   );
 
-  const finishSessionCommit = useCallback((shouldAdvance: boolean) => {
+  const finishSessionCommit = useCallback((nextIndex: number) => {
     setPendingSessionCommit(null);
     setEditingCompleted(false);
     setRevealed(false);
-    if (shouldAdvance) setIndex((value) => Math.min(value + 1, reviewItems.length));
-  }, [reviewItems.length]);
+    setIndex(nextIndex);
+  }, []);
 
   const retrySessionCommit = useCallback(async () => {
     const commit = pendingSessionCommit;
@@ -212,7 +212,7 @@ export default function ReviewPanel({
     setSaveError(null);
     try {
       await onSessionSave(commit.session);
-      if (mountedRef.current) finishSessionCommit(commit.shouldAdvance);
+      if (mountedRef.current) finishSessionCommit(commit.nextIndex);
     } catch (error) {
       if (mountedRef.current) setSaveError(error instanceof Error && error.message ? error.message : "세션 진행 상태를 저장하지 못했습니다.");
     } finally {
@@ -252,9 +252,15 @@ export default function ReviewPanel({
         ? reviewEvents.map((event) => event.id === completedEvent.id ? nextEvent : event)
         : [...reviewEvents, nextEvent];
       setReviewEvents(nextReviewEvents);
-      const shouldAdvance = !editingCompleted;
+      const graded = new Set(nextKeys);
+      const ungraded = (item: ReviewItem) => !graded.has(reviewItemKey(item));
+      let nextIndex = index;
+      if (!editingCompleted) {
+        nextIndex = reviewItems.findIndex((item, position) => position > index && ungraded(item));
+        if (nextIndex < 0) nextIndex = reviewItems.findIndex(ungraded);
+        if (nextIndex < 0) nextIndex = reviewItems.length;
+      }
       if (onSessionSave) {
-        const nextIndex = editingCompleted ? index : Math.min(index + 1, reviewItems.length);
         const updatedAt = new Date().toISOString();
         const nextSession: ReviewSession = {
           id: sessionIdRef.current,
@@ -270,7 +276,7 @@ export default function ReviewPanel({
           updatedAt,
           ...(!editingCompleted && nextIndex >= reviewItems.length ? { completedAt: updatedAt } : {}),
         };
-        const commit = { session: nextSession, shouldAdvance };
+        const commit = { session: nextSession, nextIndex };
         setPendingSessionCommit(commit);
         try {
           await onSessionSave(nextSession);
@@ -280,10 +286,10 @@ export default function ReviewPanel({
             : "복습 결과는 저장되었지만 진행 상태를 저장하지 못했습니다.");
           return;
         }
-        if (mountedRef.current) finishSessionCommit(commit.shouldAdvance);
+        if (mountedRef.current) finishSessionCommit(commit.nextIndex);
         return;
       }
-      finishSessionCommit(shouldAdvance);
+      finishSessionCommit(nextIndex);
     } catch (error) {
       if (mountedRef.current) {
         setSaveError(error instanceof Error && error.message ? error.message : "복습 결과를 저장하지 못했습니다.");
@@ -296,7 +302,7 @@ export default function ReviewPanel({
 
   useEffect(() => {
     const onCommand = (event: KeyboardEvent) => {
-      if (savingRef.current || event.metaKey || event.ctrlKey || event.altKey || isEditableCommandTarget(event.target)) return;
+      if (pendingSessionCommit || document.querySelector('[role="dialog"][data-dialog-layer]') || savingRef.current || event.metaKey || event.ctrlKey || event.altKey || isEditableCommandTarget(event.target)) return;
       if (event.key === " " || event.code === "Space") {
         if (!revealedRef.current && current) {
           event.preventDefault();
@@ -325,7 +331,7 @@ export default function ReviewPanel({
     };
     document.addEventListener("keydown", onCommand);
     return () => document.removeEventListener("keydown", onCommand);
-  }, [completedEvent, current, editingCompleted, index, reviewItems.length, handleReview]);
+  }, [completedEvent, current, editingCompleted, index, pendingSessionCommit, reviewItems.length, handleReview]);
 
   const currentEntry = current?.entry;
   const sheetQuestion = useMemo(() =>
@@ -337,7 +343,7 @@ export default function ReviewPanel({
       <div className="review-panel-header">
         <div>
           <h2>{title}</h2>
-          <span>{progress}</span>
+          <span>{progress}</span> <span>평가 {completedKeys.length}/{reviewItems.length}</span>
         </div>
         <dl className="review-stats" aria-label="복습 통계">
           <div><dt>다시</dt><dd>{reviewStats.again}</dd></div>
