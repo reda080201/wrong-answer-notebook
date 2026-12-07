@@ -192,6 +192,22 @@
 .entry-form-options > summary > span { margin-left: 8px; font-size: .85rem; font-weight: 400; color: var(--ink-secondary); }
 .entry-form-options-body { display: grid; gap: 16px; padding: 0 16px 16px; }
 
+.entry-form-tag-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.entry-form-tag-controls input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.entry-form-tag-controls button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 @media (max-width: 900px) {
   .exam-builder-modal .exam-builder-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

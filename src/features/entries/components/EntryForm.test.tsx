@@ -9,6 +9,17 @@ vi.mock("../../../api", () => ({
 }));
 
 describe("EntryForm", () => {
+  it("protects and saves a tag that has not been confirmed with Enter", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    render(<EntryForm initialData={{ title: "기존 오답" }} onSave={onSave} onClose={onClose} />);
+    fireEvent.change(screen.getByPlaceholderText("태그 입력 후 Enter"), { target: { value: " 복습예정 " } });
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    fireEvent.click(screen.getByRole("button", { name: "계속 작성" }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ tags: ["복습예정"] }), []));
+  });
   it("preserves an unidentified generated segment map while allowing metadata-only saves", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const segments = { "1": [{ id: "a", type: "text" as const, text: "첫 내용" }], "2": [{ id: "b", type: "text" as const, text: "다른 내용" }] };

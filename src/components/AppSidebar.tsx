@@ -12,14 +12,15 @@ import {
   Archive,
   BookOpen,
   ChevronLeft,
+  ChevronDown,
   ChevronRight,
   FileText,
   GraduationCap,
   Library,
   Lightbulb,
-  MoreHorizontal,
   NotebookPen,
   Plus,
+  Settings,
 } from "lucide-react";
 import Menu from "../shared/ui/Menu";
 import type { AppNavigationControllerGroup } from "../hooks/useAppNavigationController";
@@ -39,7 +40,7 @@ interface AppSidebarProps {
   subjects: { order: string[]; filter: string | null; counts: Record<string, number>; sectionEntryCount: number; move(fromIndex: number, toIndex: number): void; select(subject: string | null): void };
   questionBank?: { active: boolean; total: number; subjectCounts: Record<string, number> };
   learningHub?: { active: boolean; total: number; subjectCounts: Record<string, number> };
-  actions: { openNew(): void; openImport(): void; openLearningImport(): void; openExamBuilder?(): void };
+  actions: { openNew(): void; openImport(): void; openLearningImport(): void; openExamBuilder?(): void; openSettings?(): void };
   destination: SidebarDestination;
   shell: { collapsed: boolean; overlay?: boolean; onCollapsedChange?(collapsed: boolean): void };
 }
@@ -276,20 +277,17 @@ export default function AppSidebar({
         {!collapsed && isSectionDestination && <button type="button" data-import-launcher={destinationSection === "problem_sheet" ? "true" : undefined} className="btn-new" onClick={destinationSection === "problem_sheet" ? openImport : destinationSection === "lecture" ? openLearningImport : openNew}>
           + {destinationSection === "problem_sheet" ? "시험지 가져오기" : destinationSection === "lecture" ? "특강 자료 가져오기" : destination.type === "section" ? newEntryLabel(destination.section) : ""}
         </button>}
-        {!collapsed && isSectionDestination && destinationSection !== "wrong_answer" && (
-          <Menu label={<MoreHorizontal size={18} />} triggerAriaLabel="추가 작업">
-            {destinationSection === "problem_sheet" && <button type="button" onClick={openNew}>{newEntryLabel(destinationSection)}</button>}
+        {(destinationSection === "problem_sheet" || destinationSection === "lecture") && (
+          <Menu key={destinationSection} className="sidebar-create-menu" label={collapsed ? <Plus size={18} aria-hidden="true" /> : <>새로 만들기 <ChevronDown size={15} aria-hidden="true" /></>} triggerAriaLabel="새로 만들기" triggerTitle="새로 만들기">
+            <button type="button" onClick={openNew}>{newEntryLabel(destinationSection)}</button>
             {destinationSection === "problem_sheet" && onOpenExamBuilder && (
               <button type="button" onClick={onOpenExamBuilder}>모의고사 만들기</button>
             )}
-            {destinationSection === "lecture" && (
-              <>
-                <button type="button" onClick={openNew}>{newEntryLabel("lecture")}</button>
-                <button type="button" onClick={openLearningImport}>HTML/MD/JSON 가져오기</button>
-              </>
-            )}
           </Menu>
         )}
+        {actions.openSettings && <button type="button" className="btn-icon sidebar-settings" onClick={actions.openSettings} title="설정" aria-label="설정">
+          <Settings size={17} aria-hidden="true" />{!collapsed && <span>설정</span>}
+        </button>}
       </div>
     </aside>
     </>

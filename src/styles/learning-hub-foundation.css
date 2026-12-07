@@ -7,6 +7,8 @@
 .learning-hub-filters > input { min-width: 220px; }
 .learning-hub-advanced-filters { display: grid; gap: var(--space-4); }
 .learning-hub-advanced-filters > label { display: grid; gap: var(--space-2); }
+.learning-hub-advanced-filters > .learning-hub-linked { display: flex; align-items: center; }
+.learning-hub-linked > input { width: auto; margin: 0; }
 
 @media (max-width: 1100px) {
   .learning-hub-filters > input { min-width: 0; }

@@ -6,6 +6,7 @@ import { DEFAULT_LEARNING_HUB_FILTERS, filterLearningBlocks, isLowQualityLearnin
 import type { QuestionBankItem } from "../../question-bank/model/questionBankTypes";
 import SimilarQuestionLinksPanel from "../../question-bank/components/SimilarQuestionLinksPanel";
 import Dialog from "../../../shared/ui/Dialog";
+import FilterDialogActions from "../../../shared/ui/FilterDialogActions";
 import Menu from "../../../shared/ui/Menu";
 import { MoreHorizontal } from "lucide-react";
 import SearchField from "../../../shared/ui/SearchField";
@@ -188,7 +189,8 @@ export default function LearningHubView({ entries, onOpenSource, onUpdateBlock, 
     [entries],
   );
   const [candidatePickerOpen, setCandidatePickerOpen] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<LearningHubFilters | null>(null);
+  const closeFilters = () => setDraftFilters(null);
   const [bulkReviewBusy, setBulkReviewBusy] = useState(false);
   const [bulkReviewError, setBulkReviewError] = useState<string | null>(null);
   const [failedItems, setFailedItems] = useState<LearningHubItem[]>([]);
@@ -248,18 +250,20 @@ export default function LearningHubView({ entries, onOpenSource, onUpdateBlock, 
       <SearchField ariaLabel="학습 내용 검색" value={filters.search} onChange={(search) => set("search", search)} placeholder="제목, 개념, 공식, 예시 검색" />
       <select aria-label="과목 필터" value={filters.domain} onChange={(event) => set("domain", event.target.value as LearningHubFilters["domain"])}>{Object.entries(DOMAIN_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       <select aria-label="자료 종류 필터" value={filters.type} onChange={(event) => set("type", event.target.value as LearningHubFilters["type"])}>{Object.entries(TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-      <button type="button" className="btn-secondary" onClick={() => setFiltersOpen(true)}>필터</button>
+      <button type="button" className="btn-secondary" aria-expanded={draftFilters !== null} onClick={() => setDraftFilters(filters)}>필터</button>
       {filters.reviewStatus === "needs_review" && <button type="button" className="btn-secondary" onClick={() => void reviewVisibleItems()} disabled={bulkReviewBusy}>{bulkReviewBusy ? "검토 처리 중..." : "현재 표시된 항목 모두 검토 완료"}</button>}
       {bulkReviewError && <div className="form-error" role="alert">{bulkReviewError}<button type="button" className="btn-secondary btn-sm" onClick={() => void reviewVisibleItems(failedItems)} disabled={bulkReviewBusy}>다시 시도</button></div>}
       {(filters.search || activeFilterChips.length > 0) && <button type="button" className="btn-ghost" onClick={() => setFilters(DEFAULT_LEARNING_HUB_FILTERS)}>필터 초기화</button>}
     </div>
-    {filtersOpen && <Dialog open size="md" ariaLabel="학습 허브 필터" onClose={() => setFiltersOpen(false)} title="학습 허브 필터" footer={<><button type="button" className="btn-secondary" onClick={() => setFilters(DEFAULT_LEARNING_HUB_FILTERS)}>초기화</button><button type="button" className="btn-primary" onClick={() => setFiltersOpen(false)}>적용</button></>}>
+    {draftFilters && <Dialog open size="md" title="학습 허브 필터" onClose={closeFilters} footer={
+      <FilterDialogActions onReset={() => setDraftFilters(DEFAULT_LEARNING_HUB_FILTERS)} onCancel={closeFilters} onApply={() => { setFilters(draftFilters); closeFilters(); }} />
+    }>
       <div className="learning-hub-advanced-filters">
-        <label>단원<select value={filters.unit} onChange={(event) => set("unit", event.target.value)}><option value="all">모든 단원</option>{units.map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></label>
-        <label>중요도<select value={filters.importance} onChange={(event) => set("importance", event.target.value as LearningHubFilters["importance"])}>{Object.entries(IMPORTANCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label>검토 상태<select value={filters.reviewStatus} onChange={(event) => set("reviewStatus", event.target.value as LearningHubFilters["reviewStatus"])}>{Object.entries(REVIEW_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label className="learning-hub-linked"><input type="checkbox" checked={filters.linkedOnly} onChange={(event) => set("linkedOnly", event.target.checked)} /> 연결 문항만</label>
-        {filters.domain === "life_ethics" && <><div className="learning-hub-thinker-filter" aria-label="사상가 필터">{thinkers.map((thinker) => <button key={thinker} type="button" className={filters.thinkers.includes(thinker) ? "active" : ""} onClick={() => set("thinkers", filters.thinkers.includes(thinker) ? filters.thinkers.filter((value) => value !== thinker) : [...filters.thinkers, thinker])}>{thinker}</button>)}</div><div className="learning-hub-thinker-filter" aria-label="생활과 윤리 자료 유형 필터">{(["passage_clue", "incorrect_choice"] as const).map((kind) => <button key={kind} type="button" className={filters.lifeEthicsKinds.includes(kind) ? "active" : ""} onClick={() => set("lifeEthicsKinds", filters.lifeEthicsKinds.includes(kind) ? filters.lifeEthicsKinds.filter((value) => value !== kind) : [...filters.lifeEthicsKinds, kind])}>{kind === "passage_clue" ? "지문 단서" : "틀린 선지"}</button>)}</div></>}
+        <label>단원<select value={draftFilters.unit} onChange={(event) => setDraftFilters({ ...draftFilters, unit: event.target.value })}><option value="all">모든 단원</option>{units.map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></label>
+        <label>중요도<select value={draftFilters.importance} onChange={(event) => setDraftFilters({ ...draftFilters, importance: event.target.value as LearningHubFilters["importance"] })}>{Object.entries(IMPORTANCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>검토 상태<select value={draftFilters.reviewStatus} onChange={(event) => setDraftFilters({ ...draftFilters, reviewStatus: event.target.value as LearningHubFilters["reviewStatus"] })}>{Object.entries(REVIEW_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="learning-hub-linked"><input type="checkbox" checked={draftFilters.linkedOnly} onChange={(event) => setDraftFilters({ ...draftFilters, linkedOnly: event.target.checked })} /> 연결 문항만</label>
+        {draftFilters.domain === "life_ethics" && <><div className="learning-hub-thinker-filter" aria-label="사상가 필터">{thinkers.map((thinker) => <button key={thinker} type="button" className={draftFilters.thinkers.includes(thinker) ? "active" : ""} onClick={() => setDraftFilters({ ...draftFilters, thinkers: draftFilters.thinkers.includes(thinker) ? draftFilters.thinkers.filter((value) => value !== thinker) : [...draftFilters.thinkers, thinker] })}>{thinker}</button>)}</div><div className="learning-hub-thinker-filter" aria-label="생활과 윤리 자료 유형 필터">{(["passage_clue", "incorrect_choice"] as const).map((kind) => <button key={kind} type="button" className={draftFilters.lifeEthicsKinds.includes(kind) ? "active" : ""} onClick={() => setDraftFilters({ ...draftFilters, lifeEthicsKinds: draftFilters.lifeEthicsKinds.includes(kind) ? draftFilters.lifeEthicsKinds.filter((value) => value !== kind) : [...draftFilters.lifeEthicsKinds, kind] })}>{kind === "passage_clue" ? "지문 단서" : "틀린 선지"}</button>)}</div></>}
       </div>
     </Dialog>}
     <div className="learning-hub-active-filters">{activeFilterChips.map((chip) => <button key={chip.key} type="button" className="learning-hub-chip" onClick={chip.clear} aria-label={`${chip.label} 필터 제거`}>{chip.label} ×</button>)}</div>

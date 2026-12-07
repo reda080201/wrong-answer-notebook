@@ -18,8 +18,17 @@ describe("QuestionBankView", () => {
     expect(screen.getByRole("button", { name: "기출 시험 1번 문항 미리보기" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "필터" }));
     fireEvent.change(screen.getByLabelText("문제 은행 검색"), { target: { value: "없는 개념" } });
+    expect(screen.queryByText("조건에 맞는 문항이 없습니다.")).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "필터" }));
+    fireEvent.change(screen.getByLabelText("해설"), { target: { value: "missing" } });
+    fireEvent.click(screen.getByRole("button", { name: "적용" }));
+    expect(screen.getByRole("button", { name: "해설 없음 해제" })).toBeInTheDocument();
     expect(screen.getByText("조건에 맞는 문항이 없습니다.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "필터 초기화" }));
+    fireEvent.click(screen.getByRole("button", { name: "필터" }));
+    fireEvent.click(screen.getByRole("button", { name: "초기화" }));
+    fireEvent.click(screen.getByRole("button", { name: "적용" }));
     fireEvent.click(screen.getByRole("button", { name: "기출 시험 1번 문제 열기" }));
     expect(onOpenQuestion).toHaveBeenCalledWith(expect.objectContaining({ entryId: "sheet", questionNumber: "1" }));
   });
@@ -64,9 +73,7 @@ describe("QuestionBankView", () => {
 
     render(<QuestionBankView entries={[multiEntry]} onOpenQuestion={vi.fn()} />);
 
-    // Open filter panel and extract 10 items
-    fireEvent.click(screen.getByRole("button", { name: "필터" }));
-    fireEvent.click(screen.getByText("프리셋과 일괄 추출"));
+    // Extract from the current results
     fireEvent.click(screen.getByRole("button", { name: "10개 추출" }));
 
     // Should show picked status
@@ -125,9 +132,6 @@ describe("QuestionBankView", () => {
       .mockRejectedValueOnce(new Error("disk unavailable"))
       .mockResolvedValueOnce(undefined);
     render(<QuestionBankView entries={[entry]} onOpenQuestion={vi.fn()} onPreferencesChange={onPreferencesChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "필터" }));
-    fireEvent.click(screen.getByText("프리셋과 일괄 추출"));
-
     fireEvent.change(screen.getByLabelText("정렬"), { target: { value: "difficulty" } });
     await act(async () => {
       vi.advanceTimersByTime(300);
@@ -150,7 +154,7 @@ describe("QuestionBankView", () => {
     const onPreferencesChange = vi.fn().mockRejectedValueOnce(new Error("disk")).mockResolvedValueOnce(undefined);
     render(<QuestionBankView entries={[entry]} onOpenQuestion={vi.fn()} onPreferencesChange={onPreferencesChange} />);
     fireEvent.click(screen.getByRole("button", { name: "필터" }));
-    fireEvent.click(screen.getByText("프리셋과 일괄 추출"));
+    fireEvent.click(screen.getByText("저장한 필터"));
     fireEvent.change(screen.getByPlaceholderText("필터 이름"), { target: { value: "함수 모음" } });
     fireEvent.click(screen.getByRole("button", { name: "현재 필터 저장" }));
     await act(async () => { vi.advanceTimersByTime(300); await Promise.resolve(); });
@@ -173,7 +177,7 @@ describe("QuestionBankView", () => {
       onRegisterPreferenceFlush={(next) => { if (next) registration = next; }}
     />);
     fireEvent.click(screen.getByRole("button", { name: "필터" }));
-    fireEvent.click(screen.getByText("프리셋과 일괄 추출"));
+    fireEvent.click(screen.getByText("저장한 필터"));
 
     fireEvent.change(screen.getByLabelText("정렬"), { target: { value: "difficulty" } });
     await act(async () => { await registration!.flush(); });
@@ -181,6 +185,8 @@ describe("QuestionBankView", () => {
 
     act(() => registration?.setMaintenanceBlocked?.(true));
     expect(screen.getByLabelText("정렬")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "필터" }));
+    fireEvent.click(screen.getByText("저장한 필터"));
     expect(screen.getByRole("button", { name: "현재 필터 저장" })).toBeDisabled();
     expect(screen.getByLabelText("보기 기준")).toBeDisabled();
     fireEvent.change(screen.getByLabelText("문제 은행 검색"), { target: { value: "함수" } });
