@@ -31,6 +31,7 @@ describe("useUiShellPreferences", () => {
 
   it("persists independent pane states and clamps the entry width", () => {
     const { result, unmount } = renderHook(() => useUiShellPreferences());
+    expect(result.current.entryPaneWidth).toBe(300);
     act(() => {
       result.current.setAppSidebarCollapsed(true);
       result.current.setEntryPaneCollapsed(true);

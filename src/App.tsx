@@ -685,7 +685,7 @@ function AppContent() {
         subjects={{ order: subjectOrder, filter: subjectFilter, counts: subjectCounts, sectionEntryCount, move: moveSubject, select: setSubjectFilter }}
         questionBank={{ active: showQuestionBank, total: questionBankSidebar.total, subjectCounts: questionBankSidebar.counts }}
         learningHub={{ active: showLearningHub, total: learningHubSidebar.total, subjectCounts: learningHubSidebar.counts }}
-        actions={{ openNew: actions.openNew, openImport: actions.openImport, openLearningImport: () => actions.setShowLearningImportModal(true), openExamBuilder: () => setShowExamBuilder(true) }}
+        actions={{ openNew: actions.openNew, openImport: actions.openImport, openLearningImport: () => actions.setShowLearningImportModal(true), openExamBuilder: () => setShowExamBuilder(true), openSettings: () => openSettings() }}
         destination={sidebarDestination}
         shell={{ collapsed: shell.appSidebarCollapsed, overlay: shell.appSidebarOverlay, onCollapsedChange: shell.setAppSidebarCollapsed }}
       />
@@ -726,7 +726,6 @@ function AppContent() {
           setListFilter={setListFilter}
           todayReviewCount={todayReviewCount}
           startReview={actions.startReview}
-          onOpenSettings={() => openSettings()}
           examHistoryCount={selectedIsVisible && selected?.entryKind === "problem_sheet" && !examSession ? selectedExamHistory.length : 0}
           onOpenExamHistory={() => setExamHistoryOpen(true)}
         />}

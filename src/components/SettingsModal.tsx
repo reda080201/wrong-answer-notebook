@@ -24,6 +24,7 @@ import SettingsViewPanel from "./settings/SettingsViewPanel";
 import { SettingsAdvancedPanel, SettingsDataPanel, SettingsExamPanel, SettingsImagesPanel, SettingsLibraryPanel, SettingsUpdatesPanel } from "./settings/SettingsOperationalPanels";
 import SettingsAiPanel from "./settings/SettingsAiPanel";
 import SettingsTemplatesPanel from "./settings/SettingsTemplatesPanel";
+import { useAppDialog } from "../shared/ui/AppDialogProvider";
 import SettingsMcpPanel from "./settings/SettingsMcpPanel";
 import SettingsChatGptPanel from "./settings/SettingsChatGptPanel";
 import SettingsMcpBridgePanel from "./settings/SettingsMcpBridgePanel";
@@ -148,6 +149,17 @@ export default function SettingsModal({
   const bridgeControlsDisabled = isMcpBridgeBrowserBlocked;
   const [connectionSection, setConnectionSection] = useState<"api" | "external" | "import">(() => initialTab === "chatgpt" ? "external" : initialTab === "gpt-mcp" ? "import" : "api");
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>(categoryForTab(initialTab ?? "theme"));
+  const { confirm } = useAppDialog();
+  const [templateDirty, setTemplateDirty] = useState(false);
+  const closeSettings = async () => {
+    if (!templateDirty || await confirm({
+      title: "템플릿 변경사항을 버릴까요?",
+      message: "저장하지 않은 이름과 내용이 사라집니다.",
+      cancelLabel: "계속 작성",
+      confirmLabel: "변경사항 버리기",
+      variant: "destructive",
+    })) onClose();
+  };
   const [dataOperation, setDataOperation] = useState<string | null>(null);
   const dataOperationLock = useRef(false);
   const [studySubtab, setStudySubtab] = useState<"library" | "exam" | "templates">(
@@ -217,13 +229,13 @@ export default function SettingsModal({
   };
 
   return (
-    <Dialog open onClose={onClose} className={`settings-modal${activeCategory === "general" || activeCategory === "data" ? " settings-modal--compact" : ""}`} ariaLabel="설정" fitContent={activeCategory === "general"} size="xl" scrollMode="custom">
+    <Dialog open onClose={() => void closeSettings()} className="settings-modal" ariaLabel="설정" size="xl" scrollMode="custom">
         <header className="modal-head">
           <div>
             <h2>설정</h2>
             <p className="form-hint">보기, 시험, 연결과 데이터 동작을 관리합니다.</p>
           </div>
-          <button type="button" className="btn-icon" aria-label="닫기" title="닫기" onClick={onClose}>
+          <button type="button" className="btn-icon" aria-label="닫기" title="닫기" onClick={() => void closeSettings()}>
             <X size={18} aria-hidden="true" />
           </button>
         </header>
@@ -295,7 +307,10 @@ export default function SettingsModal({
               </nav>
               {studySubtab === "library" && <SettingsLibraryPanel preferences={settings.libraryPreferences} onPatch={(patch) => void patchSettings({ libraryPreferences: { ...(settings.libraryPreferences ?? { separateMockExams: false, defaultUnitView: "home", listDensity: "standard", showUserFolders: true, displayMode: "standard" }), ...patch } })} />}
               {studySubtab === "exam" && <SettingsExamPanel preferences={settings.examPreferences} onPatch={(patch) => void patchExam(patch)} />}
-              {studySubtab === "templates" && <SettingsTemplatesPanel
+              </>
+            )}
+            <div hidden={activeCategory !== "study" || studySubtab !== "templates"}>
+              <SettingsTemplatesPanel
                 templates={settings.templates}
                 promptTemplates={settings.promptTemplates}
                 memoTemplates={settings.memoTemplates}
@@ -306,9 +321,9 @@ export default function SettingsModal({
                 saveMemoTemplate={saveMemoTemplate}
                 deleteMemoTemplate={deleteMemoTemplate}
                 onError={setSettingsMessage}
-              />}
-              </>
-            )}
+                onDirtyChange={setTemplateDirty}
+              />
+            </div>
 
             {activeCategory === "data" && (
               <SettingsDataPanel settings={settings} report={integrityReport} operationStatus={dataOperation} onBackup={() => runDataOperation("백업 작업 중…", handleBackup)} onRestore={() => runDataOperation("복원 작업 중…", handleRestore)} onIntegrity={() => runDataOperation("무결성 검사 중…", runIntegrity)} onCleanup={() => runDataOperation("미사용 이미지 정리 중…", handleCleanupOrphans)} onAutoBackupChange={(enabled) => void patchSettings({ autoBackup: { ...settings.autoBackup, enabled } })} />

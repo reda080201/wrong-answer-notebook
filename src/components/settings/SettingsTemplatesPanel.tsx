@@ -14,10 +14,21 @@ interface SettingsTemplatesPanelProps {
   saveMemoTemplate(template: { id: string; name: string; content: string }): Promise<void>;
   deleteMemoTemplate(id: string): void;
   onError(message: string): void;
+  onDirtyChange(dirty: boolean): void;
 }
 
 export default function SettingsTemplatesPanel(props: SettingsTemplatesPanelProps) {
-  const [draft, setDraft] = useState<TemplateDraft | null>(null);
+  const [draft, setDraftValue] = useState<TemplateDraft | null>(null);
+  const [original, setOriginal] = useState<TemplateDraft | null>(null);
+  const setDraft = (next: TemplateDraft | null) => {
+    setOriginal(next);
+    setDraftValue(next);
+    props.onDirtyChange(false);
+  };
+  const updateDraft = (next: TemplateDraft) => {
+    setDraftValue(next);
+    props.onDirtyChange(next.name !== original?.name || next.content !== original?.content);
+  };
   const { templates, promptTemplates, memoTemplates } = props;
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -46,8 +57,8 @@ export default function SettingsTemplatesPanel(props: SettingsTemplatesPanelProp
     <button type="button" className="theme-btn" onClick={() => setDraft({ kind: "memo", name: "", content: "" })}>메모 템플릿 추가</button>
     <TemplateList items={memoTemplates.map((template) => ({ id: template.id, name: template.name, builtIn: template.builtIn, onDelete: () => props.deleteMemoTemplate(template.id), onEdit: () => setDraft({ kind: "memo", id: template.id, name: template.name, content: template.content }), onCopy: () => setDraft({ kind: "memo", name: `${template.name} 복사본`, content: template.content }) }))} />
     {draft && <form className="template-edit-form" onSubmit={(event) => void submit(event)}>
-      <label>이름<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-      <label>내용<textarea value={draft.content} onChange={(event) => setDraft({ ...draft, content: event.target.value })} /></label>
+      <label>이름<input value={draft.name} onChange={(event) => updateDraft({ ...draft, name: event.target.value })} /></label>
+      <label>내용<textarea value={draft.content} onChange={(event) => updateDraft({ ...draft, content: event.target.value })} /></label>
       <div className="settings-actions"><button type="submit" className="theme-btn">저장</button><button type="button" className="theme-btn" onClick={() => setDraft(null)}>취소</button></div>
     </form>}
   </div>;

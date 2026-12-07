@@ -43,7 +43,8 @@ function readEntryPaneOverrides(): Record<string, boolean> {
 
 function readWidth(): number {
   if (typeof localStorage === "undefined") return ENTRY_PANE_DEFAULT_WIDTH;
-  return clampEntryPaneWidth(Number(localStorage.getItem(ENTRY_PANE_WIDTH_KEY)));
+  const stored = localStorage.getItem(ENTRY_PANE_WIDTH_KEY);
+  return stored?.trim() ? clampEntryPaneWidth(Number(stored)) : ENTRY_PANE_DEFAULT_WIDTH;
 }
 
 export function useUiShellPreferences() {

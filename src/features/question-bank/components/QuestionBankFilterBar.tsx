@@ -7,7 +7,6 @@ interface QuestionBankFilterBarProps {
   items: QuestionBankItem[];
   filters: QuestionBankFilters;
   onChange: (patch: Partial<QuestionBankFilters>) => void;
-  onReset: () => void;
   disabled?: boolean;
 }
 
@@ -23,34 +22,16 @@ function NumberFilter({ label, value, onChange, disabled = false }: { label: str
   return <label className="question-bank-filter question-bank-filter--number"><span>{label}</span><input type="number" min="1" max="100" disabled={disabled} value={value ?? ""} onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value ? Math.max(1, Math.min(100, Number(event.target.value))) : null)} placeholder="전체" /></label>;
 }
 
-export default function QuestionBankFilterBar({ items, filters, onChange, onReset, disabled = false }: QuestionBankFilterBarProps) {
+export default function QuestionBankFilterBar({ items, filters, onChange, disabled = false }: QuestionBankFilterBarProps) {
   const subjects = values(items, (item) => item.subject);
   const units = values(items, (item) => item.classification.unit);
   const subunits = values(items, (item) => item.classification.subunit);
   const concepts = [...new Set(items.flatMap((item) => item.classification.concepts ?? []))].sort((a, b) => a.localeCompare(b, "ko"));
   const years = values(items, (item) => item.source.examYear ? String(item.source.examYear) : undefined);
   const tags = [...new Set(items.flatMap((item) => item.classification.tags ?? []))].sort((a, b) => a.localeCompare(b, "ko"));
-  const active = [
-    filters.subject !== "all" && { label: filters.subject, patch: { subject: "all" } },
-    filters.sourceType !== "all" && { label: PROBLEM_SOURCE_LABELS[filters.sourceType], patch: { sourceType: "all" } },
-    filters.unit !== "all" && { label: filters.unit, patch: { unit: "all" } },
-    filters.subunit !== "all" && { label: filters.subunit, patch: { subunit: "all" } },
-    filters.concept !== "all" && { label: filters.concept, patch: { concept: "all" } },
-    filters.minDifficulty !== null && { label: `난이도 ${filters.minDifficulty}+`, patch: { minDifficulty: null } },
-    filters.minImportance !== null && { label: `중요도 ${filters.minImportance}+`, patch: { minImportance: null } },
-    filters.minQuality !== null && { label: `품질 ${filters.minQuality}+`, patch: { minQuality: null } },
-    filters.answerType !== "all" && { label: filters.answerType === "multiple_choice" ? "객관식" : filters.answerType === "short_answer" ? "단답형" : filters.answerType === "essay" ? "서술형" : "미분류", patch: { answerType: "all" } },
-    filters.wrongOnly && { label: "오답", patch: { wrongOnly: false } },
-    filters.answerState !== "all" && { label: filters.answerState === "has" ? "정답 있음" : "정답 없음", patch: { answerState: "all" } },
-    filters.explanationState !== "all" && { label: filters.explanationState === "has" ? "해설 있음" : "해설 없음", patch: { explanationState: "all" } },
-    filters.hasImages !== "all" && { label: filters.hasImages === "has" ? "이미지 있음" : "이미지 없음", patch: { hasImages: "all" } },
-    filters.reviewDueOnly && { label: "복습 예정", patch: { reviewDueOnly: false } },
-    filters.year !== "all" && { label: `${filters.year}년`, patch: { year: "all" } },
-    filters.tag !== "all" && { label: filters.tag, patch: { tag: "all" } },
-  ].filter(Boolean) as Array<{ label: string; patch: Partial<QuestionBankFilters> }>;
 
   return <section className="question-bank-filters" aria-label="문제 은행 필터">
-    <div className="question-bank-filter-search"><SearchField value={filters.search} onChange={(search) => onChange({ search })} placeholder="문제, 단원, 개념, 출처 검색" ariaLabel="문제 은행 검색" /><button type="button" className="btn-secondary" aria-label="필터 설정 초기화" disabled={disabled} onClick={onReset}>필터 초기화</button></div>
+    <div className="question-bank-filter-search"><SearchField value={filters.search} onChange={(search) => onChange({ search })} placeholder="문제, 단원, 개념, 출처 검색" ariaLabel="문제 은행 검색" /></div>
     <div className="question-bank-filter-grid question-bank-filter-grid--basic">
       <Select label="과목" value={filters.subject} disabled={disabled} onChange={(subject) => onChange({ subject })}><option value="all">전체 과목</option>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</Select>
       <Select label="출처" value={filters.sourceType} disabled={disabled} onChange={(sourceType) => onChange({ sourceType: sourceType as QuestionBankFilters["sourceType"] })}><option value="all">전체 출처</option>{Object.entries(PROBLEM_SOURCE_LABELS).map(([type, label]) => <option key={type} value={type}>{label}</option>)}</Select>
@@ -74,6 +55,5 @@ export default function QuestionBankFilterBar({ items, filters, onChange, onRese
         <Select label="태그" value={filters.tag} disabled={disabled} onChange={(tag) => onChange({ tag })}><option value="all">전체 태그</option>{tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}</Select>
       </div>
     </details>
-    {active.length > 0 && <div className="question-bank-chips" aria-label="적용된 필터">{active.map((chip) => <button key={chip.label} type="button" disabled={disabled} onClick={() => onChange(chip.patch)}>{chip.label} <span aria-hidden="true">×</span></button>)}</div>}
   </section>;
 }

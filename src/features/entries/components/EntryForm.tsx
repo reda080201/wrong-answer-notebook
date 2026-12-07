@@ -157,6 +157,7 @@ export default function EntryForm({
     setInitialInputs({ entry, initialData, defaultEntryKind, prefilledTitle });
     setInitialForm(nextInitialForm);
     setForm(nextInitialForm.form);
+    setTagInput("");
     setDifficultyScoreTouched(nextInitialForm.difficultyScoreTouched);
     setRemovedImages([]);
     setSaveError(null);
@@ -407,7 +408,9 @@ export default function EntryForm({
     setSaveError(null);
     setSaveErrorType(null);
     try {
-      await onSave(saveEntryQuestionEdits(questionEditBaseRef.current, form), removedImages);
+      const tag = tagInput.trim();
+      const data = tag && !form.tags.includes(tag) ? { ...form, tags: [...form.tags, tag] } : form;
+      await onSave(saveEntryQuestionEdits(questionEditBaseRef.current, data), removedImages);
       onClose();
     } catch (error) {
       setSaveError(
@@ -437,7 +440,7 @@ export default function EntryForm({
           ? "특강 추가"
         : "오답 추가";
 
-  const isDirty = () => JSON.stringify(form) !== initialSignatureRef.current || removedImages.length > 0;
+  const isDirty = () => Boolean(tagInput.trim()) || JSON.stringify(form) !== initialSignatureRef.current || removedImages.length > 0;
 
   const pendingTransition = useRef<(() => void) | null>(null);
   const lastField = useRef<HTMLElement | null>(null);
@@ -1326,7 +1329,7 @@ export default function EntryForm({
 
             <div className="form-field full">
               <label>태그</label>
-              <div style={{ display: "flex", gap: "0.5rem" }}>
+              <div className="entry-form-tag-controls">
                 <input
                   type="text"
                   value={tagInput}

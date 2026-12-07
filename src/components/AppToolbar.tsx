@@ -3,6 +3,7 @@ import { Settings } from "lucide-react";
 import type { ListFilter, SortKey, EntryKind } from "../types";
 import Menu from "../shared/ui/Menu";
 import Dialog from "../shared/ui/Dialog";
+import FilterDialogActions from "../shared/ui/FilterDialogActions";
 import {
   type DifficultyFilter,
   type DifficultyScoreFilter,
@@ -28,7 +29,7 @@ interface AppToolbarProps {
   setListFilter: (value: ListFilter) => void;
   todayReviewCount: number;
   startReview: (mode: "today" | "random" | "difficult" | "important") => void;
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
   examHistoryCount?: number;
   onOpenExamHistory?: () => void;
 }
@@ -100,11 +101,11 @@ export default function AppToolbar({
         </button>
       </Menu>}
       {onOpenExamHistory && examHistoryCount > 0 && <button type="button" className="exam-history-trigger btn-secondary" onClick={onOpenExamHistory}>이력 <span>{examHistoryCount}</span></button>}
-      <button type="button" className="toolbar-settings-button btn-icon" aria-label="설정" title="설정" onClick={onOpenSettings}>
+      {onOpenSettings && <button type="button" className="toolbar-settings-button btn-icon" aria-label="설정" title="설정" onClick={onOpenSettings}>
         <Settings size={18} aria-hidden="true" />
-      </button>
+      </button>}
       {activeChips.length > 0 && <div className="toolbar-active-chips" aria-label="적용된 필터">{activeChips.map((chip) => <button key={chip.key} type="button" onClick={chip.clear} aria-label={`${chip.label} 제거`}>{chip.label} ×</button>)}</div>}
-      {filterOpen && <Dialog open size="sm" ariaLabel="자료 필터" title="자료 필터" onClose={() => setFilterOpen(false)} footer={<div className="modal-actions"><button type="button" className="btn-secondary" onClick={resetFilters}>초기화</button><button type="button" className="btn-primary" onClick={applyFilters}>적용</button></div>}>
+      {filterOpen && <Dialog open size="sm" ariaLabel="자료 필터" title="자료 필터" onClose={() => setFilterOpen(false)} footer={<FilterDialogActions onReset={resetFilters} onCancel={() => setFilterOpen(false)} onApply={applyFilters} />}>
         <div className="toolbar-filter-panel">
           <label>정렬<select value={draftSort} onChange={(event) => setDraftSort(event.target.value as SortKey)} aria-label="정렬">{sortOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
           {showDifficultyScoreFilter && <label>난이도<select value={draftDifficulty} onChange={(event) => { if (isDifficultyScoreFilter(event.target.value)) setDraftDifficulty(event.target.value); }} aria-label="난이도 점수 필터"><option value="all">모든 점수</option><option value="easy">쉬움 1~30</option><option value="normal">보통 31~60</option><option value="hard">어려움 61~85</option><option value="very-hard">매우 어려움 86~100</option></select></label>}

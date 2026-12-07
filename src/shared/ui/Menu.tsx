@@ -5,10 +5,11 @@ interface MenuProps {
   children: ReactNode;
   className?: string;
   triggerAriaLabel?: string;
+  triggerTitle?: string;
   stopPropagation?: boolean;
 }
 
-export default function Menu({ label, children, className = "", triggerAriaLabel, stopPropagation = false }: MenuProps) {
+export default function Menu({ label, children, className = "", triggerAriaLabel, triggerTitle, stopPropagation = false }: MenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -53,6 +54,7 @@ export default function Menu({ label, children, className = "", triggerAriaLabel
     const currentIndex = items.indexOf(document.activeElement as HTMLElement);
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       closeMenu(true);
       return;
     }
@@ -102,6 +104,7 @@ export default function Menu({ label, children, className = "", triggerAriaLabel
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={triggerAriaLabel}
+        title={triggerTitle}
         onClick={() => {
           if (open) {
             closeMenu(true);
