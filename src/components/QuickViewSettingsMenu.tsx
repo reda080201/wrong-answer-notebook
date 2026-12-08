@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
 export type QuickViewSheetLayout = "auto" | "single" | "columns";
 export type QuickViewFontSize = "normal" | "large" | "xlarge";
 
 interface QuickViewSettingsMenuProps {
+  externalTriggerRef?: RefObject<HTMLButtonElement | null>;
+  onDismiss?: (open: boolean) => void;
   layout?: QuickViewSheetLayout;
   onLayoutChange?: (layout: QuickViewSheetLayout) => void;
   fontSize?: QuickViewFontSize;
@@ -16,6 +18,8 @@ interface QuickViewSettingsMenuProps {
 
 /** Small, local display controls. It deliberately does not contain destructive actions. */
 export default function QuickViewSettingsMenu({
+  externalTriggerRef,
+  onDismiss,
   layout,
   onLayoutChange,
   fontSize,
@@ -25,52 +29,69 @@ export default function QuickViewSettingsMenu({
   onOpenHelp,
   onOpenAllSettings,
 }: QuickViewSettingsMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [triggerOpen, setTriggerOpen] = useState(false);
+  const open = Boolean(externalTriggerRef) || triggerOpen;
+  const setOpen = onDismiss ?? setTriggerOpen;
+  const localTriggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = externalTriggerRef ?? localTriggerRef;
+  const menuId = useId();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return undefined;
-    const closeOnOutsideClick = (event: MouseEvent) => {
+    menuRef.current?.querySelector<HTMLElement>(".quick-view-settings__menu button")?.focus();
+    const closeOnOutsideClick = (event: PointerEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
     };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+    const closeOnShortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"]:not([aria-hidden="true"])')) return;
+      const escape = event.key === "Escape";
+      const palette = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
+      if (!escape && !palette) return;
+      if (escape) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      triggerRef.current?.focus();
+      setOpen(false);
     };
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnShortcut, true);
     return () => {
-      document.removeEventListener("mousedown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnShortcut, true);
     };
-  }, [open]);
+  }, [open, setOpen, triggerRef]);
 
   return (
     <div className="quick-view-settings" ref={menuRef}>
-      <button
+      {!externalTriggerRef && <button
+        ref={localTriggerRef}
         type="button"
         className="btn-icon quick-view-settings__trigger"
         aria-label="보기 설정"
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
       >
         보기 설정
-      </button>
+      </button>}
       {open && (
-        <section className="quick-view-settings__menu" role="dialog" aria-label="보기 설정">
+        <section className="quick-view-settings__menu" id={menuId} role="group" aria-label="보기 설정">
           <div className="quick-view-settings__section">
             <strong>화면 보기</strong>
             {layout && onLayoutChange && (
               <div className="quick-view-settings__choices" aria-label="문제지 배치">
-                <button type="button" className={layout === "auto" ? "active" : ""} onClick={() => onLayoutChange("auto")}>자동</button>
-                <button type="button" className={layout === "single" ? "active" : ""} onClick={() => onLayoutChange("single")}>한 단</button>
-                <button type="button" className={layout === "columns" ? "active" : ""} onClick={() => onLayoutChange("columns")}>2단</button>
+                <button type="button" aria-pressed={layout === "auto"} className={layout === "auto" ? "active" : ""} onClick={() => onLayoutChange("auto")}>자동</button>
+                <button type="button" aria-pressed={layout === "single"} className={layout === "single" ? "active" : ""} onClick={() => onLayoutChange("single")}>한 단</button>
+                <button type="button" aria-pressed={layout === "columns"} className={layout === "columns" ? "active" : ""} onClick={() => onLayoutChange("columns")}>2단</button>
               </div>
             )}
             {fontSize && onFontSizeChange && (
               <div className="quick-view-settings__choices" aria-label="글자 크기">
                 {(["normal", "large", "xlarge"] as const).map((size) => (
-                  <button key={size} type="button" className={fontSize === size ? "active" : ""} onClick={() => onFontSizeChange(size)}>
+                  <button key={size} type="button" aria-pressed={fontSize === size} className={fontSize === size ? "active" : ""} onClick={() => onFontSizeChange(size)}>
                     {size === "normal" ? "기본" : size === "large" ? "크게" : "아주 크게"}
                   </button>
                 ))}
@@ -88,7 +109,7 @@ export default function QuickViewSettingsMenu({
           </button>
           {advancedOpen && (
             <div className="quick-view-settings__advanced-panel">
-              {onOpenHelp && <button type="button" onClick={() => { setOpen(false); setAdvancedOpen(false); onOpenHelp(); }}>도움말</button>}
+              {onOpenHelp && <button type="button" onClick={() => { triggerRef.current?.focus(); setOpen(false); setAdvancedOpen(false); onOpenHelp(); }}>도움말</button>}
               {onOpenAllSettings && <button type="button" onClick={() => { setOpen(false); setAdvancedOpen(false); onOpenAllSettings(); }}>전체 설정 열기</button>}
               {!onOpenHelp && !onOpenAllSettings && <span>추가 설정은 앱 설정에서 관리합니다.</span>}
             </div>

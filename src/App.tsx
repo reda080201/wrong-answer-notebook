@@ -3,7 +3,7 @@ import { entryAiMaterials } from "./features/study-ai/model";
 import { hydrateSessionSourceReferences } from "./features/exam-builder/services/questionSource";
 import StudyAiChat from "./features/study-ai/StudyAiChat";
 import { SourceNavigationContext } from "./features/exam-builder/components/sourceNavigationContext";
-import { useCallback, useEffect, useMemo, useRef, useState, useId } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useId } from "react";
 import { useRealExamProtection, assertRealExamSourcesAllowed } from "./features/exam/services/realExamProtection";
 import { useSavedRealExamProtection } from "./hooks/useSavedRealExamProtection";
 import { isTauri } from "@tauri-apps/api/core";
@@ -11,7 +11,6 @@ import "./App.css";
 import AppModals from "./components/AppModals";
 import AppSidebar, { type SidebarDestination } from "./components/AppSidebar";
 import AppToolbar from "./components/AppToolbar";
-import EntryDetail from "./features/entries/components/EntryDetail";
 import EntryListPane from "./components/EntryListPane";
 import ExamSessionOverlay from "./components/ExamSessionOverlay";
 import { deferDialog } from "./shared/ui/deferDialog";
@@ -69,6 +68,7 @@ import { useKnowledgeGraph } from "./hooks/useKnowledgeGraph";
 import { canReconcileKnowledgeGraph } from "./utils/knowledgeGraphReconciliationGate";
 
 const SettingsModal = deferDialog(() => import("./components/SettingsModal"), "설정");
+const EntryDetail = lazy(() => import("./features/entries/components/EntryDetail"));
 const ExamBuilderWizard = deferDialog(() => import("./features/exam-builder/components/ExamBuilderWizard"), "문제 모음 구성");
 
 export function appendUniqueLearningBlocks(existingBlocks: LearningBlock[], newBlocks: LearningBlock[]): LearningBlock[] {
@@ -879,7 +879,7 @@ function AppContent() {
                   {protectionRecovery.retryError && <p role="alert">{protectionRecovery.retryError}</p>}
                 </> : null}
                 {realProtection.sessions.filter(item => realProtection.unavailable || item.entryId === selected.id || item.questions.some(question => question.sourceEntryId === selected.id || question.sourceReference?.sourceEntryId === selected.id)).map(item => <button key={item.id} type="button" onClick={() => { const latest = savedExamSessions.find(saved => saved.id === item.id); if (latest) setExamSession(latest); }}>실전 이어서 · {item.title}</button>)}
-              </section> : <EntryDetail
+              </section> : <Suspense fallback={<div className="detail-panel empty-state" role="status">자료를 여는 중…</div>}><EntryDetail
               entry={selected}
               examStartError={examStartError?.entryId === selected.id ? examStartError.message : undefined}
               presentationEntry={studySelected}
@@ -1021,7 +1021,7 @@ function AppContent() {
               onSimilarQuestionLinksChange={(entry, links) => patchEntry(entry.id, { similarQuestionLinks: links })}
                onApplyGptSolutionRoundtrip={(entry, patch) => patchEntry(entry.id, patch)}
                gptSolutionDraftStore={gptSolutionDrafts}
-             />}
+             /></Suspense>}
             </>
           ) : (
             <div className="detail-panel empty-state">

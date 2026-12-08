@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { writeUiStorageValue } from "../services/uiStorage";
 import { EyeOff, Minus, Plus, RotateCcw, ZoomIn } from "lucide-react";
 
@@ -37,6 +37,7 @@ export default function StudyZoomViewport({ storageKey, children }: StudyZoomVie
 function KeyedStudyZoomViewport({ storageKey, children }: StudyZoomViewportProps) {
   const [zoom, setZoom] = useState(() => loadZoom(storageKey));
   const [hidden, setHidden] = useState(() => loadHidden(storageKey));
+  const viewportRef = useRef<HTMLDivElement>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
 
   useEffect(() => {
@@ -56,6 +57,17 @@ function KeyedStudyZoomViewport({ storageKey, children }: StudyZoomViewportProps
     return () => window.removeEventListener("wrong-answer:restore-study-zoom", restore);
   }, [storageKey]);
 
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey || event.defaultPrevented || !event.deltaY) return;
+      event.preventDefault();
+      setZoom((current) => clampZoom(current + (event.deltaY < 0 ? STEP : -STEP)));
+    };
+    viewport?.addEventListener("wheel", onWheel, { passive: false });
+    return () => viewport?.removeEventListener("wheel", onWheel);
+  }, []);
+
   const scale = useMemo(() => zoom / 100, [zoom]);
 
   const changeZoom = (delta: number) => {
@@ -66,11 +78,7 @@ function KeyedStudyZoomViewport({ storageKey, children }: StudyZoomViewportProps
     <div
       className="study-zoom-viewport"
       tabIndex={0}
-      onWheel={(event) => {
-        if (!event.ctrlKey) return;
-        event.preventDefault();
-        changeZoom(event.deltaY < 0 ? STEP : -STEP);
-      }}
+      ref={viewportRef}
       onKeyDown={(event) => {
         if (!event.ctrlKey) return;
         if (event.key === "0") {

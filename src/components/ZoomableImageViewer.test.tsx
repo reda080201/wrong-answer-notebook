@@ -30,4 +30,12 @@ describe("ZoomableImageViewer", () => {
     fireEvent.click(screen.getByRole("button", { name: "100%" }));
     expect(screen.getAllByText("100%")).toHaveLength(2);
   });
+
+  it("cancels wheel scrolling while changing the image zoom", async () => {
+    render(<ZoomableImageViewer filenames={["one.png"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: /확대 보기/ }));
+    const viewport = screen.getByRole("img", { name: "확대 이미지 1" }).parentElement!;
+    expect(fireEvent.wheel(viewport, { deltaY: -100, cancelable: true })).toBe(false);
+    expect(screen.getByText("110%")).toBeVisible();
+  });
 });

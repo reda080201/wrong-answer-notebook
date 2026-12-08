@@ -64,29 +64,29 @@ export function isDifficultyScoreFilterVisibleForSection(section: EntryKind): bo
 }
 
 export function getListFilterOptionsForSection(section: EntryKind): Array<{ value: ListFilter; label: string }> {
-  if (section === "lecture") return [{ value: "all", label: "전체" }];
+  if (section === "lecture") return [{ value: "all", label: "제한 없음" }];
   if (section === "concept") {
     return [
-      { value: "all", label: "전체" },
+      { value: "all", label: "제한 없음" },
       { value: "mastered", label: "완료" },
       { value: "pending", label: "미완료" },
     ];
   }
   if (section === "problem_sheet") {
     return [
-      { value: "all", label: "전체" },
+      { value: "all", label: "제한 없음" },
       { value: "pending", label: "복습 필요" },
       { value: "difficult", label: "중요 문제 있음" },
       { value: "mastered", label: "완료" },
-      { value: "due", label: "오늘" },
+      { value: "due", label: "오늘 복습 대상" },
     ];
   }
   return [
-    { value: "all", label: "전체" },
+    { value: "all", label: "제한 없음" },
     { value: "pending", label: "복습 필요" },
     { value: "mastered", label: "완료" },
     { value: "difficult", label: "어려움" },
-    { value: "due", label: "오늘" },
+    { value: "due", label: "오늘 복습 대상" },
   ];
 }
 

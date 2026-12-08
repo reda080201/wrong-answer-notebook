@@ -59,7 +59,6 @@ function openViewSettings() {
     return;
   }
   openSecondaryAction("보기 설정");
-  fireEvent.click(screen.getByRole("button", { name: "보기 설정" }));
 }
 
 describe("EntryDetail sheet layout", () => {

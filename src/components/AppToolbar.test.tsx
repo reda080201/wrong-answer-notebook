@@ -42,7 +42,10 @@ describe("AppToolbar", () => {
     fireEvent.change(screen.getByLabelText("난이도 점수 필터"), {
       target: { value: "very-hard" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "복습 필요" }));
+    const reviewStatus = screen.getByRole("combobox", { name: "복습 상태" });
+    expect(screen.getByRole("option", { name: "제한 없음" })).toHaveProperty("selected", true);
+    expect(screen.getByRole("option", { name: "오늘 복습 대상" })).toHaveValue("due");
+    fireEvent.change(reviewStatus, { target: { value: "pending" } });
     expect(setListFilter).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "적용" }));
     fireEvent.click(screen.getByRole("button", { name: "복습 메뉴" }));

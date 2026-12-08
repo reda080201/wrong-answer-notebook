@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReviewSession, WrongAnswerEntry } from "../types";
+import Dialog from "../shared/ui/Dialog";
 import ReviewPanel from "./ReviewPanel";
 
 vi.mock("../api", () => ({
@@ -36,6 +37,18 @@ const entryB: WrongAnswerEntry = {
 };
 
 describe("ReviewPanel", () => {
+  it("leaves the review open when Escape closes a dialog above it", () => {
+    const closeReview = vi.fn();
+    const closeDialog = vi.fn();
+    render(<>
+      <ReviewPanel title="복습" entries={[entry]} onClose={closeReview} onReview={vi.fn()} onOpenEntry={vi.fn()} onWikiLinkClick={vi.fn()} existingTargets={new Set()} />
+      <Dialog open ariaLabel="추가 설정" onClose={closeDialog}><button type="button">확인</button></Dialog>
+    </>);
+    fireEvent.keyDown(screen.getByRole("button", { name: "확인" }), { key: "Escape" });
+    expect(closeDialog).toHaveBeenCalledOnce();
+    expect(closeReview).not.toHaveBeenCalled();
+  });
+
   it("returns to an ungraded item after grading the last item first", async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     render(<ReviewPanel title="복습" entries={[entry, entryB]} onSessionSave={save} onClose={vi.fn()} onReview={vi.fn()} onOpenEntry={vi.fn()} onWikiLinkClick={vi.fn()} existingTargets={new Set()} />);

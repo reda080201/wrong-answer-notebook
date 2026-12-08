@@ -95,16 +95,40 @@
 
 /* Keep the primary workspace quiet: secondary choices live behind one filter action. */
 .toolbar { position: relative; flex-wrap: wrap; min-width: 0; background: var(--surface); }
-.toolbar-filter-button { min-height: var(--control-height); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); white-space: nowrap; }
+.toolbar-filter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: 600 var(--text-ui)/1.4 var(--font-ui);
+  white-space: nowrap;
+}
 .toolbar-filter-button[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .toolbar-settings-button.btn-icon { min-height: 32px; width: var(--control-height); min-width: var(--control-height); padding: 0; }
 .toolbar-active-chips { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-1); }
 .toolbar-active-chips button { min-height: 28px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: 999px; background: var(--surface-soft); color: var(--text); font-size: 12px; }
 .toolbar-filter-panel { display: grid; gap: var(--space-4); }
-.toolbar-filter-panel label, .toolbar-filter-panel fieldset { display: grid; gap: var(--space-2); margin: 0; }
-.toolbar-filter-panel select { min-height: var(--control-height); padding: 0 var(--space-2); }
-.toolbar-filter-panel fieldset { border: 0; padding: 0; }
-.toolbar-filter-panel .filter-toggle { flex-wrap: wrap; }
+.toolbar-filter-panel label {
+  display: grid;
+  gap: var(--space-2);
+  font: 600 var(--text-ui)/1.4 var(--font-ui);
+}
+.toolbar-filter-panel select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: 400 var(--text-ui)/1.4 var(--font-ui);
+}
 .subject-list-heading { display: flex; align-items: center; justify-content: space-between; min-height: 32px; color: var(--text-muted); font-size: 12px; }
 .subject-drag-handle { visibility: hidden; width: 18px; color: var(--text-muted); }
 .subject-row .subject-item:hover .subject-drag-handle, .subject-row.dragging .subject-drag-handle, .subject-list:has(.subject-list-heading button[aria-pressed="true"]) .subject-drag-handle { visibility: visible; }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings } from "lucide-react";
+import { Settings, SlidersHorizontal } from "lucide-react";
 import type { ListFilter, SortKey, EntryKind } from "../types";
 import Menu from "../shared/ui/Menu";
 import Dialog from "../shared/ui/Dialog";
@@ -13,6 +13,14 @@ import {
   isDifficultyScoreFilter,
 } from "../utils/appUi";
 import SearchField from "../shared/ui/SearchField";
+
+const difficultyOptions: { value: DifficultyScoreFilter; label: string; range?: string }[] = [
+  { value: "all", label: "모든 점수" },
+  { value: "easy", label: "쉬움", range: "1~30" },
+  { value: "normal", label: "보통", range: "31~60" },
+  { value: "hard", label: "어려움", range: "61~85" },
+  { value: "very-hard", label: "매우 어려움", range: "86~100" },
+];
 
 interface AppToolbarProps {
   activeSection: EntryKind;
@@ -56,6 +64,7 @@ export default function AppToolbar({
   const [draftList, setDraftList] = useState(listFilter);
   const sortOptions = getSortOptionsForSection(activeSection);
   const listFilterOptions = getListFilterOptionsForSection(activeSection);
+  const statusLabel = activeSection === "concept" ? "학습 상태" : "복습 상태";
   const showDifficultyScoreFilter = isDifficultyScoreFilterVisibleForSection(activeSection);
   const showReviewLauncher = activeSection === "wrong_answer" || activeSection === "problem_sheet";
   const openFilters = () => {
@@ -83,14 +92,17 @@ export default function AppToolbar({
         : "문제, 답, 태그로 검색…";
   const activeChips = [
     sortKey !== sortOptions[0]?.value ? { key: "sort", label: `정렬: ${sortOptions.find((item) => item.value === sortKey)?.label ?? sortKey}`, clear: () => setSortKey(sortOptions[0]?.value ?? sortKey) } : null,
-    showDifficultyScoreFilter && difficultyScoreFilter !== "all" ? { key: "difficulty", label: `난이도: ${difficultyScoreFilter}`, clear: () => setDifficultyScoreFilter("all") } : null,
+    showDifficultyScoreFilter && difficultyScoreFilter !== "all" ? { key: "difficulty", label: `난이도: ${difficultyOptions.find((item) => item.value === difficultyScoreFilter)?.label ?? difficultyScoreFilter}`, clear: () => setDifficultyScoreFilter("all") } : null,
     listFilter !== "all" ? { key: "status", label: listFilterOptions.find((item) => item.value === listFilter)?.label ?? listFilter, clear: () => setListFilter("all") } : null,
   ].filter((chip): chip is { key: string; label: string; clear: () => void } => chip !== null);
 
   return (
     <div className="toolbar">
       <SearchField className="search-input" value={search} onChange={setSearch} placeholder={placeholder} ariaLabel="자료 검색" />
-      <button type="button" className="toolbar-filter-button" aria-expanded={filterOpen} onClick={openFilters}>필터{activeChips.length ? ` ${activeChips.length}` : ""}</button>
+      <button type="button" className="toolbar-filter-button" aria-haspopup="dialog" aria-expanded={filterOpen} onClick={openFilters}>
+        <SlidersHorizontal size={16} aria-hidden="true" />
+        필터{activeChips.length ? ` ${activeChips.length}` : ""}
+      </button>
       {showReviewLauncher && <Menu label={<>복습 <span className="review-today-count">오늘 {todayReviewCount}개</span><span aria-hidden="true">▾</span></>} triggerAriaLabel="복습 메뉴" className="review-launcher">
         <button type="button" onClick={() => startReview("today")}>오늘 복습 ({todayReviewCount}개)</button>
         <button type="button" onClick={() => startReview(activeSection === "problem_sheet" ? "important" : "random")}>
@@ -108,8 +120,23 @@ export default function AppToolbar({
       {filterOpen && <Dialog open size="sm" ariaLabel="자료 필터" title="자료 필터" onClose={() => setFilterOpen(false)} footer={<FilterDialogActions onReset={resetFilters} onCancel={() => setFilterOpen(false)} onApply={applyFilters} />}>
         <div className="toolbar-filter-panel">
           <label>정렬<select value={draftSort} onChange={(event) => setDraftSort(event.target.value as SortKey)} aria-label="정렬">{sortOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-          {showDifficultyScoreFilter && <label>난이도<select value={draftDifficulty} onChange={(event) => { if (isDifficultyScoreFilter(event.target.value)) setDraftDifficulty(event.target.value); }} aria-label="난이도 점수 필터"><option value="all">모든 점수</option><option value="easy">쉬움 1~30</option><option value="normal">보통 31~60</option><option value="hard">어려움 61~85</option><option value="very-hard">매우 어려움 86~100</option></select></label>}
-          <fieldset><legend>상태</legend><div className="filter-toggle filter-toggle--wrap">{listFilterOptions.map(({ value, label }) => <button key={value} type="button" className={draftList === value ? "active" : ""} onClick={() => setDraftList(value)} aria-pressed={draftList === value}>{value === "due" ? `${label} ${todayReviewCount}` : label}</button>)}</div></fieldset>
+          {showDifficultyScoreFilter && <label>
+            난이도
+            <select value={draftDifficulty} onChange={(event) => {
+              if (isDifficultyScoreFilter(event.target.value)) setDraftDifficulty(event.target.value);
+            }} aria-label="난이도 점수 필터">
+              {difficultyOptions.map(({ value, label, range }) => <option key={value} value={value}>{range ? `${label} ${range}` : label}</option>)}
+            </select>
+          </label>}
+          {listFilterOptions.length > 1 && <label>
+            {statusLabel}
+            <select value={draftList} onChange={(event) => {
+              const option = listFilterOptions.find(({ value }) => value === event.target.value);
+              if (option) setDraftList(option.value);
+            }}>
+              {listFilterOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>}
         </div>
       </Dialog>}
     </div>

@@ -42,6 +42,9 @@ body:has([role="dialog"][data-dialog-layer]) > .study-ai-panel {
     pointer-events: none;
 }
 
+body:has(.detail-panel--original-immersive) > .study-ai-launcher { z-index: calc(var(--z-original-immersive) + 1); }
+body:has(.detail-panel--original-immersive) > .study-ai-panel { z-index: calc(var(--z-original-immersive) + 2); }
+
 body:has(.question-theater[aria-modal="true"]) > .study-ai-launcher,
 body:has(.question-theater[aria-modal="true"]) > .study-ai-panel {
     visibility: hidden;

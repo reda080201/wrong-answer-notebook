@@ -1,4 +1,3 @@
-import JSZip from "jszip";
 import type { ExamQuestionSnapshot, GeneratedExam, QuestionSourceReference, SheetFigureItem, WrongAnswerEntry } from "../../../types";
 import { getImageUrl } from "../../../api";
 import { formatQuestionSourceLabel } from "../../exam-builder/services/questionSource";
@@ -114,6 +113,7 @@ export function buildQuestionExportPackage(input: { title: string; subject: stri
 
 export async function buildQuestionExportZip(input: { title: string; subject: string; questions: QuestionExportItem[]; options?: Partial<QuestionExportOptions> }): Promise<Blob> {
   const pack = buildQuestionExportPackage(input);
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   const images = zip.folder("images");
   const sourcePagePaths = new Map<string, string>();

@@ -35,7 +35,7 @@ test("search history, filter cancellation and settings focus follow the active s
   await page.goBack();
   await expect(search).toHaveValue("E2E");
   await page.getByRole("button", { name: "필터", exact: true }).click();
-  await page.getByRole("button", { name: "완료", exact: true }).click();
+  await page.getByRole("button", { name: "취소", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "필터", exact: true })).toBeVisible();
   await page.locator(".entry-card").first().click();

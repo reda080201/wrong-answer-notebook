@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useImagePreviewResolver } from "../shared/ui/ImagePreviewContext";
 import Dialog from "../shared/ui/Dialog";
 
@@ -45,20 +45,31 @@ function ImageViewer({ filenames }: { filenames: string[] }) {
   const moveDrag = (event: ReactPointerEvent<HTMLImageElement>) => {
     if (dragStart.current) setOffset({ x: dragStart.current.offsetX + event.clientX - dragStart.current.x, y: dragStart.current.offsetY + event.clientY - dragStart.current.y });
   };
-  const handleWheel = (event: WheelEvent<HTMLDivElement>) => { event.preventDefault(); setScale(value => clampScale(value + (event.deltaY < 0 ? 0.1 : -0.1))); };
+  const visible = open && Boolean(current);
+  useEffect(() => {
+    if (!visible) return;
+    const viewport = viewportRef.current;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      setScale(value => clampScale(value + (event.deltaY < 0 ? 0.1 : -0.1)));
+    };
+    viewport?.addEventListener("wheel", onWheel, { passive: false });
+    return () => viewport?.removeEventListener("wheel", onWheel);
+  }, [visible]);
   if (!filenames.length) return null;
   return <>
     {!sources.length && <p role="status" data-image-loading="true">그림을 불러오는 중…</p>}
     <div className="zoom-viewer-launcher">{sources.map((source, sourceIndex) => error(source)
       ? <div key={source.filename} className="image-load-error" role="alert"><p>그림을 불러오지 못했습니다. 저장된 연결은 유지됩니다.</p><button type="button" className="btn-secondary" onClick={reload}>이미지 다시 불러오기</button></div>
       : <button key={`${source.filename}:${retry}`} type="button" onClick={() => { setIndex(sourceIndex); setScale(1); setOffset({ x: 0, y: 0 }); setOpen(true); }}><img src={source.url} alt={`첨부 이미지 ${sourceIndex + 1}`} onError={() => markFailed(source.filename)} /><span>확대 보기</span></button>)}</div>
-    <Dialog open={open && Boolean(current)} onClose={() => setOpen(false)} className="zoom-viewer" backdropClassName="dialog-host" ariaLabel="이미지 확대 보기" scrollMode="custom" bodyClassName="zoom-viewer-body">
+    <Dialog open={visible} onClose={() => setOpen(false)} className="zoom-viewer" backdropClassName="dialog-host" ariaLabel="이미지 확대 보기" scrollMode="custom" bodyClassName="zoom-viewer-body">
       <div className="zoom-viewer-shell" onKeyDown={event => {
         if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable=true]")) return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); event.stopPropagation(); setIndex(value => Math.max(0, Math.min(sources.length - 1, value + (event.key === "ArrowRight" ? 1 : -1)))); }
       }}>
         <div className="zoom-viewer-toolbar"><span>{index + 1} / {sources.length}</span><button type="button" onClick={() => setScale(value => clampScale(value - 0.25))}>축소</button><strong>{Math.round(scale * 100)}%</strong><button type="button" onClick={() => setScale(value => clampScale(value + 0.25))}>확대</button><button type="button" onClick={fitImage}>화면 맞춤</button><button type="button" onClick={() => { setScale(1); setOffset({ x: 0, y: 0 }); }}>100%</button><button type="button" onClick={() => setOpen(false)}>닫기</button></div>
-        <div className="zoom-viewer-viewport" ref={viewportRef} onWheel={handleWheel}>{current && (error(current) ? <div role="alert"><p>이미지 표시 중 오류가 발생했습니다.</p><button type="button" onClick={reload}>이미지 다시 불러오기</button></div> : <img key={`${current.filename}:${retry}`} ref={imageRef} src={current.url} alt={`확대 이미지 ${index + 1}`} draggable={false} style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }} onLoad={fitImage} onError={() => markFailed(current.filename)} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={() => { dragStart.current = null; }} onPointerCancel={() => { dragStart.current = null; }} />)}</div>
+        <div className="zoom-viewer-viewport" ref={viewportRef}>{current && (error(current) ? <div role="alert"><p>이미지 표시 중 오류가 발생했습니다.</p><button type="button" onClick={reload}>이미지 다시 불러오기</button></div> : <img key={`${current.filename}:${retry}`} ref={imageRef} src={current.url} alt={`확대 이미지 ${index + 1}`} draggable={false} style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }} onLoad={fitImage} onError={() => markFailed(current.filename)} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={() => { dragStart.current = null; }} onPointerCancel={() => { dragStart.current = null; }} />)}</div>
         {sources.length > 1 && <div className="zoom-viewer-navigation"><button type="button" disabled={index === 0} onClick={() => setIndex(value => value - 1)}>이전</button><button type="button" disabled={index === sources.length - 1} onClick={() => setIndex(value => value + 1)}>다음</button></div>}
       </div>
     </Dialog>
