@@ -119,3 +119,131 @@ test("long reading lists defer bodies, while navigation, search and print expose
   await expect(page.getByRole("button", { name: "기록 다시 불러오기" })).toHaveCount(0);
   await expect(page.getByText("응답에 실패했습니다.", { exact: true })).toHaveCount(0);
 });
+
+test("view settings open on the first selection and yield focus to the keyboard shortcut", async ({ page }) => {
+  await seedBrowserStorage(page);
+  await page.goto("/");
+  await openSyntheticSheet(page);
+  const more = page.getByRole("button", { name: "문제지 더보기", exact: true });
+  const settings = page.getByRole("group", { name: "보기 설정", exact: true });
+  const openSettings = async () => {
+    await more.click();
+    await page.getByRole("menuitem", { name: "보기 설정", exact: true }).click();
+    await expect(settings).toBeVisible();
+    await expect(settings.getByRole("button").first()).toBeFocused();
+  };
+  await openSettings();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await openSettings();
+  await page.keyboard.press("Control+k");
+  await expect(settings).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "명령 팔레트", exact: true }).getByRole("combobox")).toBeFocused();
+});
+
+test("study tabs retain keyboard focus across paper and other views", async ({ page }) => {
+  await seedBrowserStorage(page);
+  await page.goto("/");
+  await openSyntheticSheet(page);
+  const tabs = page.getByRole("tablist", { name: "학습 보기 모드" });
+  const paper = tabs.getByRole("tab", { name: "문제지" });
+  await paper.focus();
+  for (const [key, name, mode] of [
+    ["ArrowRight", "해설지", "solution"],
+    ["ArrowRight", "특강", "learning"],
+    ["End", "분석", "analysis"],
+    ["ArrowRight", "문제지", "paper"],
+    ["ArrowLeft", "분석", "analysis"],
+    ["Home", "문제지", "paper"],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(tabs.getByRole("tab", { name })).toBeFocused();
+    await expect(tabs.getByRole("tab", { name, selected: true })).toBeVisible();
+    await expect(page.getByRole("tabpanel", { name: `${mode} 학습 패널` })).toBeVisible();
+  }
+  await page.keyboard.press("Tab");
+  await expect(tabs.locator(":focus")).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark"]) {
+  test(`command palette interaction text keeps readable contrast in ${theme}`, async ({ page }) => {
+    await seedBrowserStorage(page);
+    await page.addInitScript(value => localStorage.setItem("wrong-answer-theme", value), theme);
+    await page.goto("/");
+    await openSyntheticSheet(page);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "명령 팔레트", exact: true });
+    await expect(dialog).toBeVisible();
+    const option = dialog.getByRole("option").first();
+    for (const interaction of ["hover", "focus"] as const) {
+      await option[interaction]();
+      const ratios = await option.evaluate(element => {
+        const luminance = (rgb: string) => {
+          const [r, g, b] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(value => {
+            const channel = value / 255;
+            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const background = luminance(getComputedStyle(element).backgroundColor);
+        return [element, ...element.querySelectorAll("small")].map(text => {
+          const foreground = luminance(getComputedStyle(text).color);
+          return (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
+        });
+      });
+      for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
+test("study zoom cancels modified wheel events while preserving regular scrolling", async ({ page }) => {
+  await seedBrowserStorage(page);
+  await page.goto("/");
+  await openSyntheticSheet(page);
+  await page.getByRole("button", { name: "문제 풀기", exact: true }).click();
+  const viewport = page.locator(".exam-session-body .study-zoom-viewport");
+  await expect(viewport).toBeVisible();
+  for (const ctrlKey of [false, true]) {
+    const scrollAllowed = await viewport.evaluate((element, ctrlKey) => element.dispatchEvent(
+      new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey, deltaY: -100 }),
+    ), ctrlKey);
+    expect(scrollAllowed).toBe(!ctrlKey);
+  }
+  await expect.poll(() => viewport.evaluate(element => (element as HTMLElement).style.getPropertyValue("--study-zoom-scale"))).toBe("1.1");
+});
+
+test("original practice controls stay separate near the compact breakpoint", async ({ page }) => {
+  const source = "img_ui_quality_original";
+  await seedBrowserStorage(page, [{ ...syntheticLifecycleEntry, sourcePageImages: [source] }]);
+  await page.addInitScript(name => localStorage.setItem(name, "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='280'/%3E"), source);
+  await page.setViewportSize({ width: 1000, height: 750 });
+  await page.goto("/");
+  await openSyntheticSheet(page);
+  await page.getByRole("button", { name: "문제 풀기", exact: true }).click();
+  const modes = page.locator(".exam-source-view-switch__modes");
+  const answers = page.locator(".exam-source-answer-toggle");
+  await expect(modes).toBeVisible();
+  await modes.getByRole("button", { name: "원본 문제지", exact: true }).click();
+  await expect(answers).toBeVisible();
+  for (const width of [820, 821, 900, 1000]) {
+    await page.setViewportSize({ width, height: 750 });
+    const modeBox = (await modes.boundingBox())!;
+    const answerBox = (await answers.boundingBox())!;
+    expect(modeBox.x + modeBox.width <= answerBox.x || modeBox.y + modeBox.height <= answerBox.y).toBe(true);
+  }
+});
+
+test("AI chat remains reachable above the original paper focus view", async ({ page }) => {
+  await seedBrowserStorage(page, [{ ...syntheticLifecycleEntry, sourcePageImages: ["img_ui_quality_original"] }]);
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("img_ui_quality_original", "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='280'/%3E"));
+  await openSyntheticSheet(page);
+  await page.getByRole("button", { name: "원본 집중 보기", exact: true }).click();
+  const launcher = page.getByRole("button", { name: "AI 학습 대화 열기" });
+  await launcher.click({ timeout: 5000 });
+  const chat = page.getByRole("dialog", { name: "AI 학습 대화", exact: true });
+  await expect(chat).toBeVisible();
+  await chat.getByRole("textbox", { name: "메시지", exact: true }).click({ timeout: 5000 });
+});

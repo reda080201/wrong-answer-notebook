@@ -20,7 +20,7 @@ describe("QuickViewSettingsMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: "전체 설정 열기" }));
 
     expect(onOpenAllSettings).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("dialog", { name: "보기 설정" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "보기 설정" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "보기 설정" }));
     fireEvent.click(screen.getByRole("button", { name: "더 많은 보기 설정" }));

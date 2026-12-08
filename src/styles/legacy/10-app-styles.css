@@ -349,11 +349,6 @@
   display: none;
 }
 
-.detail-panel--sheet-single .study-mode-tabs,
-.detail-panel--sheet-columns .study-mode-tabs {
-  display: none;
-}
-
 .problem-sheet-primary-toolbar {
   align-items: center;
   display: flex;

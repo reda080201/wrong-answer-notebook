@@ -1,3 +1,4 @@
+import { getEntryTitle } from "../utils/entry";
 import StudyChecklist from "./StudyChecklist";
 import { useMemo, useState } from "react";
 import type { LectureBlockDefaultState, LectureLayout, SheetFigureItem, WrongAnswerEntry } from "../types";
@@ -17,6 +18,7 @@ interface LectureReaderViewProps {
   onChecklistChange?: (items: NonNullable<WrongAnswerEntry["checklist"]>) => Promise<void>;
   onWikiLinkClick: (target: string) => void;
   existingTargets: Set<string>;
+  entries?: WrongAnswerEntry[];
   onOpenLinkedEntry?: (entryId: string) => void;
   layout?: LectureLayout;
   onLayoutChange?: (layout: LectureLayout) => void;
@@ -58,6 +60,7 @@ function LectureReaderContent({
   entry,
   onWikiLinkClick,
   existingTargets,
+  entries,
   onOpenLinkedEntry,
   layout = "document",
   onLayoutChange,
@@ -168,7 +171,10 @@ function LectureReaderContent({
         <section className="lecture-linked">
           <h3>연결 문제</h3>
           <div className="lecture-linked-actions">
-            {entry.linkedEntryIds?.map((id) => <button key={id} type="button" onClick={() => onOpenLinkedEntry?.(id)}>연결 문제 보기</button>)}
+            {entry.linkedEntryIds?.map((id, index) => {
+              const linked = entries?.find((candidate) => candidate.id === id);
+              return <button key={id} type="button" onClick={() => onOpenLinkedEntry?.(id)}>{index + 1}. {linked ? getEntryTitle(linked) : "연결 문제 보기"}</button>;
+            })}
           </div>
         </section>
       )}

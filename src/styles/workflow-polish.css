@@ -1,7 +1,7 @@
 .command-palette > input {
   width: 100%;
   min-height: 40px;
-  border: 1px solid var(--border-strong, #c6cbd3);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: var(--surface, #fff);
   padding: 0 12px;
@@ -29,14 +29,16 @@
   font: inherit;
 }
 
+.command-palette [role="option"][aria-selected="true"],
 .command-palette [role="option"]:hover,
 .command-palette [role="option"]:focus-visible {
   border-color: var(--accent, #5267c7);
-  background: var(--surface-subtle, #f3f5f8);
+  background: var(--surface-selected);
+  color: var(--ink-primary);
 }
 
 .command-palette [role="option"] small {
-  color: var(--text-muted, #667085);
+  color: var(--ink-secondary);
 }
 
 .sidebar-collapsed-create {
@@ -80,7 +82,7 @@
 .import-validation-more { max-height: 240px; overflow-y: auto; }
 .command-shortcuts { display: grid; gap: 10px; }
 .command-shortcuts p { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 12px; margin: 0; }
-.command-shortcuts kbd { border: 1px solid var(--border-subtle, #d0d5dd); border-radius: 4px; padding: 4px 6px; text-align: center; background: var(--surface-subtle, #f6f7f9); }
+.command-shortcuts kbd { border: 1px solid var(--border-subtle, #d0d5dd); border-radius: 4px; padding: 4px 6px; text-align: center; background: var(--surface-secondary); color: var(--ink-primary); }
 
 /* Shared controls use one UI type scale; mathematical content keeps KaTeX metrics. */
 .btn-primary, .btn-secondary, .btn-danger, .ui-button, .ui-icon-button { font-family: var(--font-ui); font-size: 14px; line-height: 1.4; min-height: var(--control-height); border-radius: var(--radius-control); }

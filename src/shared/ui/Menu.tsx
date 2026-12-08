@@ -1,4 +1,4 @@
-import { Children, Fragment, cloneElement, isValidElement, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Children, Fragment, cloneElement, isValidElement, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 interface MenuProps {
   label: ReactNode;
@@ -7,12 +7,14 @@ interface MenuProps {
   triggerAriaLabel?: string;
   triggerTitle?: string;
   stopPropagation?: boolean;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
-export default function Menu({ label, children, className = "", triggerAriaLabel, triggerTitle, stopPropagation = false }: MenuProps) {
+export default function Menu({ label, children, className = "", triggerAriaLabel, triggerTitle, stopPropagation = false, triggerRef: externalTriggerRef }: MenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const localTriggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = externalTriggerRef ?? localTriggerRef;
   const menuRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -35,7 +37,7 @@ export default function Menu({ label, children, className = "", triggerAriaLabel
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) closeMenu();
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => {

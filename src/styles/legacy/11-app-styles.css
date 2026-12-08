@@ -259,8 +259,9 @@
 .modal-card.import-workspace > .dialog-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; padding: 0; }
 .import-workspace .modal-header { flex: 0 0 auto; }
 .import-workspace-header-actions { display: flex; align-items: center; gap: .5rem; }
-.import-workspace-recovery { padding: .7rem 1rem; background: #fff7d6; border-bottom: 1px solid #e9d78b; }
+.import-workspace-recovery { padding: .7rem 1rem; background: var(--state-warning-bg); color: var(--state-warning-text); border-bottom: 1px solid var(--state-warning-border); }
 .import-workspace-recovery button { margin-left: .5rem; }
+.import-workspace-recovery .form-error { color: inherit; }
 .import-workspace-grid { min-height: 0; flex: 1; display: grid; grid-template-columns: 220px minmax(280px, 1fr) minmax(300px, 380px); }
 .import-workspace-grid > * { min-width: 0; min-height: 0; overflow: auto; padding: 1rem; }
 .import-workspace-sidebar { border-right: 1px solid var(--border, #d9dee8); }

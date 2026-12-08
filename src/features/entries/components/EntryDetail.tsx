@@ -57,6 +57,7 @@ import GptSolutionRoundtripModal from "../../../features/gpt-solution-roundtrip/
 import type { GptSolutionRoundtripDraft } from "../../../features/gpt-solution-roundtrip/model";
 import { validateGptSolutionResponse } from "../../../features/gpt-solution-roundtrip/services/gptSolutionRoundtrip";
 import type { GptSolutionRoundtripDraftStore } from "../../../hooks/useGptSolutionRoundtripDrafts";
+import Tabs from "../../../shared/ui/Tabs";
 import QuickViewSettingsMenu from "../../../components/QuickViewSettingsMenu";
 import { writeUiStorageValue } from "../../../services/uiStorage";
 import Toast from "../../../shared/ui/Toast";
@@ -284,7 +285,8 @@ export default function EntryDetail({
   const [sheetSearch, setSheetSearch] = useState("");
   const [sheetSearchOpen, setSheetSearchOpen] = useState(false);
   const [sheetTocOpen, setSheetTocOpen] = useState(false);
-  const [quickViewSettingsRequested, setQuickViewSettingsRequested] = useState(false);
+  const [quickViewSettingsOpen, setQuickViewSettingsOpen] = useState(false);
+  const problemSheetMoreRef = useRef<HTMLButtonElement>(null);
   const [answerView, setAnswerView] = useState<AnswerViewMode>(loadAnswerView);
   const [detailViewMode, setDetailViewMode] = useState<DetailViewMode>("paper");
   const [problemSheetDisplayMode, setProblemSheetDisplayMode] = useState<ProblemSheetDisplayMode>(
@@ -1503,7 +1505,7 @@ export default function EntryDetail({
               ) : (
                 <button ref={sheetSearchTriggerRef} type="button" className="btn-icon" aria-label="시험지 검색" title="시험지 검색" aria-expanded={false} aria-controls="problem-sheet-search" onClick={() => setSheetSearchOpen(true)}><Search size={17} aria-hidden="true" /></button>
               )}
-              <Menu label="더보기" triggerAriaLabel="문제지 더보기" className="detail-more-menu">
+              <Menu label="더보기" triggerAriaLabel="문제지 더보기" triggerRef={problemSheetMoreRef} className="detail-more-menu">
                 <button type="button" className="btn-icon" onClick={() => handleStudyModeChange("paper")}>문제로 돌아가기</button>
                 <button type="button" className="btn-icon" onClick={() => handleStudyModeChange("solution")}>해설지</button>
                 <button type="button" className="btn-icon" onClick={() => handleStudyModeChange("learning")}>특강</button>
@@ -1513,14 +1515,16 @@ export default function EntryDetail({
                 <button type="button" className="btn-icon" onClick={() => onOpenPrint ? onOpenPrint() : openExportHub("exam-pdf")}>인쇄</button>
                 {onQuickGptSolution && <button type="button" className="btn-icon" onClick={onQuickGptSolution}>GPT 해설</button>}
                 <button type="button" className="btn-icon" onClick={onEdit}>수정</button>
-                <button type="button" className="btn-icon" onClick={() => setQuickViewSettingsRequested(true)}>보기 설정</button>
+                <button type="button" className="btn-icon" onClick={() => setQuickViewSettingsOpen(true)}>보기 설정</button>
                 {onTitleChange && <button type="button" className="btn-icon" onClick={() => setTitleEditing(true)}>이름 변경</button>}
                 <button type="button" className={`btn-icon ${memoMode ? "active" : ""}`} onClick={() => setMemoMode((value) => !value)}>메모</button>
                 <button type="button" className={`btn-icon ${entry.difficult ? "active-difficult" : ""}`} onClick={handleToggleDifficultWithToast}>어려움 표시</button>
                 <button type="button" className={`btn-icon ${entry.mastered ? "success" : ""}`} onClick={onToggleMastered}>{entry.mastered ? "완료 해제" : "복습 완료"}</button>
                 <button type="button" className="btn-icon danger" onClick={onDelete}>삭제</button>
               </Menu>
-              {quickViewSettingsRequested && <QuickViewSettingsMenu
+              {quickViewSettingsOpen && <QuickViewSettingsMenu
+                externalTriggerRef={problemSheetMoreRef}
+                onDismiss={setQuickViewSettingsOpen}
                 layout={sheetLayout}
                 onLayoutChange={(layout) => updateViewPreference("sheetLayout", layout)}
                 fontSize={focusTextSize}
@@ -1535,14 +1539,6 @@ export default function EntryDetail({
         ) : (
         <>
         <div className="detail-toolbar-left">
-          {!isConcept && !isLecture && (
-            <nav className="study-mode-tabs" aria-label="학습 보기 모드" role="tablist">
-              {[{ id: "paper", label: "문제지" }, { id: "solution", label: "해설지" }, { id: "learning", label: "특강" }, { id: "analysis", label: "분석" }].map((item) => {
-                const selected = detailViewMode === item.id;
-                return <button key={item.id} type="button" role="tab" aria-selected={selected} aria-controls="detail-study-panel" tabIndex={selected ? 0 : -1} className={selected ? "active" : ""} onClick={() => handleStudyModeChange(item.id as typeof detailViewMode)}>{item.label}</button>;
-              })}
-            </nav>
-          )}
           {isSheet && !isFocusExpanded && detailViewMode === "paper" && !originalReading && (
             <div className="problem-sheet-display-mode" role="group" aria-label="문제지 표시 방식">
               <button
@@ -1648,6 +1644,14 @@ export default function EntryDetail({
         </>
         )}
       </div>
+      {!isConcept && !isLecture && <Tabs<DetailViewMode>
+        items={[{ id: "paper", label: "문제지" }, { id: "solution", label: "해설지" }, { id: "learning", label: "특강" }, { id: "analysis", label: "분석" }]}
+        value={detailViewMode}
+        onChange={handleStudyModeChange}
+        panelId="detail-study-panel"
+        ariaLabel="학습 보기 모드"
+        className="study-mode-tabs"
+      />}
       </ProblemSheetHeader>
       )}
 
@@ -1876,6 +1880,7 @@ export default function EntryDetail({
               entry={entry}
               onWikiLinkClick={onWikiLinkClick}
               existingTargets={existingTargets}
+              entries={allEntries}
               onOpenLinkedEntry={onOpenEntry}
               layout={viewPreferences?.lectureLayout ?? "document"}
               onLayoutChange={(layout) => onViewPreferencesChange?.({ lectureLayout: layout })}

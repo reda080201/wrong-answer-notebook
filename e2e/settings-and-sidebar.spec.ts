@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { seedBrowserStorage } from "./fixtures/syntheticLifecycle";
 
-for (const width of [1100, 680]) {
+for (const width of [1100, 821, 820, 680]) {
   test(`settings stays in place and keeps a draft at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await seedBrowserStorage(page, []);
@@ -28,6 +28,8 @@ for (const width of [1100, 680]) {
       await dialog.getByRole("button", { name, exact: true }).click();
       expect(await dialog.boundingBox()).toEqual(originalBounds);
       expect(await closeButton.boundingBox()).toEqual(originalCloseBounds);
+      const horizontalOverflow = await dialog.locator(".settings-modal-panel").evaluate(el => el.scrollWidth - el.clientWidth);
+      expect(horizontalOverflow).toBeLessThanOrEqual(1);
     }
     await dialog.getByRole("button", { name: "템플릿", exact: true }).click();
     await dialog.getByRole("button", { name: "메모 템플릿 추가" }).click();

@@ -1,5 +1,5 @@
 import { collectOriginalDocuments, MAX_ORIGINAL_BYTES, storeOriginal, verifyOriginal } from "../../../services/originalDocuments";
-import JSZip from "jszip";
+import type JSZip from "jszip";
 import { IMPORT_LIMITS } from "./importLimits";
 import { normalizeImportImageKey } from "../../../utils/importImageReferences";
 import { validateImportImage } from "./validateImportImage";
@@ -49,7 +49,8 @@ async function extractImages(entries: JSZip.JSZipObject[], initialBytes: number,
 export async function readZipImport(zipFile: File, options: { signal?: AbortSignal; onProgress?: (progress: ZipImportProgress) => void } = {}): Promise<ZipImportResult> {
   if (zipFile.size > IMPORT_LIMITS.MAX_ARCHIVE_BYTES) throw new Error(`ZIP 파일이 ${IMPORT_LIMITS.MAX_ARCHIVE_BYTES / 1024 / 1024}MB를 초과합니다.`);
   options.onProgress?.({ phase: "inspect", completed: 0, total: 0 });
-  const zip = await JSZip.loadAsync(zipFile);
+  const { default: Zip } = await import("jszip");
+  const zip = await Zip.loadAsync(zipFile);
   const entries = Object.values(zip.files).filter((entry) => !entry.dir);
   if (entries.some((entry) => !safeImportAssetPath(entry.name) || !safeImportAssetPath((entry as JSZip.JSZipObject & { unsafeOriginalName?: string }).unsafeOriginalName ?? entry.name))) throw new Error("ZIP에 안전하지 않은 경로가 포함되어 있습니다.");
   const originalEntries = entries.filter(entry => entry.name.startsWith("original-documents-v1/"));

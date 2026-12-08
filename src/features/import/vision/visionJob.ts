@@ -1,6 +1,5 @@
 import { mapAssessmentLearning } from "./assessmentLearning";
 import { mapVisionAssessment } from "./assessmentMapping";
-import JSZip from "jszip";
 import { MAX_ORIGINAL_BYTES, archiveOriginalFile } from "../../../services/originalDocuments";
 import type { OriginalDocument } from "../../../models/entry";
 import { parseVisionAnalysis, type VisionAnalysis } from "./visionSchema";
@@ -20,6 +19,8 @@ export async function createVisionJob(analysisText: string, files: File[], signa
   const analysis = parseVisionAnalysis(analysisText);
   if (!files.length || files.length !== analysis.sources.length || files.length > 100) throw new Error("분석 sources 순서대로 원본 파일을 모두 선택하세요.");
   if (files.reduce((sum, file) => sum + file.size, 0) > 100 * 1024 * 1024) throw new Error("작업 묶음은 원본 합계 100MiB 이하로 나누어 주세요.");
+  const { default: JSZip } = await import("jszip");
+  if (signal?.aborted) throw new DOMException("작업이 취소되었습니다.", "AbortError");
   const zip = new JSZip();
   const sources = [];
   for (let i = 0; i < files.length; i++) {
