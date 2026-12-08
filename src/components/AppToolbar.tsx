@@ -97,7 +97,7 @@ export default function AppToolbar({
   ].filter((chip): chip is { key: string; label: string; clear: () => void } => chip !== null);
 
   return (
-    <div className="toolbar">
+    <div className="toolbar ui-filter-fields">
       <SearchField className="search-input" value={search} onChange={setSearch} placeholder={placeholder} ariaLabel="자료 검색" />
       <button type="button" className="toolbar-filter-button" aria-haspopup="dialog" aria-expanded={filterOpen} onClick={openFilters}>
         <SlidersHorizontal size={16} aria-hidden="true" />
@@ -118,7 +118,7 @@ export default function AppToolbar({
       </button>}
       {activeChips.length > 0 && <div className="toolbar-active-chips" aria-label="적용된 필터">{activeChips.map((chip) => <button key={chip.key} type="button" onClick={chip.clear} aria-label={`${chip.label} 제거`}>{chip.label} ×</button>)}</div>}
       {filterOpen && <Dialog open size="sm" ariaLabel="자료 필터" title="자료 필터" onClose={() => setFilterOpen(false)} footer={<FilterDialogActions onReset={resetFilters} onCancel={() => setFilterOpen(false)} onApply={applyFilters} />}>
-        <div className="toolbar-filter-panel">
+        <div className="toolbar-filter-panel ui-filter-fields">
           <label>정렬<select value={draftSort} onChange={(event) => setDraftSort(event.target.value as SortKey)} aria-label="정렬">{sortOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
           {showDifficultyScoreFilter && <label>
             난이도

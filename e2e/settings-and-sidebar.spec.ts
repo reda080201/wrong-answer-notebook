@@ -32,6 +32,7 @@ for (const width of [1100, 821, 820, 680]) {
       expect(horizontalOverflow).toBeLessThanOrEqual(1);
     }
     await dialog.getByRole("button", { name: "템플릿", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "복사", exact: true }).first()).toHaveCSS("height", "32px");
     await dialog.getByRole("button", { name: "메모 템플릿 추가" }).click();
     await dialog.getByLabel("이름", { exact: true }).fill("복습 초안");
     await dialog.getByLabel("내용", { exact: true }).fill("다시 풀기");

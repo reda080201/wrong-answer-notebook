@@ -43,7 +43,6 @@
 .app-sidebar .section-tab-btn { border: 0; border-radius: var(--radius-control); background: transparent; }
 .app-sidebar .section-tab-btn.active { background: var(--accent-soft); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
 .detail-toolbar--problem-sheet { gap: var(--space-2); border-bottom: 1px solid var(--border); background: var(--surface); box-shadow: none; }
-.problem-sheet-primary-controls { flex-wrap: nowrap; }
 .study-control-gpt-button { min-width: 76px; }
 .settings-input-with-suffix { display: inline-flex; align-items: center; gap: var(--space-2); }
 .settings-input-with-suffix input { width: 96px; min-height: var(--control-height); }
@@ -76,7 +75,6 @@
 
 /* Short viewports reserve the available height for the question itself. */
 @media (max-height: 900px) {
-  .detail-toolbar--problem-sheet { max-height: 88px; overflow: hidden; }
   .detail-toolbar--problem-sheet .problem-sheet-secondary-controls { display: none; }
   .detail-content--problem-sheet, .problem-sheet-content { min-height: 60dvh; }
 }
@@ -118,17 +116,34 @@
   gap: var(--space-2);
   font: 600 var(--text-ui)/1.4 var(--font-ui);
 }
-.toolbar-filter-panel select {
-  width: 100%;
+.ui-filter-fields :is(input:not([type]), input[type="search"], input[type="number"], input[type="text"], select),
+.ui-filter-fields .ui-search-field {
   min-width: 0;
   min-height: var(--control-height);
-  padding: 0 var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font: 400 var(--text-ui)/1.4 var(--font-ui);
 }
+.ui-filter-fields :is(input:not([type]), input[type="search"], input[type="number"], input[type="text"], select) { padding: 0 var(--space-3); }
+.ui-filter-fields .ui-search-field { padding: 0; }
+.ui-filter-fields > :is(.btn-primary, .btn-secondary, .btn-ghost) {
+  min-height: var(--control-height);
+  padding-block: 0;
+  font-size: var(--text-ui);
+}
+.ui-filter-fields .ui-search-field input {
+  min-height: 0;
+  align-self: stretch;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.ui-filter-fields :is(input, select):not(.ui-search-field input):focus-visible,
+.ui-filter-fields .ui-search-field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toolbar-filter-panel select { width: 100%; }
 .subject-list-heading { display: flex; align-items: center; justify-content: space-between; min-height: 32px; color: var(--text-muted); font-size: 12px; }
 .subject-drag-handle { visibility: hidden; width: 18px; color: var(--text-muted); }
 .subject-row .subject-item:hover .subject-drag-handle, .subject-row.dragging .subject-drag-handle, .subject-list:has(.subject-list-heading button[aria-pressed="true"]) .subject-drag-handle { visibility: visible; }

@@ -183,7 +183,7 @@ export default function QuestionBankView({ entries, onOpenImport, onOpenQuestion
   const activeFilterChips = questionBankFilterChips(filters);
   return <section className="question-bank-view" aria-label="문제 은행">
     <header className="question-bank-view__header"><div><h2>문제 은행</h2><p>문제지의 문항과 단일 오답을 한곳에서 찾습니다.</p></div><strong>{filtered.length} / {items.length}</strong></header>
-    <div className="question-bank-actions">
+    <div className="question-bank-actions ui-filter-fields">
       <label className="question-bank-search">검색 <SearchField value={filters.search} onChange={(search) => { setVisibleLimit(30); patchFilters({ search }); }} placeholder="문제 본문·자료명 검색" ariaLabel="문제 은행 빠른 검색" /></label>
       <label>정렬 <select value={sort} disabled={maintenanceBlocked} onChange={(event) => applySelection(filters, event.target.value as QuestionBankSort)}>{Object.entries(QUESTION_BANK_SORT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>보기 기준 <select value={viewMode} disabled={maintenanceBlocked} onChange={(event) => { const next = event.target.value as QuestionBankViewMode; setViewMode(next); savePreferences({ lastViewMode: next }); }}><option value="unit">단원별</option><option value="source">자료별</option><option value="recent">최근 학습</option><option value="important">중요 문제</option><option value="review">검토 필요</option></select></label>

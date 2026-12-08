@@ -453,7 +453,7 @@ describe("EntryDetail sheet layout", () => {
     fireEvent.click(screen.getByRole("button", { name: /학습 내용/ }));
     expect(screen.getByText("개념·루틴·주의점")).toBeInTheDocument();
 
-    openSecondaryAction("해설지");
+    fireEvent.click(screen.getByRole("tab", { name: "해설지" }));
     expect(screen.getByText("교재형 해설지")).toBeInTheDocument();
     expect(screen.getByRole("complementary", { name: "학습 내용" })).toBeInTheDocument();
     expect(screen.getByText("[해설 1]")).toBeInTheDocument();
@@ -470,7 +470,7 @@ describe("EntryDetail sheet layout", () => {
     expect(within(solutionBook as HTMLElement).queryByText("교점 조건 불만족")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "정답 보이기" }));
 
-    openSecondaryAction("분석");
+    fireEvent.click(screen.getByRole("tab", { name: "분석" }));
     expect(screen.getByText("학습 분석")).toBeInTheDocument();
     expect(screen.getByText("누락 문제: 2")).toBeInTheDocument();
     expect(screen.getByText("연필 표시")).toBeInTheDocument();
@@ -1073,16 +1073,16 @@ describe("EntryDetail sheet layout", () => {
     expect(within(bar).getByRole("button", { name: "하단 빠른 메모" })).toHaveTextContent("메모");
     expect(within(bar).getByRole("button", { name: "하단 맞음" })).toBeEnabled();
 
-    openSecondaryAction("해설지");
+    fireEvent.click(screen.getByRole("tab", { name: "해설지" }));
     expect(screen.getByText("교재형 해설지")).toBeInTheDocument();
 
-    openSecondaryAction("분석");
+    fireEvent.click(screen.getByRole("tab", { name: "분석" }));
     expect(screen.getByText("학습 분석")).toBeInTheDocument();
 
-    openSecondaryAction("특강");
+    fireEvent.click(screen.getByRole("tab", { name: "특강" }));
     expect(screen.getAllByText("특강 노트").length).toBeGreaterThan(0);
 
-    openSecondaryAction("문제로 돌아가기");
+    fireEvent.click(screen.getByRole("tab", { name: "문제지" }));
     expect(screen.getByRole("tabpanel", { name: "paper 학습 패널" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "문항별" })).toHaveAttribute("aria-pressed", "true");
 
