@@ -39,6 +39,11 @@
   margin: 0;
 }
 
+.settings-modal .template-item > .btn-sm {
+  min-height: var(--control-height-compact);
+  padding-block: 0;
+}
+
 .settings-modal > .dialog-body > .modal-head h2 {
   font-size: var(--text-title);
   font-weight: 650;

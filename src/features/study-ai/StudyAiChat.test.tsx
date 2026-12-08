@@ -17,8 +17,30 @@ const props = { entries: [entry], selectedEntryId: entry.id, session: null, onSa
 beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: vi.fn() }); });
 afterEach(async () => { await flushAiStudyWrites().catch(() => undefined); discardPendingAiStudyWrites(); vi.restoreAllMocks(); localStorage.clear(); });
 async function open() { fireEvent.click(screen.getByRole("button", { name: "AI 학습 대화 열기" })); await waitFor(() => expect(screen.queryByText("대화 불러오는 중…")).not.toBeInTheDocument()); }
+async function openMaterials() {
+    fireEvent.click(screen.getByText(/^(문항 첨부|첨부한 문항 [0-9]+개)$/));
+    await screen.findByRole("button", {name: "대화로 돌아가기"});
+}
 async function send(text: string) { fireEvent.change(screen.getByLabelText("메시지"), { target: { value: text } }); fireEvent.click(screen.getByRole("button", { name: "전송" })); await waitFor(() => expect(screen.getAllByText("AI 답변").length).toBeGreaterThan(0)); }
 describe("study AI chat integration", () => {
+    it("lets the learner edit a suggested question and finish Korean composition before sending", async () => {
+        render(<StudyAiChat {...props} />);
+        await open();
+        const example = "오답을 복습하는 방법을 알려 줘";
+        fireEvent.click(screen.getByRole("button", { name: example }));
+        const message = screen.getByLabelText("메시지");
+        expect(message).toHaveFocus();
+        expect(message).toHaveValue(example);
+        fireEvent.keyDown(message, { key: "Enter", isComposing: true });
+        fireEvent.keyDown(message, { key: "Enter", keyCode: 229 });
+        fireEvent.keyDown(message, { key: "Enter", shiftKey: true });
+        expect(requestStudyAi).not.toHaveBeenCalled();
+        fireEvent.keyDown(message, { key: "Enter" });
+        await screen.findByText("AI 답변");
+        expect(screen.getByRole("log")).toHaveTextContent(example);
+        expect(screen.getByRole("log")).toHaveTextContent("학습 AI");
+        expect(requestStudyAi).toHaveBeenCalledTimes(1);
+    });
     it("shows actual waiting and streaming phases and clears feedback after persistence", async () => {
         let finish!: (text: string) => void;
         let stream!: (text: string) => void;
@@ -53,8 +75,8 @@ describe("study AI chat integration", () => {
     });
     it("invalidates a pending sharing confirmation on real-exam entry and releases the scope controls",async()=>{
         const view=render(<StudyAiChat {...props}/>);await open();
-        fireEvent.click(screen.getByRole("button",{name:"현재 문항 추가"}));await waitFor(()=>expect(screen.getByText(/AI가 볼 자료: 1문항 · 본문/)).toBeInTheDocument());
-        fireEvent.click(screen.getByText(/범위 설정/));
+        await openMaterials(); fireEvent.click(screen.getByRole("button",{name:"현재 문항 추가"}));await waitFor(()=>expect(screen.getByText(/공유할 정보 · 본문/)).toBeInTheDocument());
+
         let allow!:(value:boolean)=>void;dialogs.confirm.mockImplementationOnce(()=>new Promise(resolve=>{allow=resolve;}));
         fireEvent.click(screen.getByLabelText("정답",{exact:true}));await waitFor(()=>expect(dialogs.confirm).toHaveBeenCalledTimes(1));
         const real={id:"real",entryId:entry.id,title:entry.title,mode:"real",status:"in_progress",questions:[],currentQuestionIndex:0,responses:[]} as unknown as ExamSession;
@@ -66,13 +88,13 @@ describe("study AI chat integration", () => {
         localStorage.setItem(AI_STUDY_STORAGE_KEY,JSON.stringify(original));render(<StudyAiChat {...props}/>);await open();
         const write=Storage.prototype.setItem;
         const failure=vi.spyOn(Storage.prototype,"setItem").mockImplementation(function(this:Storage,key:string,value:string){if(key===AI_STUDY_STORAGE_KEY&&!JSON.parse(value).conversations.some((c:{id:string})=>c.id==="delete-chat"))throw new Error("삭제 저장 실패");write.call(this,key,value);});
-        fireEvent.click(screen.getByText("대화 관리"));fireEvent.click(screen.getByRole("button",{name:"삭제"}));await screen.findByText("삭제 저장 실패");
+        fireEvent.click(screen.getByText("대화 기록"));fireEvent.click(screen.getByRole("button",{name:"삭제"}));await screen.findByText("삭제 저장 실패");
         expect(JSON.parse(localStorage.getItem(AI_STUDY_STORAGE_KEY)!)).toEqual(original);expect(screen.getByRole("combobox",{name:"대화 기록"})).toHaveValue("delete-chat");failure.mockRestore();
     });
     it("releases an invalidated reload and allows retry without sending protected material", async () => {
         const view = render(<StudyAiChat {...props} />); await open();
-        fireEvent.click(screen.getByRole("button", { name: "현재 문항 추가" }));
-        await waitFor(() => expect(screen.getByText(/AI가 볼 자료: 1문항 · 본문/)).toBeInTheDocument());
+        await openMaterials(); fireEvent.click(screen.getByRole("button", { name: "현재 문항 추가" }));
+        await waitFor(() => expect(screen.getByText(/공유할 정보 · 본문/)).toBeInTheDocument());
         const stored = await aiStorage.loadAiStudyStore();
         let finish!: (value: typeof stored) => void;
         const read = vi.spyOn(aiStorage, "loadAiStudyStore").mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
@@ -116,7 +138,7 @@ describe("study AI chat integration", () => {
     });
     it("keeps successful context and permits an explicitly new identical question",async()=>{
         render(<StudyAiChat {...props}/>);await open();await send("같은 질문");
-        expect(screen.getByRole("button",{name:"마지막 질문 재시도"})).toBeDisabled();
+        expect(screen.queryByRole("button",{name:"마지막 질문 재시도"})).not.toBeInTheDocument();
         await send("같은 질문");
         expect(vi.mocked(requestStudyAi).mock.calls[1][0].messages).toEqual([{role:"user",text:"같은 질문"},{role:"assistant",text:"AI 답변"},{role:"user",text:"같은 질문"}]);
     });
@@ -148,8 +170,8 @@ describe("study AI chat integration", () => {
     it("does not retry a failed question after its attachment scope changes",async()=>{
         vi.mocked(requestStudyAi).mockRejectedValueOnce(new Error("실패"));render(<StudyAiChat {...props}/>);await open();
         fireEvent.change(screen.getByLabelText("메시지"),{target:{value:"이전 문맥"}});fireEvent.click(screen.getByRole("button",{name:"전송"}));await screen.findByText("실패");
-        fireEvent.click(screen.getByRole("button",{name:"현재 문항 추가"}));await waitFor(()=>expect(screen.getByText(/AI가 볼 자료: 1문항 · 본문/)).toBeInTheDocument());
-        expect(screen.getByRole("button",{name:"마지막 질문 재시도"})).toBeDisabled();expect(requestStudyAi).toHaveBeenCalledTimes(1);
+        await openMaterials(); fireEvent.click(screen.getByRole("button",{name:"현재 문항 추가"}));await waitFor(()=>expect(screen.getByText(/공유할 정보 · 본문/)).toBeInTheDocument());
+        expect(screen.queryByRole("button",{name:"마지막 질문 재시도"})).not.toBeInTheDocument();expect(requestStudyAi).toHaveBeenCalledTimes(1);
     });
     it("retries the stored failed question once without appending another user message", async () => {
         vi.mocked(requestStudyAi).mockRejectedValueOnce(new Error("요청 실패"));
@@ -204,7 +226,7 @@ describe("study AI chat integration", () => {
     it("starts without materials and does not call the provider by opening, selecting, or saving locally", async () => {
         render(<StudyAiChat {...props}/>);
         await open();
-        expect(screen.getByText(/AI가 볼 자료: 0문항/)).toBeInTheDocument();
+        expect(screen.getByText("문항 첨부")).toBeInTheDocument();
         expect(requestStudyAi).not.toHaveBeenCalled();
         await send("안녕");
         expect(requestStudyAi).toHaveBeenCalledTimes(1);
@@ -217,21 +239,24 @@ describe("study AI chat integration", () => {
     it("adds only the explicit current question, gates solutions, and drops prior history after option changes", async () => {
         render(<StudyAiChat {...props}/>);
         await open();
-        fireEvent.click(screen.getByRole("button", { name: "현재 문항 추가" }));
-        await waitFor(() => expect(screen.getByText(/AI가 볼 자료: 1문항 · 본문/)).toBeInTheDocument());
-        fireEvent.click(screen.getByText(/범위 설정/));
+        await openMaterials(); fireEvent.click(screen.getByRole("button", { name: "현재 문항 추가" }));
+        await waitFor(() => expect(screen.getByText(/공유할 정보 · 본문/)).toBeInTheDocument());
+
         fireEvent.click(screen.getByLabelText("정답", { exact: true }));
         await waitFor(()=>expect(screen.getByLabelText("해설",{exact:true})).toBeEnabled());
         fireEvent.click(screen.getByLabelText("해설", { exact: true }));
         await waitFor(() => expect(screen.getByLabelText("해설", { exact: true })).toBeChecked());
+        fireEvent.click(screen.getByRole("button", {name: "대화로 돌아가기"}));
         await send("첫 질문");
         const first = vi.mocked(requestStudyAi).mock.calls[0][0];
         expect(first.context).toContain("ANSWER_SECRET");
         expect(first.context).toContain("EXPLANATION_SECRET");
+        await openMaterials();
         fireEvent.click(screen.getByLabelText("정답", { exact: true }));
         await waitFor(() => expect(screen.getByLabelText("정답", { exact: true })).not.toBeChecked());
         fireEvent.click(screen.getByLabelText("해설", { exact: true }));
         await waitFor(() => expect(screen.getByLabelText("해설", { exact: true })).not.toBeChecked());
+        fireEvent.click(screen.getByRole("button", {name: "대화로 돌아가기"}));
         await send("둘째 질문");
         const second = vi.mocked(requestStudyAi).mock.calls[1][0];
         expect(second.context).not.toContain("ANSWER_SECRET");
@@ -242,7 +267,9 @@ describe("study AI chat integration", () => {
         const session = { id: "s", entryId: entry.id, title: entry.title, mode: "real", status: "in_progress", questions: [], currentQuestionIndex: 0, responses: [] } as unknown as ExamSession;
         render(<StudyAiChat {...props} session={session}/>);
         await open();
+        await openMaterials();
         expect(screen.getByRole("button", { name: "현재 문항 추가" })).toBeDisabled();
+        fireEvent.click(screen.getByRole("button", {name: "대화로 돌아가기"}));
         await send("일반 대화");
         expect(vi.mocked(requestStudyAi).mock.calls[0][0].context).toBe("[]");
     });
@@ -272,7 +299,7 @@ describe("study AI chat integration", () => {
       const proposal=proposalFromSelection(JSON.stringify({summary:"구성",questions:[{id:materials[0].id,points:5,reason:"선정"}]}),materials,config);
       localStorage.setItem(AI_STUDY_STORAGE_KEY,JSON.stringify({version:1,conversations:[{id:"compose-chat",title:"구성 대화",contextId:"ctx",updatedAt:new Date().toISOString(),sharing:DEFAULT_AI_SHARING,materials,messages:[],proposal}],drafts:[{id:"conversation:compose-chat",materials,sharing:DEFAULT_AI_SHARING,config,proposal,excluded:[],template:"free"}]}));
       const onStart=vi.fn().mockResolvedValue(undefined);const onSave=vi.fn().mockResolvedValue(undefined);
-      render(<StudyAiChat {...props} onStartExam={onStart} onSaveExam={onSave}/>);await open();fireEvent.click(screen.getByRole("button",{name:"AI 구성안 만들기 · 초안 이어서"}));
+      render(<StudyAiChat {...props} onStartExam={onStart} onSaveExam={onSave}/>);await open();await openMaterials();fireEvent.click(screen.getByRole("button",{name:"AI 구성안 만들기 · 초안 이어서"}));
       await waitFor(()=>expect(screen.getByRole("button",{name:"저장하고 풀기"})).toBeEnabled());fireEvent.click(screen.getByRole("button",{name:"저장하고 풀기"}));
       await waitFor(()=>expect(onStart).toHaveBeenCalledTimes(1));expect(onSave).toHaveBeenCalledTimes(1);await waitFor(()=>expect(screen.queryByRole("dialog",{name:"AI 모의고사 구성"})).not.toBeInTheDocument());expect(screen.queryByRole("dialog",{name:"AI 학습 대화"})).not.toBeInTheDocument();
     });

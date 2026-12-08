@@ -142,6 +142,105 @@ test("view settings open on the first selection and yield focus to the keyboard 
   await expect(page.getByRole("dialog", { name: "명령 팔레트", exact: true }).getByRole("combobox")).toBeFocused();
 });
 
+test("narrow sheet toolbar keeps the menu on one line and opens export by keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 780 });
+  await seedBrowserStorage(page);
+  await page.addInitScript(() => localStorage.setItem("wrong-answer-theme", "dark"));
+  await page.goto("/");
+  await openSyntheticSheet(page);
+  await page.getByRole("button", { name: "문항별", exact: true }).click();
+  const more = page.getByRole("button", { name: "문제지 더보기" });
+  for (const width of [900, 850, 821, 820, 800]) {
+    await page.setViewportSize({ width, height: 780 });
+    await expect(more).toBeInViewport({ ratio: 1 });
+    const box = (await more.boundingBox())!;
+    const search = (await page.getByRole("button", { name: "시험지 검색", exact: true }).boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(38);
+    expect(box.height).toBeLessThanOrEqual(44);
+    expect(Math.abs(box.y + box.height / 2 - search.y - search.height / 2)).toBeLessThanOrEqual(1);
+  }
+  const previous = page.getByRole("button", { name: "하단 이전 문제" });
+  await expect(previous).toHaveAccessibleDescription("첫 번째 문항입니다");
+  await expect(page.locator(".study-control-row--primary .sr-only")).toHaveCSS("width", "1px");
+  await more.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "수정", exact: true })).toBeFocused();
+  await expect(menu.getByRole("menuitem", { name: "해설지", exact: true })).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "공유·내보내기" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "공유·내보내기" });
+  const heading = (await dialog.getByRole("heading", { name: "공유·내보내기" }).boundingBox())!;
+  const close = (await dialog.getByRole("button", { name: "닫기", exact: true }).boundingBox())!;
+  expect(close.x).toBeGreaterThan(heading.x + heading.width);
+  expect(close.y).toBeLessThan(heading.y + heading.height);
+  const options = dialog.locator(".export-hub-option");
+  await expect(options).toHaveCount(4);
+  for (const option of await options.all()) expect((await option.boundingBox())!.height).toBeLessThan(80);
+  await dialog.getByRole("button", { name: /문항만 추출/ }).press("Enter");
+  await expect(dialog.getByRole("button", { name: "문항 ZIP 다운로드" })).toBeVisible();
+});
+
+test("practice and real exam navigation use the same control size", async ({ page }) => {
+  await seedBrowserStorage(page);
+  await page.goto("/");
+  await openSyntheticSheet(page);
+  await page.getByRole("button", { name: "문제 풀기", exact: true }).click();
+  const checkNavigation = async (name: string) => {
+    const navigation = page.getByRole("navigation", { name, exact: true });
+    for (const label of ["이전", "다음"]) {
+      const control = navigation.getByRole("button", { name: label, exact: true });
+      await expect(control).toHaveCSS("font-size", "14px");
+      await expect(control).toHaveCSS("height", "38px");
+    }
+  };
+  await checkNavigation("문항 이동");
+  await page.reload();
+  await openSyntheticSheet(page);
+  await page.getByRole("button", { name: "실전 모드", exact: true }).click();
+  await page.getByRole("button", { name: "실전 모드 시작", exact: true }).click();
+  await checkNavigation("실전 문항 이동");
+});
+
+for (const [width, theme] of [[1440, "light"], [800, "dark"]] as const) {
+  test(`filter surfaces share control dimensions at ${width}px in ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await seedBrowserStorage(page);
+    await page.addInitScript(value => localStorage.setItem("wrong-answer-theme", value), theme);
+    await page.goto("/");
+    const sidebar = page.getByRole("complementary", { name: "주요 탐색" });
+    const openSection = async (name: string) => {
+      const button = sidebar.getByRole("button", { name, exact: true });
+      if (!await button.isVisible()) await sidebar.locator(".sidebar-secondary-navigation > summary").click();
+      await button.click();
+    };
+    const checkDimensions = async (selector: string, count: number) => {
+      const controls = page.locator(selector);
+      await expect(controls).toHaveCount(count);
+      for (const control of await controls.all()) {
+        await expect(control).toHaveCSS("font-size", "14px");
+        await expect(control).toHaveCSS("height", "38px");
+      }
+    };
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await checkDimensions(".toolbar .ui-search-field, .toolbar-filter-button", 2);
+    await openSection("보관함");
+    await checkDimensions(".library-toolbar-controls input, .library-toolbar-controls select", 2);
+    await openSection("문제 은행");
+    await checkDimensions(".question-bank-actions .ui-search-field, .question-bank-actions select, .question-bank-actions > button", 5);
+    await page.getByRole("region", { name: "문제 은행" }).getByRole("button", { name: "필터", exact: true }).click();
+    const bankFilters = page.getByRole("dialog", { name: "문제 은행 필터" });
+    await bankFilters.getByText("고급 필터", { exact: true }).click();
+    const explanation = bankFilters.locator(".question-bank-advanced-filters label").filter({ has: page.getByText("해설", { exact: true }) });
+    await expect(explanation.locator("option:checked")).toHaveText("제한 없음");
+    await page.keyboard.press("Escape");
+    await openSection("학습 허브");
+    await checkDimensions(".learning-hub-filters .ui-search-field, .learning-hub-filters select, .learning-hub-filters > button", 4);
+  });
+}
+
 test("study tabs retain keyboard focus across paper and other views", async ({ page }) => {
   await seedBrowserStorage(page);
   await page.goto("/");

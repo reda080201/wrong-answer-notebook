@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, History, MessageCircle, PenLine, Settings, Square, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { ExamSession, GeneratedExam, WrongAnswerEntry } from "../../types";
 import { useAppDialog } from "../../shared/ui/AppDialogProvider";
@@ -61,6 +62,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     const panelRef = useRef<HTMLElement>(null);
     const compact = useChatPanelAccessibility(open, panelRef, returnFocus);
     const inputRef = useRef<HTMLTextAreaElement>(null);
+    const followLatest = useRef(true);
     const scroll = useRef<HTMLDivElement>(null);
     const active = store.conversations.find(c => c.id === activeId);
     const selection = useStudySelection();
@@ -165,7 +167,11 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         if (open)
             inputRef.current?.focus();
     }, [open]);
-    useEffect(() => { scroll.current?.scrollTo({ top: scroll.current.scrollHeight }); }, [active?.messages]);
+    useLayoutEffect(() => { followLatest.current = true; }, [activeId, open]);
+    useLayoutEffect(() => {
+        if (open && !materialsOpen && followLatest.current && scroll.current)
+            scroll.current.scrollTo({ top: scroll.current.scrollHeight });
+    }, [open, materialsOpen, active?.messages]);
     const updateConversation = async (next: AiConversation) => {
         storeRef.current = { ...storeRef.current, conversations: [next, ...storeRef.current.conversations.filter(c => c.id !== next.id)] };
         setStore(storeRef.current);
@@ -203,6 +209,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
             setActiveId(next.id);
             await updateConversation(next);
             setInput(""); setError(""); setScopeNotice("");
+            inputRef.current?.focus();
         } finally { lock.current = false; }
     };
     const changeScope = async (materials: AiMaterial[], sharing: AiSharing) => {
@@ -223,7 +230,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
             const next = changeAiScope(current, materials, sharing);
             await updateConversation(next);
             setActiveId(next.id);
-            setScopeNotice("전송 범위가 바뀌어 새 문맥으로 시작합니다. 이전 대화는 기록에 남고 다시 전송되지 않습니다. 이미 전송한 자료는 회수할 수 없습니다.");
+            setScopeNotice(current.messages.length ? "공유할 자료가 바뀌었습니다. 다음 질문부터 새 자료로 대화를 이어갑니다. 이전 대화는 이 기기의 기록에 남습니다." : "");
         }
         finally {
             if (epoch === generation.current) {
@@ -240,7 +247,9 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         if (!connectionRef.current?.available || connectionRef.current.pending) return;
         if (lock.current || reloadLock.current || !loaded || loading || maintenance || !text.trim())
             return;
+        followLatest.current = true;
         lock.current = true;
+        inputRef.current?.focus();
         setBusy(true);
         feedback.update("saving-question");
         setError("");
@@ -275,7 +284,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
             assertStudyAiSourcesAllowed(c.materials.map(m => m.source.sourceEntryId));
             if (abort.signal.aborted) throw new DOMException("취소했습니다.", "AbortError");
             if (!connectionRef.current?.available || connectionRef.current.pending) throw new Error(connectionRef.current?.reason || "AI 연결 설정을 확인하세요.");
-            setInput("");
+            if (!retry) setInput(draft => draft === text ? "" : draft);
             pendingSend.current = null;
             feedback.update("waiting");
             const response = await requestStudyAi({ context: context.text, images: context.images, messages, sourceEntryIds: c.materials.map(m => m.source.sourceEntryId) }, abort.signal, delta => {
@@ -317,21 +326,38 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
             }
         }
     };
+    const returnToChat = () => {
+        setMaterialsOpen(false);
+        panelRef.current?.querySelector<HTMLElement>(".ai-material-picker > summary")?.focus();
+    };
     const close = () => { setOpen(false); (returnFocus.current?.isConnected ? returnFocus.current : launcher.current)?.focus(); };
+    const materialCount = active?.materials.length ?? 0;
+    const retryMessage = active && retryableUserMessage(active);
+    const prompts = materialCount
+        ? ["첫 단계의 힌트만 줘", "이 문제에 필요한 개념을 설명해 줘"]
+        : ["오답을 복습하는 방법을 알려 줘", "일차함수의 기울기를 예시로 설명해 줘"];
     const panel = open && <aside ref={panelRef} tabIndex={-1} role="dialog" aria-label="AI 학습 대화" aria-modal={compact} className={`study-ai-panel ${materialsOpen ? "study-ai-panel--materials" : ""}`} onKeyDown={e => {
             if (e.key === "Escape") {
                 e.stopPropagation();
-                if (materialsOpen) { setMaterialsOpen(false); panelRef.current?.querySelector<HTMLElement>(".ai-material-picker > summary")?.focus(); }
+                if (materialsOpen) returnToChat();
                 else close();
             }
             else if (["ArrowLeft", "ArrowRight"].includes(e.key))
                 e.stopPropagation();
         }}>
-    <header><h2>{materialsOpen ? "AI가 볼 자료" : "AI 학습 대화"}</h2>{materialsOpen ? <button type="button" onClick={() => { setMaterialsOpen(false); panelRef.current?.querySelector<HTMLElement>(".ai-material-picker > summary")?.focus(); }}>선택 완료 · 대화로</button> : connection?.available && <button type="button" onClick={() => { close(); onSettings(); }}>API 설정</button>}<button aria-label="AI 대화 닫기" onClick={close}>✕</button></header>
-    <div className="ai-context-summary">AI가 볼 자료: {active?.materials.length ?? 0}문항 · {Object.entries(active?.sharing ?? DEFAULT_AI_SHARING).filter(([, value]) => value).map(([key]) => SHARING_LABELS[key as keyof AiSharing]).join(" / ")}{realActive && <p>진행 중 실전 시험의 자료는 첨부할 수 없습니다.</p>}</div>
-    <div className="ai-chat-controls">
-    <div className="ai-conversation-tools"><select aria-label="대화 기록" value={activeId} disabled={busy || loading || maintenance} onChange={e => { setActiveId(e.target.value); setError(""); setInput(""); setScopeNotice(""); }}><option value="">자료 없는 새 대화</option>{store.conversations.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select><button disabled={busy || loading || maintenance} onClick={() => run(startNew())}>새 대화</button>
-    <details className="ai-conversation-management"><summary>대화 관리</summary><div className="ai-inline-actions">{active && <><button disabled={busy || maintenance} onClick={() => run((async () => {
+    <header className="ai-chat-heading">
+      <MessageCircle size={20} aria-hidden="true" />
+      <h2>{materialsOpen ? "문항 첨부" : "AI 학습 대화"}</h2>
+      {materialsOpen ? <button type="button" onClick={returnToChat}>대화로 돌아가기</button> : <>
+        {connection?.available && <button type="button" aria-label="API 설정" title="API 설정" onClick={() => { close(); onSettings(); }}><Settings size={17} /></button>}
+        <button type="button" disabled={busy || !loaded || loading || maintenance} onClick={() => run(startNew())}><PenLine size={15} /> 새 대화</button>
+      </>}
+      <button type="button" aria-label="AI 대화 닫기" title="닫기" onClick={close}><X size={19} /></button>
+    </header>
+    {!materialsOpen && <details className="ai-conversation-management">
+      <summary><History size={16} aria-hidden="true" /> 대화 기록 <span>{active?.title ?? "새 대화"}</span></summary>
+      <div className="ai-inline-actions"><select aria-label="대화 기록" value={activeId} disabled={busy || loading || maintenance} onChange={e => { setActiveId(e.target.value); setError(""); setInput(""); setScopeNotice(""); }}><option value="">새 대화</option>{store.conversations.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
+      {active && <><button disabled={busy || maintenance} onClick={() => run((async () => {
                 if (lock.current || reloadLock.current || !loaded) return;
                 const epoch = generation.current; lock.current = true;
                 try {
@@ -360,31 +386,61 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
                 catch {
                     setError("백업 포함 설정을 저장하지 못했습니다.");
                 }
-            }}/>수동 백업에 대화·첨부 자료 포함</label></details></div>
-    <AiMaterialPicker open={materialsOpen} onOpenChange={setMaterialsOpen} available={available} selected={active?.materials ?? []} sharing={active?.sharing ?? DEFAULT_AI_SHARING} disabled={busy || scopeBusy || !loaded || maintenance} onChange={(m, s) => run(changeScope(m, s))}/>
-    <div className="ai-inline-actions"><button disabled={busy || maintenance || !currentMaterials.length} onClick={() => run(changeScope([...new Map([...(active?.materials ?? []), ...currentMaterials].map(m => [m.id, m])).values()], active?.sharing ?? DEFAULT_AI_SHARING))}>현재 문항 추가</button><button disabled={busy || maintenance || !selection?.selectedNumbers.length || selection.entryId !== selectedEntryId} onClick={() => run(changeScope([...new Map([...(active?.materials ?? []), ...available.filter(m => m.source.sourceEntryId === selection?.entryId && selection.selectedNumbers.map(normalizeQuestionNumber).includes(normalizeQuestionNumber(m.source.sourceQuestionNumber)))].map(m => [m.id, m])).values()], active?.sharing ?? DEFAULT_AI_SHARING))}>선택 문항 추가</button></div>
-    </div>
-    <div className="ai-messages" ref={scroll} aria-live="polite">
+            }}/>수동 백업에 대화·첨부 자료 포함</label>
+      <p>대화는 이 기기에 저장됩니다. API 사용 요금은 연결한 제공자 계정에 청구됩니다.</p>
+    </details>}
+    <div className="ai-messages" ref={scroll} role="log" aria-label="대화 메시지" onScroll={event => {
+        const list = event.currentTarget;
+        followLatest.current = list.scrollHeight - list.clientHeight - list.scrollTop < 48;
+    }}>
     {loading && <p>대화 불러오는 중…</p>}
     {scopeNotice && <p className="ai-scope-notice" role="status">{scopeNotice}</p>}
-    {!loading && !active?.messages.length && <p>{active?.materials.length ? `${active.materials.length}문항이 첨부되어 있습니다.` : "자료를 추가하거나 자유롭게 질문하세요."}</p>}{active?.messages.map(m => <article key={m.id} className={`ai-message ai-message--${m.role}`}><strong>{m.role === "user" ? "나" : "AI"}</strong>{m.contextId !== active.contextId && <small>이전 문맥 · 재전송하지 않음</small>}<AiMessageContent text={(protection.unavailable || blockedIds.size > 0) && [...(active?.materials ?? []), ...(active?.contexts?.find(ctx => ctx.id === m.contextId)?.materials ?? [])].some(material => protection.unavailable || blockedIds.has(material.source.sourceEntryId)) ? "진행 중 실전 시험에 연결된 이전 대화는 제출 후 확인할 수 있습니다." : m.text}/>{busy && m.role === "assistant" && m.id === active?.messages.at(-1)?.id ? <small>응답 생성 중…</small> : m.status === "failed" || m.status === "stopped" ? <small>{m.status === "failed" ? "실패" : "중지"} · 다음 요청에 포함하지 않음</small> : null}</article>)}
-    {active?.materials.length ? <div className="ai-composition-card"><strong>첨부한 문제로 모의고사 구성</strong><p>조건과 선정 이유를 검토한 뒤 저장합니다.</p><button disabled={busy || maintenance || active.materials.some(m => blockedIds.has(m.source.sourceEntryId))} onClick={() => { setComposer(true); setOpen(false); }}>{active.proposal?.status==="ready"?"저장한 구성 다시 보기":"AI 구성안 만들기"}{active.proposal && active.proposal.status!=="ready" ? " · 초안 이어서" : ""}</button></div> : null}
+    {!loading && loaded && !active?.messages.length && <div className="ai-chat-welcome">
+      <h3>{materialCount ? "이 문항에서 어디가 막혔나요?" : "무엇을 공부하고 있나요?"}</h3>
+      <p>{materialCount ? `첨부한 ${materialCount}개 문항을 보며 힌트나 풀이를 도와드릴게요.` : "궁금한 개념을 물어보세요. 풀던 문제의 힌트가 필요하면 아래에서 문항을 첨부하세요."}</p>
+      {!input && <div className="ai-prompt-options" aria-label="질문 예시">{prompts.map(question =>
+        <button type="button" key={question} onClick={() => { setInput(question); inputRef.current?.focus(); }}>{question}</button>
+      )}</div>}
+    </div>}
+    {active?.messages.map(m => {
+        const responding = busy && m.role === "assistant" && m.id === active.messages.at(-1)?.id;
+        const hiddenByExam = (protection.unavailable || blockedIds.size > 0) &&
+            [...active.materials, ...(active.contexts?.find(ctx => ctx.id === m.contextId)?.materials ?? [])]
+                .some(material => protection.unavailable || blockedIds.has(material.source.sourceEntryId));
+        return <article key={m.id} className={`ai-message ai-message--${m.role}`}>
+            <strong>{m.role === "user" ? "나" : "학습 AI"}</strong>
+            {m.contextId !== active.contextId && <small>이전 문맥 · 재전송하지 않음</small>}
+            <AiMessageContent text={hiddenByExam ? "진행 중 실전 시험에 연결된 이전 대화는 제출 후 확인할 수 있습니다." : m.text || (responding ? "답변을 준비하고 있어요…" : "")} />
+            {!responding && (m.status === "failed" || m.status === "stopped") &&
+                <small>{m.status === "failed" ? "실패" : "중지"} · 다음 요청에 포함하지 않음</small>}
+        </article>;
+    })}
+    {!busy && retryMessage && active && <button type="button" disabled={!connection?.available || connection.pending || scopeBusy || maintenance} onClick={() => void send(retryMessage.text, { conversationId: active.id, contextId: active.contextId, messageId: retryMessage.id })}>마지막 질문 재시도</button>}
+    </div>
+    <div className="ai-chat-controls">
+    {materialsOpen && <div className="ai-inline-actions"><button disabled={busy || maintenance || !currentMaterials.length} onClick={() => run(changeScope([...new Map([...(active?.materials ?? []), ...currentMaterials].map(m => [m.id, m])).values()], active?.sharing ?? DEFAULT_AI_SHARING))}>현재 문항 추가</button><button disabled={busy || maintenance || !selection?.selectedNumbers.length || selection.entryId !== selectedEntryId} onClick={() => run(changeScope([...new Map([...(active?.materials ?? []), ...available.filter(m => m.source.sourceEntryId === selection?.entryId && selection.selectedNumbers.map(normalizeQuestionNumber).includes(normalizeQuestionNumber(m.source.sourceQuestionNumber)))].map(m => [m.id, m])).values()], active?.sharing ?? DEFAULT_AI_SHARING))}>선택 문항 추가</button></div>}
+    <AiMaterialPicker summaryLabel={materialCount ? `첨부한 문항 ${materialCount}개` : "문항 첨부"} open={materialsOpen} onOpenChange={setMaterialsOpen} available={available} selected={active?.materials ?? []} sharing={active?.sharing ?? DEFAULT_AI_SHARING} disabled={busy || scopeBusy || !loaded || maintenance} onChange={(m, s) => run(changeScope(m, s))}/>
+    {materialCount > 0 && <small className="ai-sharing-summary">공유할 정보 · {Object.entries(active?.sharing ?? DEFAULT_AI_SHARING).filter(([, value]) => value).map(([key]) => SHARING_LABELS[key as keyof AiSharing]).join(" / ") || "출처 정보만"}</small>}
+    {materialsOpen && realActive && <small>진행 중 실전 시험의 자료는 첨부할 수 없습니다.</small>}
+    {materialsOpen && active?.materials.length ? <div className="ai-composition-card"><strong>첨부한 문제로 모의고사 구성</strong><p>조건과 선정 이유를 검토한 뒤 저장합니다.</p><button disabled={busy || maintenance || active.materials.some(m => blockedIds.has(m.source.sourceEntryId))} onClick={() => { setComposer(true); setOpen(false); }}>{active.proposal?.status==="ready"?"저장한 구성 다시 보기":"AI 구성안 만들기"}{active.proposal && active.proposal.status!=="ready" ? " · 초안 이어서" : ""}</button></div> : null}
     </div>
     <footer className="ai-chat-footer">
     {!busy && (maintenance || loading || scopeBusy || !loaded) && <p role="status">{maintenance ? "백업·복원 중에는 전송할 수 없습니다. 작업이 끝난 뒤 다시 시도하세요." : loading ? "대화 기록을 불러오는 중입니다. 완료 후 전송할 수 있습니다." : scopeBusy ? "AI가 볼 자료 범위를 변경하는 중입니다. 완료 후 전송할 수 있습니다." : "대화 기록을 불러오지 못해 전송을 막았습니다. 기록을 다시 불러오세요."}</p>}
     {busy && feedback.phase !== "idle" && <div role="status" className="ai-request-feedback">{REQUEST_PHASE_LABELS[feedback.phase]}…{feedback.phase === "waiting" && feedback.elapsed >= 10 && <span> {feedback.elapsed}초 경과 · 응답을 기다리고 있습니다. 아래에서 응답을 중지할 수 있습니다.</span>}</div>}
     {!connection?.available && <div className="ai-connection-notice" role="status">{connection?.reason || "AI 연결 상태를 확인할 수 없습니다."}{!connection?.pending && !connection?.unsupported && <button type="button" onClick={() => { close(); onSettings(); }}>AI 연결 설정</button>}</div>}
     <div className="ai-chat-errors">{error && <div className="form-error">{errorKind === "request" ? <OperationError message={error} /> : <span role="alert">{error}</span>}{errorKind === "record" && <button disabled={busy || maintenance} onClick={() => run(reload(true))}>기록 다시 불러오기</button>}{errorKind === "request" && /설정|API 키|인증|401|403/.test(error) && <button type="button" onClick={() => { close(); onSettings(); }}>API 설정 확인</button>}</div>}{saveError && <div role="alert" className="form-error">기기에 저장하지 못했습니다: {saveError}<button disabled={busy || maintenance} onClick={() => run(retrySave())}>저장 재시도</button><button disabled={busy || maintenance} onClick={() => run(reload(true))}>저장본으로 돌아가기</button></div>}</div>
-    <form onSubmit={e => { e.preventDefault(); void send(); }}><label>메시지<textarea ref={inputRef} value={input} disabled={maintenance} onChange={e => setInput(e.target.value)} onKeyDown={e => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void send();
-                }
-            }}/></label><div className="ai-inline-actions">{busy ? <button type="button" onClick={() => controller.current?.abort()}>응답 중지</button> : <button type="submit" disabled={!connection?.available || connection.pending || scopeBusy || !loaded || maintenance || !input.trim()}>전송</button>}<button type="button" disabled={!connection?.available || connection.pending || busy || scopeBusy || maintenance || !active || !retryableUserMessage(active)} onClick={() => {
-                const last = active && retryableUserMessage(active);
-                if (last)
-                    void send(last.text, { conversationId: active!.id, contextId: active!.contextId, messageId: last.id });
-            }}>마지막 질문 재시도</button></div></form><small>API 사용 요금은 연결한 제공자 계정에 청구됩니다. 대화 기록은 이 기기에 보관합니다.</small></footer>
+    <form className="ai-chat-compose" onSubmit={e => { e.preventDefault(); void send(); }}>
+      <textarea ref={inputRef} aria-label="메시지" aria-describedby="ai-chat-keys" placeholder="메시지를 입력하세요…" rows={2} value={input} disabled={maintenance} onChange={e => setInput(e.target.value)} onKeyDown={e => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+              e.preventDefault();
+              void send();
+          }
+      }} />
+      <div className="ai-compose-actions"><small id="ai-chat-keys">Enter로 전송 · Shift+Enter로 줄바꿈</small>
+        {busy ? <button type="button" onClick={() => controller.current?.abort()}><Square size={14} /> 응답 중지</button>
+          : <button type="submit" disabled={!connection?.available || connection.pending || scopeBusy || !loaded || loading || maintenance || !input.trim()}><ArrowUp size={16} /> 전송</button>}
+      </div>
+    </form></footer>
   </aside>;
-    return <>{createPortal(<><button ref={launcher} type="button" className="study-ai-launcher" aria-label="AI 학습 대화 열기" aria-expanded={open} onClick={event => { returnFocus.current = event.currentTarget; setOpen(v => !v); }}>AI</button>{panel}</>, document.body)}{composer && active && <AiExamComposer draftId={`conversation:${active.id}`} entries={entries.filter(e => !blockedIds.has(e.id))} initialMaterials={active.materials} initialProposal={active.proposal} onProposal={async (exam) => { await updateConversation({ ...storeRef.current.conversations.find(c => c.id === active.id)!, proposal: exam }); }} onClose={() => { setComposer(false); setOpen(true); }} onSave={onSaveExam} onStart={async exam=>{await onStartExam(exam);setComposer(false);setOpen(false);}}/>}</>;
+    return <>{createPortal(<><button ref={launcher} type="button" className="study-ai-launcher" aria-label="AI 학습 대화 열기" aria-expanded={open} onClick={event => { returnFocus.current = event.currentTarget; setOpen(v => !v); }} title="AI 학습 대화 열기"><MessageCircle size={18} aria-hidden="true" /> AI 대화</button>{panel}</>, document.body)}{composer && active && <AiExamComposer draftId={`conversation:${active.id}`} entries={entries.filter(e => !blockedIds.has(e.id))} initialMaterials={active.materials} initialProposal={active.proposal} onProposal={async (exam) => { await updateConversation({ ...storeRef.current.conversations.find(c => c.id === active.id)!, proposal: exam }); }} onClose={() => { setComposer(false); setOpen(true); }} onSave={onSaveExam} onStart={async exam=>{await onStartExam(exam);setComposer(false);setOpen(false);}}/>}</>;
 }
