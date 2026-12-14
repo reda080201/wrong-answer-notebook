@@ -5,6 +5,7 @@
 //! desktop application commands.
 
 use crate::WrongAnswerEntry;
+use crate::{notebook_catalog::Document, notebook_db};
 use fs2::FileExt;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -90,11 +91,10 @@ fn collect_json_file_references(
     path: &Path,
     referenced: &mut HashSet<String>,
 ) -> Result<(), String> {
-    if !path.exists() {
+    let Some(contents) = notebook_db::read_file(path)? else {
         return Ok(());
-    }
-    let contents = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let value: Value = serde_json::from_str(&contents).map_err(|error| error.to_string())?;
+    };
+    let value: Value = serde_json::from_slice(&contents).map_err(|error| error.to_string())?;
     crate::image_references::validate_reference_document(
         &value,
         path.file_name()
@@ -288,6 +288,11 @@ impl NotebookStore {
     pub(crate) fn entries_path(&self) -> &Path {
         &self.entries_path
     }
+    pub(crate) fn root(&self) -> Result<&Path, String> {
+        self.entries_path
+            .parent()
+            .ok_or_else(|| "저장 경로를 확인할 수 없습니다.".to_owned())
+    }
     pub fn images_path(&self) -> &Path {
         &self.images_path
     }
@@ -311,32 +316,74 @@ impl NotebookStore {
 
     /// Accepts the historical array format and the current schema-v2 wrapper.
     pub fn load_entries(&self) -> Result<Vec<WrongAnswerEntry>, String> {
-        if !self.entries_path.exists() {
-            return Ok(Vec::new());
+        if notebook_db::active(self.root()?) {
+            return notebook_db::records(&notebook_db::open(self.root()?)?, Document::Entries);
         }
-        let raw = fs::read_to_string(&self.entries_path).map_err(|error| error.to_string())?;
-        if raw.trim().is_empty() {
-            return Ok(Vec::new());
+        self.read_entries_bytes()?
+            .map_or_else(|| Ok(Vec::new()), |bytes| Self::parse_entries_bytes(&bytes))
+    }
+
+    fn read_entries_bytes(&self) -> Result<Option<Vec<u8>>, String> {
+        match fs::read(&self.entries_path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.to_string()),
         }
-        let value: Value = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+    }
+
+    fn parse_entries_bytes(bytes: &[u8]) -> Result<Vec<WrongAnswerEntry>, String> {
+        #[derive(serde::Deserialize)]
+        struct EntriesDocument {
+            entries: Vec<WrongAnswerEntry>,
+        }
+
+        let raw = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
+        match raw.trim_start().as_bytes().first() {
+            None => return Ok(Vec::new()),
+            Some(b'[') => {
+                if let Ok(entries) = serde_json::from_str(raw) {
+                    return Ok(entries);
+                }
+            }
+            Some(b'{') => {
+                if let Ok(document) = serde_json::from_str::<EntriesDocument>(raw) {
+                    return Ok(document.entries);
+                }
+            }
+            _ => {}
+        }
+        // Keep the legacy parser's behavior for older or unusual documents.
+        let value: Value = serde_json::from_str(raw).map_err(|error| error.to_string())?;
         parse_entries_value(value)
     }
 
     pub fn entries_revision(&self) -> Result<String, String> {
-        if !self.entries_path.exists() {
-            return Ok(String::new());
+        if notebook_db::active(self.root()?) {
+            return notebook_db::revision(&notebook_db::open(self.root()?)?, Document::Entries);
         }
-        let bytes = fs::read(&self.entries_path).map_err(|error| error.to_string())?;
-        Ok(format!("{:x}", Sha256::digest(bytes)))
+        Ok(self
+            .read_entries_bytes()?
+            .map_or_else(String::new, |bytes| format!("{:x}", Sha256::digest(bytes))))
     }
 
     /// Reads the document and its revision while holding the same cross-process
     /// lock. Callers must not pair independently-read values.
     pub fn entries_snapshot(&self) -> Result<(Vec<WrongAnswerEntry>, String), String> {
         self.with_write_lock(|| {
-            let entries = self.load_entries()?;
-            let revision = self.entries_revision()?;
-            Ok((entries, revision))
+            if notebook_db::active(self.root()?) {
+                let connection = notebook_db::open(self.root()?)?;
+                return Ok((
+                    notebook_db::records(&connection, Document::Entries)?,
+                    notebook_db::revision(&connection, Document::Entries)?,
+                ));
+            }
+            match self.read_entries_bytes()? {
+                Some(bytes) => Ok((
+                    Self::parse_entries_bytes(&bytes)?,
+                    format!("{:x}", Sha256::digest(&bytes)),
+                )),
+                None => Ok((Vec::new(), String::new())),
+            }
         })
     }
 
@@ -354,8 +401,7 @@ impl NotebookStore {
             if current_revision != expected_revision {
                 return Err("다른 실행 창에서 노트가 변경되었습니다. 최신 내용을 다시 불러온 뒤 저장해 주세요.".to_owned());
             }
-            self.write_entries_locked(entries)?;
-            self.entries_revision()
+            self.write_entries_with_revision_locked(entries)
         })
     }
 
@@ -484,6 +530,13 @@ impl NotebookStore {
     }
 
     pub fn get_entry(&self, entry_id: &str) -> Result<Option<WrongAnswerEntry>, String> {
+        if let Ok(entry) = crate::notebook_catalog::detail(
+            self,
+            crate::notebook_catalog::Document::Entries,
+            entry_id,
+        ) {
+            return Ok(entry);
+        }
         Ok(self
             .load_entries()?
             .into_iter()
@@ -491,6 +544,9 @@ impl NotebookStore {
     }
 
     pub fn search(&self, query: SearchQuery<'_>) -> Result<Vec<WrongAnswerEntry>, String> {
+        if let Ok(entries) = crate::notebook_catalog::search_entries(self, &query) {
+            return Ok(entries);
+        }
         let needle = query.query.trim().to_lowercase();
         let subject = query
             .subject
@@ -624,25 +680,38 @@ impl NotebookStore {
     }
 
     pub(crate) fn write_entries_locked(&self, entries: &[WrongAnswerEntry]) -> Result<(), String> {
-        if let Some(parent) = self.entries_path.parent() {
-            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        if notebook_db::active(self.root()?) {
+            return self.write_entries_with_revision_locked(entries).map(|_| ());
         }
-        let document =
-            serde_json::json!({ "schemaVersion": ENTRIES_SCHEMA_VERSION, "entries": entries });
-        let bytes = serde_json::to_vec_pretty(&document).map_err(|error| error.to_string())?;
-        let parent = self
-            .entries_path
-            .parent()
-            .ok_or_else(|| "저장 경로를 확인할 수 없습니다.".to_owned())?;
-        let mut temp =
-            tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
-        use std::io::Write;
-        temp.write_all(&bytes).map_err(|error| error.to_string())?;
-        temp.flush().map_err(|error| error.to_string())?;
-        temp.persist(&self.entries_path)
-            .map_err(|error| error.error.to_string())?;
-        Ok(())
+        crate::write_bytes_atomic(&self.entries_path, &entries_document_bytes(entries)?)
     }
+
+    fn write_entries_with_revision_locked(
+        &self,
+        entries: &[WrongAnswerEntry],
+    ) -> Result<String, String> {
+        let bytes = entries_document_bytes(entries)?;
+        if notebook_db::active(self.root()?) {
+            return notebook_db::write(self.root()?, Document::Entries, &bytes);
+        }
+        let revision = format!("{:x}", Sha256::digest(&bytes));
+        crate::write_bytes_atomic(&self.entries_path, &bytes)?;
+        Ok(revision)
+    }
+}
+
+pub(crate) fn entries_document_bytes(entries: &[WrongAnswerEntry]) -> Result<Vec<u8>, String> {
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct EntriesDocument<'a> {
+        schema_version: u32,
+        entries: &'a [WrongAnswerEntry],
+    }
+    serde_json::to_vec(&EntriesDocument {
+        schema_version: ENTRIES_SCHEMA_VERSION,
+        entries,
+    })
+    .map_err(|error| error.to_string())
 }
 
 /// Searchable text intentionally includes concepts stored at both entry and

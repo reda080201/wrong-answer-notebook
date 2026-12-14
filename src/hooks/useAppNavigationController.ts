@@ -1,13 +1,8 @@
 import { useCallback } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { EntryKind } from "../types";
-import { useNotebookNavigationController } from "./useNotebookNavigationController";
-
-export interface NavigationTarget {
-  section?: EntryKind;
-  entryId?: string | null;
-  question?: { entryId: string; questionNumber: string };
-}
+import type { NavigationDestination } from "./useNavigationHistory";
+import { useNotebookNavigationController, type NavigationTarget } from "./useNotebookNavigationController";
 
 interface UseAppNavigationControllerOptions {
   activeSection: EntryKind;
@@ -17,9 +12,7 @@ interface UseAppNavigationControllerOptions {
   closeExamSession: () => Promise<boolean>;
   setActiveSection: Dispatch<SetStateAction<EntryKind>>;
   setSelectedId: Dispatch<SetStateAction<string | null>>;
-  setShowLearningHub: Dispatch<SetStateAction<boolean>>;
-  setShowQuestionBank: Dispatch<SetStateAction<boolean>>;
-  setShowLibraryExplorer: Dispatch<SetStateAction<boolean>>;
+  setDestination: Dispatch<SetStateAction<NavigationDestination>>;
   setQuestionTarget: Dispatch<SetStateAction<{
     entryId: string;
     questionNumber: string;
@@ -31,6 +24,7 @@ interface UseAppNavigationControllerOptions {
 export interface AppNavigationController {
   activeSection: EntryKind;
   selectedId: string | null;
+  canNavigate(target: NavigationTarget): boolean | Promise<boolean>;
   requestNavigation(target: NavigationTarget): Promise<boolean>;
   selectSection(section: EntryKind): Promise<boolean>;
   selectEntry(entryId: string | null, section?: EntryKind): Promise<boolean>;
@@ -40,38 +34,21 @@ export interface AppNavigationController {
   openLibrary(): Promise<boolean>;
 }
 
-export type AppNavigationControllerGroup = AppNavigationController;
+export type AppNavigationControllerGroup = Omit<AppNavigationController, "canNavigate">;
 
 export function useAppNavigationController(options: UseAppNavigationControllerOptions): AppNavigationController {
-  const requestNavigation = useNotebookNavigationController(options);
+  const { requestNavigation, canNavigate } = useNotebookNavigationController(options);
   const request = useCallback((target: NavigationTarget) => requestNavigation(target), [requestNavigation]);
   const selectSection = useCallback((section: EntryKind) => request({ section, entryId: null }), [request]);
   const selectEntry = useCallback((entryId: string | null, section?: EntryKind) => request({ entryId, section }), [request]);
   const openQuestion = useCallback((entryId: string, questionNumber: string) => request({ question: { entryId, questionNumber } }), [request]);
-  const openLearningHub = useCallback(async () => {
-    if (!(await request({ entryId: null }))) return false;
-    options.setShowLearningHub(true);
-    options.setShowQuestionBank(false);
-    options.setShowLibraryExplorer(false);
-    return true;
-  }, [options, request]);
-  const openQuestionBank = useCallback(async () => {
-    if (!(await request({ entryId: null }))) return false;
-    options.setShowLearningHub(false);
-    options.setShowQuestionBank(true);
-    options.setShowLibraryExplorer(false);
-    return true;
-  }, [options, request]);
-  const openLibrary = useCallback(async () => {
-    if (!(await request({ entryId: null }))) return false;
-    options.setShowLearningHub(false);
-    options.setShowQuestionBank(false);
-    options.setShowLibraryExplorer(true);
-    return true;
-  }, [options, request]);
+  const openLearningHub = useCallback(() => request({ entryId: null, destination: "learning_hub" }), [request]);
+  const openQuestionBank = useCallback(() => request({ entryId: null, destination: "question_bank" }), [request]);
+  const openLibrary = useCallback(() => request({ entryId: null, destination: "library" }), [request]);
   return {
     activeSection: options.activeSection,
     selectedId: options.selectedId,
+    canNavigate,
     requestNavigation: request,
     selectSection,
     selectEntry,

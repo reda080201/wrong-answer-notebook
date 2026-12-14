@@ -1,4 +1,5 @@
 import { isAnswerReadyForGrading } from "../utils/studyAssessment";
+import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadExamSessions,
@@ -36,6 +37,7 @@ interface UseExamSessionControllerOptions {
   /** Retained for call-site compatibility; MCP sync is now user initiated. */
   chatGptPreferences?: ChatGptMcpPreferences;
   existingEntries?: WrongAnswerEntry[];
+  autoLoad?: boolean;
   commitExamSubmission: (
     submittedSession: ExamSession,
     data: EntryFormData[],
@@ -58,6 +60,7 @@ export type ExamOpenResult =
 export type ExamSessionRecipe = (current: ExamSession) => ExamSession;
 
 export function useExamSessionController({
+  autoLoad = true,
   existingEntries = EMPTY_ENTRIES,
   commitExamSubmission,
 }: UseExamSessionControllerOptions) {
@@ -162,8 +165,9 @@ export function useExamSessionController({
   }, [applyHydratedSessions, hydrateSessions]);
 
   useEffect(() => {
+    if (!autoLoad || loadedRef.current) return;
     void hydrateSessions().then(applyHydratedSessions);
-  }, [applyHydratedSessions, hydrateSessions]);
+  }, [autoLoad, applyHydratedSessions, hydrateSessions]);
 
   const flush = useCallback(async (next: ExamSession, updateUi = true): Promise<boolean> => {
     if (!loadedRef.current) {
@@ -176,8 +180,14 @@ export function useExamSessionController({
     if (updateUi) setSavedSessions(optimisticSessions);
     if (updateUi) setSaving(true);
     const saved = await saveQueueRef.current.enqueue(async () => {
-      const nextSessions = mergeExamSession(persistedSessionsRef.current, next);
-      await saveExamSessions(nextSessions);
+      const persistedSessions = persistedSessionsRef.current;
+      const nextSessions = mergeExamSession(persistedSessions, next);
+      if (isTauri()) {
+        const previous = persistedSessions.find(item => item.id === next.id);
+        await saveExamSessions(nextSessions, { session: next, expectedUpdatedAt: previous?.updatedAt ?? null });
+      } else {
+        await saveExamSessions(nextSessions);
+      }
       persistedSessionsRef.current = nextSessions;
       savedSessionsRef.current = nextSessions;
       return true;
@@ -420,6 +430,20 @@ export function useExamSessionController({
     const latest = sessionRef.current;
     if (latest) void flush(latest, false);
   }, [flush]);
+
+  const hasActiveSession = session !== null;
+  useEffect(() => {
+    if (!hasActiveSession || isTauri()) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const active = sessionRef.current;
+      if (!submissionInFlightRef.current
+        && (!active || persistedSessionsRef.current.includes(active))) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasActiveSession]);
 
   return {
     session,

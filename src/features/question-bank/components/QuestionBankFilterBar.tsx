@@ -19,7 +19,7 @@ function Select({ value, onChange, children, label, disabled = false }: { value:
 }
 
 function NumberFilter({ label, value, onChange, disabled = false }: { label: string; value: number | null; onChange: (value: number | null) => void; disabled?: boolean }) {
-  return <label className="question-bank-filter question-bank-filter--number"><span>{label}</span><input type="number" min="1" max="100" disabled={disabled} value={value ?? ""} onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value ? Math.max(1, Math.min(100, Number(event.target.value))) : null)} placeholder="전체" /></label>;
+  return <label className="question-bank-filter question-bank-filter--number"><span>{label}</span><input type="number" min="1" max="100" disabled={disabled} value={value ?? ""} onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value ? Math.max(1, Math.min(100, Number(event.target.value))) : null)} placeholder="제한 없음" /></label>;
 }
 
 export default function QuestionBankFilterBar({ items, filters, onChange, disabled = false }: QuestionBankFilterBarProps) {
@@ -30,7 +30,7 @@ export default function QuestionBankFilterBar({ items, filters, onChange, disabl
   const years = values(items, (item) => item.source.examYear ? String(item.source.examYear) : undefined);
   const tags = [...new Set(items.flatMap((item) => item.classification.tags ?? []))].sort((a, b) => a.localeCompare(b, "ko"));
 
-  return <section className="question-bank-filters" aria-label="문제 은행 필터">
+  return <section className="question-bank-filters ui-filter-fields" aria-label="문제 은행 필터">
     <div className="question-bank-filter-search"><SearchField value={filters.search} onChange={(search) => onChange({ search })} placeholder="문제, 단원, 개념, 출처 검색" ariaLabel="문제 은행 검색" /></div>
     <div className="question-bank-filter-grid question-bank-filter-grid--basic">
       <Select label="과목" value={filters.subject} disabled={disabled} onChange={(subject) => onChange({ subject })}><option value="all">전체 과목</option>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</Select>
@@ -48,9 +48,9 @@ export default function QuestionBankFilterBar({ items, filters, onChange, disabl
         <Select label="답 유형" value={filters.answerType} disabled={disabled} onChange={(answerType) => onChange({ answerType: answerType as QuestionBankFilters["answerType"] })}><option value="all">전체 유형</option><option value="multiple_choice">객관식</option><option value="short_answer">단답형</option><option value="essay">서술형</option><option value="unknown">미분류</option></Select>
         <NumberFilter label="최소 중요도" value={filters.minImportance} disabled={disabled} onChange={(minImportance) => onChange({ minImportance })} />
         <NumberFilter label="최소 품질" value={filters.minQuality} disabled={disabled} onChange={(minQuality) => onChange({ minQuality })} />
-        <Select label="정답" value={filters.answerState} disabled={disabled} onChange={(answerState) => onChange({ answerState: answerState as QuestionBankFilters["answerState"] })}><option value="all">전체</option><option value="has">있음</option><option value="missing">없음</option></Select>
-        <Select label="해설" value={filters.explanationState} disabled={disabled} onChange={(explanationState) => onChange({ explanationState: explanationState as QuestionBankFilters["explanationState"] })}><option value="all">전체</option><option value="has">있음</option><option value="missing">없음</option></Select>
-        <Select label="이미지" value={filters.hasImages} disabled={disabled} onChange={(hasImages) => onChange({ hasImages: hasImages as QuestionBankFilters["hasImages"] })}><option value="all">전체</option><option value="has">있음</option><option value="missing">없음</option></Select>
+        <Select label="정답" value={filters.answerState} disabled={disabled} onChange={(answerState) => onChange({ answerState: answerState as QuestionBankFilters["answerState"] })}><option value="all">제한 없음</option><option value="has">있음</option><option value="missing">없음</option></Select>
+        <Select label="해설" value={filters.explanationState} disabled={disabled} onChange={(explanationState) => onChange({ explanationState: explanationState as QuestionBankFilters["explanationState"] })}><option value="all">제한 없음</option><option value="has">있음</option><option value="missing">없음</option></Select>
+        <Select label="이미지" value={filters.hasImages} disabled={disabled} onChange={(hasImages) => onChange({ hasImages: hasImages as QuestionBankFilters["hasImages"] })}><option value="all">제한 없음</option><option value="has">있음</option><option value="missing">없음</option></Select>
         <Select label="출제 연도" value={filters.year} disabled={disabled} onChange={(year) => onChange({ year })}><option value="all">전체 연도</option>{years.map((year) => <option key={year} value={year}>{year}년</option>)}</Select>
         <Select label="태그" value={filters.tag} disabled={disabled} onChange={(tag) => onChange({ tag })}><option value="all">전체 태그</option>{tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}</Select>
       </div>

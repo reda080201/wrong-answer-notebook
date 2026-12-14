@@ -102,7 +102,7 @@ export default function StudyControlBar({
           </button>
         )}
 
-        {canMove && <span id={boundaryId} className="form-hint">{questionIndex === 0 ? "첫 번째 문항입니다" : questionIndex === questionCount - 1 ? "마지막 문항입니다" : ""}</span>}
+        {canMove && <span id={boundaryId} className="sr-only">{questionIndex === 0 ? "첫 번째 문항입니다" : questionIndex === questionCount - 1 ? "마지막 문항입니다" : ""}</span>}
         {!isConcept && <span className="study-control-counter">{isSheet && questionCount > 0 ? `${questionIndex + 1} / ${questionCount}` : "단일 문제"}</span>}
 
         {canMove && (

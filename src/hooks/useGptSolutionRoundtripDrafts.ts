@@ -16,7 +16,7 @@ export interface GptSolutionRoundtripDraftStore {
   setMaintenanceBlocked(blocked: boolean): void;
 }
 
-export function useGptSolutionRoundtripDrafts(): GptSolutionRoundtripDraftStore {
+export function useGptSolutionRoundtripDrafts(autoLoad = true): GptSolutionRoundtripDraftStore {
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -77,12 +77,12 @@ export function useGptSolutionRoundtripDrafts(): GptSolutionRoundtripDraftStore 
   }, [applyDraftSnapshot, loadDraftSnapshot]);
 
   useEffect(() => {
-    if (reloadingRef.current) return;
+    if (!autoLoad || loadedRef.current || reloadingRef.current) return;
     reloadingRef.current = true;
     loadedRef.current = false;
     const request = ++loadRequestRef.current;
     void loadDraftSnapshot(request).then(applyDraftSnapshot);
-  }, [applyDraftSnapshot, loadDraftSnapshot]);
+  }, [autoLoad, applyDraftSnapshot, loadDraftSnapshot]);
 
   const mutate = useCallback((recipe: (current: GptSolutionRoundtripDraft[]) => GptSolutionRoundtripDraft[]) => {
     if (maintenanceBlockedRef.current) {

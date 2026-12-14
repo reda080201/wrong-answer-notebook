@@ -3,22 +3,23 @@ import { prefersCompactExamLayout } from "../features/exam/services/examLayout";
 import type { ExamPrintPreferences, GeneratedExam, WrongAnswerEntry } from "../types";
 import { normalizeGeneratedExamSources } from "../features/exam-builder/services/questionSource";
 import { buildGeneratedExamPrintModel } from "../features/exam-builder/services/buildGeneratedExamPrintModel";
-import { printExamDocument } from "../features/export/services/printExamDocument";
 import { useGeneratedExams } from "./useGeneratedExams";
 import type { ExamOpenOptions, ExamOpenResult } from "./useExamSessionController";
 
 interface UseGeneratedExamControllerOptions {
+  autoLoad?: boolean;
   examPrintPreferences: ExamPrintPreferences;
   entries: WrongAnswerEntry[];
   onOpenExam(exam: GeneratedExam, options?: ExamOpenOptions): ExamOpenResult;
 }
 
 export function useGeneratedExamController({
+  autoLoad,
   examPrintPreferences,
   entries,
   onOpenExam,
 }: UseGeneratedExamControllerOptions) {
-  const store = useGeneratedExams();
+  const store = useGeneratedExams(autoLoad);
   const { upsert, remove: removeStored, flush } = store;
   const [builderOpen, setBuilderOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -49,6 +50,7 @@ export function useGeneratedExamController({
   }, [onOpenExam]);
 
   const print = useCallback(async (exam: GeneratedExam) => {
+    const { printExamDocument } = await import("../features/export/services/printExamDocument");
     await printExamDocument(buildGeneratedExamPrintModel(exam, examPrintPreferences));
   }, [examPrintPreferences]);
 

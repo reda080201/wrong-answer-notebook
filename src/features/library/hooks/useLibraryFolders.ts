@@ -7,7 +7,7 @@ function message(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function useLibraryFolders() {
+export function useLibraryFolders(autoLoad = true) {
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,11 +66,11 @@ export function useLibraryFolders() {
   }, [applyFolderSnapshot, loadFolderSnapshot]);
 
   useEffect(() => {
-    if (reloadingRef.current) return;
+    if (!autoLoad || loadedRef.current || reloadingRef.current) return;
     reloadingRef.current = true;
     const request = ++loadRequestRef.current;
     void loadFolderSnapshot(request).then(applyFolderSnapshot);
-  }, [applyFolderSnapshot, loadFolderSnapshot]);
+  }, [autoLoad, applyFolderSnapshot, loadFolderSnapshot]);
 
   const mutate = useCallback(async (recipe: (current: LibraryFolder[]) => LibraryFolder[]) => {
     if (maintenanceBlockedRef.current) throw new Error("백업 또는 복원이 진행 중입니다. 완료된 뒤 다시 시도해 주세요.");

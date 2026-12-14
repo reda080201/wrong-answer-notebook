@@ -66,5 +66,5 @@ export default function SettingsTemplatesPanel(props: SettingsTemplatesPanelProp
 
 function TemplateList({ items, empty = "템플릿이 없습니다." }: { items: Array<{ id: string; name: string; builtIn?: boolean; onDelete: () => void; onEdit?: () => void; onCopy?: () => void }>; empty?: string }) {
   if (items.length === 0) return <span className="template-empty">{empty}</span>;
-  return <div className="template-list">{items.map((item) => <div key={item.id} className="template-item"><span>{item.name}{item.builtIn ? " · 기본" : ""}</span>{!item.builtIn && <><button type="button" onClick={item.onEdit}>편집</button><button type="button" onClick={item.onDelete}>삭제</button></>}{item.builtIn && item.onCopy && <button type="button" onClick={item.onCopy}>복사</button>}</div>)}</div>;
+  return <div className="template-list">{items.map((item) => <div key={item.id} className="template-item"><span>{item.name}{item.builtIn ? " · 기본" : ""}</span>{!item.builtIn && <><button type="button" className="btn-secondary btn-sm" onClick={item.onEdit}>편집</button><button type="button" className="btn-secondary btn-sm" onClick={item.onDelete}>삭제</button></>}{item.builtIn && item.onCopy && <button type="button" className="btn-secondary btn-sm" onClick={item.onCopy}>복사</button>}</div>)}</div>;
 }

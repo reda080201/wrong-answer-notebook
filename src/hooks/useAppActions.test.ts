@@ -297,6 +297,7 @@ describe("useAppActions", () => {
         refreshGeneratedExams: vi.fn(async () => true),
         refreshLibraryFolders: vi.fn(async () => true),
         refreshGptSolutionDrafts: vi.fn(async () => true),
+        refreshKnowledgeGraph: vi.fn(async () => true),
         setActiveSection: vi.fn(),
         setSelectedId: vi.fn(),
         ...overrides,

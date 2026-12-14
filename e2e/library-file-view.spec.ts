@@ -7,6 +7,35 @@ const sizes = [
   { width: 1440, height: 900 },
 ];
 
+test("library search and sort stay inside the pane at narrow desktop widths", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 780 });
+  await seedBrowserStorage(page);
+  await page.goto("/");
+  const navigation = page.locator(".sidebar-secondary-navigation");
+  if (await navigation.getAttribute("open") === null) await navigation.locator("summary").click();
+  await page.getByRole("button", { name: "보관함", exact: true }).click();
+
+  const toolbar = page.locator(".library-resource-toolbar");
+  const breadcrumb = toolbar.getByRole("button", { name: "보관함" });
+  const search = toolbar.getByRole("searchbox");
+  const sort = toolbar.getByRole("combobox", { name: "정렬" });
+  await expect(search).toHaveCSS("font-size", "14px");
+  await expect(sort).toHaveCSS("height", "38px");
+  for (const width of [900, 850, 821, 820, 800]) {
+    await page.setViewportSize({ width, height: 780 });
+    await expect(breadcrumb).toBeInViewport({ ratio: 1 });
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await expect(sort).toBeInViewport({ ratio: 1 });
+    const pane = (await page.locator(".library-resource-pane").boundingBox())!;
+    const box = (await sort.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(pane.x + pane.width);
+    const crumb = (await breadcrumb.boundingBox())!;
+    expect(crumb.height).toBeLessThan(38);
+  }
+  await sort.selectOption("name");
+  await expect(sort).toHaveValue("name");
+});
+
 test.describe("Library file view", () => {
   for (const size of sizes) {
     test(`${size.width}x${size.height} keeps file rows compact and usable`, async ({ page }, testInfo) => {

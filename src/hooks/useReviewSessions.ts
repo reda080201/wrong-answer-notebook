@@ -5,7 +5,7 @@ import { mergeReviewSession, normalizeReviewSession } from "../features/review/s
 
 export type ReviewSessionLoadStatus = "loading" | "ready" | "error";
 
-export function useReviewSessions() {
+export function useReviewSessions(autoLoad = true) {
   const [sessions, setSessions] = useState<ReviewSession[]>([]);
   const [ready, setReady] = useState(false);
   const [loadStatus, setLoadStatus] = useState<ReviewSessionLoadStatus>("loading");
@@ -62,12 +62,13 @@ export function useReviewSessions() {
   }, [applyReviewSnapshot, loadReviewSnapshot]);
 
   useEffect(() => {
+    if (!autoLoad || loadedRef.current) return;
     const generationRef = loadGeneration;
     const request = ++generationRef.current;
     loadedRef.current = false;
     void loadReviewSnapshot(request).then(applyReviewSnapshot);
     return () => { ++generationRef.current; loadedRef.current = false; };
-  }, [applyReviewSnapshot, loadReviewSnapshot]);
+  }, [autoLoad, applyReviewSnapshot, loadReviewSnapshot]);
 
   const save = useCallback(async (session: ReviewSession) => {
     if (restoreReloadBlockedRef.current) throw new Error("복원한 데이터를 다시 불러온 뒤 복습을 저장할 수 있습니다.");

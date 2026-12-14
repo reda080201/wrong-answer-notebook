@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WrongAnswerEntry } from "../../../types";
 import { LinkifiedText } from "../../../utils/wikiLinks";
@@ -14,11 +14,11 @@ function renderText(preferences: { conceptLinksEnabled: boolean; automaticConcep
 
 describe("ConceptLinkProvider", () => {
   afterEach(cleanup);
-  it("opens an indexed explicit concept link without changing its source text", () => {
+  it("opens an indexed explicit concept link without changing its source text", async () => {
     renderText({ conceptLinksEnabled: true, automaticConceptLinksEnabled: false });
     fireEvent.click(screen.getByRole("button", { name: "도함수" }));
     expect(screen.getByRole("dialog", { name: "도함수 개념 미리보기" })).toBeInTheDocument();
-    expect(screen.getByText("변화율")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("변화율")).toHaveClass("math-prose"));
   });
 
   it("renders saved wiki links as plain text when disabled", () => {

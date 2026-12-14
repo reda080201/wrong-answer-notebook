@@ -8,8 +8,11 @@ mod import_assets;
 mod integrity;
 mod mcp_bridge;
 mod mcp_bridge_contract;
+mod notebook_catalog;
+mod notebook_db;
 mod notebook_store;
 mod original_documents;
+mod question_search_index;
 mod storage;
 
 pub use dev_storage_bridge::run_dev_storage_bridge;
@@ -154,6 +157,60 @@ impl ActiveExamContext {
 }
 
 #[tauri::command]
+async fn list_notebook_entries(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    document: notebook_catalog::Document,
+    entry_kind: Option<String>,
+    offset: usize,
+    limit: usize,
+) -> Result<notebook_catalog::CatalogPage, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        notebook_catalog::list(&store, document, entry_kind.as_deref(), offset, limit)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn browse_notebook_entries(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_kind: String,
+    subject: Option<String>,
+    offset: usize,
+    limit: usize,
+) -> Result<notebook_catalog::EntryPage, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        notebook_catalog::entry_page(&store, &entry_kind, subject.as_deref(), offset, limit)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn preview_notebook_entry(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_id: String,
+) -> Result<Option<notebook_catalog::EntryPreview>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || notebook_catalog::entry_preview(&store, &entry_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn load_notebook_entry(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_id: String,
+) -> Result<Option<WrongAnswerEntry>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || store.get_entry(&entry_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 fn load_entries(
     app: tauri::AppHandle,
     store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
@@ -174,17 +231,37 @@ struct EntriesSnapshot {
 }
 
 #[tauri::command]
-fn load_entries_snapshot(
+async fn load_entries_snapshot(
     app: tauri::AppHandle,
     store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
 ) -> Result<EntriesSnapshot, String> {
-    exam_submission::reconcile_exam_submission(
-        &store,
-        &app_dir(&app)?.join("exam-sessions.json"),
-        &app_dir(&app)?.join(exam_submission::EXAM_SUBMISSION_JOURNAL_FILE),
-    )?;
-    let (entries, revision) = store.entries_snapshot()?;
-    Ok(EntriesSnapshot { entries, revision })
+    let directory = app_dir(&app)?;
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        exam_submission::reconcile_exam_submission(
+            &store,
+            &directory.join("exam-sessions.json"),
+            &directory.join(exam_submission::EXAM_SUBMISSION_JOURNAL_FILE),
+        )?;
+        let (entries, revision) = store.entries_snapshot()?;
+        Ok(EntriesSnapshot { entries, revision })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn patch_notebook_entries(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    expected_revision: String,
+    patches: Vec<notebook_db::EntryPatch>,
+) -> Result<Option<String>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        notebook_db::patch_entries(&store, &expected_revision, patches)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -234,14 +311,36 @@ fn save_exam_sessions(
 ) -> Result<(), String> {
     let sessions_path = app_dir(&app)?.join("exam-sessions.json");
     let journal_path = app_dir(&app)?.join(exam_submission::EXAM_SUBMISSION_JOURNAL_FILE);
-    exam_submission::reconcile_exam_submission(&store, &sessions_path, &journal_path)?;
     store.with_write_lock(|| {
+        exam_submission::reconcile_locked(&store, &sessions_path, &journal_path)?;
         save_array_json_file(
             &sessions_path,
             &sessions,
             "모의고사 세션 저장 형식이 올바르지 않습니다. 배열이어야 합니다.",
         )
     })
+}
+
+#[tauri::command]
+async fn save_exam_session(
+    app: tauri::AppHandle,
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    session: serde_json::Value,
+    expected_updated_at: Option<String>,
+) -> Result<(), String> {
+    let directory = app_dir(&app)?;
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        exam_submission::save_exam_session(
+            &store,
+            &directory.join("exam-sessions.json"),
+            &directory.join(exam_submission::EXAM_SUBMISSION_JOURNAL_FILE),
+            session,
+            expected_updated_at.as_deref(),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -308,11 +407,14 @@ fn load_generated_exams(app: tauri::AppHandle) -> Result<serde_json::Value, Stri
 #[tauri::command]
 fn save_generated_exams(app: tauri::AppHandle, exams: serde_json::Value) -> Result<(), String> {
     validate_persistent_store_value("generated-exams.json", &exams)?;
-    save_array_json_file(
-        &app_dir(&app)?.join("generated-exams.json"),
-        &exams,
-        "생성 모의고사 저장 형식이 올바르지 않습니다. 배열이어야 합니다.",
-    )
+    let directory = app_dir(&app)?;
+    notebook_store::with_shared_storage_lock(&directory, || {
+        save_array_json_file(
+            &directory.join("generated-exams.json"),
+            &exams,
+            "생성 모의고사 저장 형식이 올바르지 않습니다. 배열이어야 합니다.",
+        )
+    })
 }
 
 fn validate_array_json(
@@ -327,11 +429,10 @@ fn validate_array_json(
 }
 
 fn load_array_json_file(path: &Path, error_message: &str) -> Result<serde_json::Value, String> {
-    if !path.exists() {
+    let Some(raw) = notebook_db::read_file(path)? else {
         return Ok(serde_json::json!([]));
-    }
-    let raw = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let value = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+    };
+    let value = serde_json::from_slice(&raw).map_err(|error| error.to_string())?;
     validate_array_json(value, error_message)
 }
 
@@ -340,8 +441,21 @@ fn save_array_json_file(
     value: &serde_json::Value,
     error_message: &str,
 ) -> Result<(), String> {
-    validate_array_json(value.clone(), error_message)?;
-    write_json_atomic(path, value)
+    if !value.is_array() {
+        return Err(error_message.to_owned());
+    }
+    if let (Some(root), Some(document)) = (
+        path.parent(),
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .and_then(notebook_catalog::Document::for_filename),
+    ) {
+        if notebook_db::active(root) {
+            return notebook_db::write_value(root, document, value).map(|_| ());
+        }
+    }
+    let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
+    write_bytes_atomic(path, &bytes)
 }
 
 #[tauri::command]
@@ -1219,9 +1333,14 @@ mod tests {
 
         store.save_entries(&entries).expect("write entries");
 
-        let saved = fs::read_to_string(path).expect("read entries");
-        assert!(saved.contains("\"subject\": \"수학\""));
-        assert!(saved.contains("\"entryKind\": \"wrong_answer\""));
+        let saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(path).expect("read entries")).expect("valid JSON");
+        assert_eq!(
+            saved["schemaVersion"],
+            notebook_store::ENTRIES_SCHEMA_VERSION
+        );
+        assert_eq!(saved["entries"][0]["subject"], "수학");
+        assert_eq!(saved["entries"][0]["entryKind"], "wrong_answer");
     }
 }
 
@@ -1246,6 +1365,9 @@ pub fn run() {
                 data_file(&handle).map_err(std::io::Error::other)?,
                 images_dir(&handle).map_err(std::io::Error::other)?,
             ));
+            if let Err(error) = notebook_db::migrate(&store) {
+                eprintln!("SQLite storage initialization failed: {error}");
+            }
             let bridge = Arc::new(mcp_bridge::McpBridgeManager::new(
                 Arc::clone(&store),
                 app_dir(&handle).map_err(std::io::Error::other)?,
@@ -1284,15 +1406,26 @@ pub fn run() {
             }
             app.manage(store);
             app.manage(bridge);
+            app.manage(Arc::new(
+                question_search_index::QuestionSearchIndex::default(),
+            ));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             load_entries,
+            list_notebook_entries,
+            browse_notebook_entries,
+            preview_notebook_entry,
+            load_notebook_entry,
+            patch_notebook_entries,
+            question_search_index::build_question_search_index,
+            question_search_index::query_question_search_index,
             load_entries_snapshot,
             save_entries_if_revision,
             save_entries,
             load_exam_sessions,
             save_exam_sessions,
+            save_exam_session,
             submit_exam_transaction,
             load_generated_exams,
             save_generated_exams,

@@ -12,7 +12,6 @@ import AppModals from "./components/AppModals";
 import AppSidebar, { type SidebarDestination } from "./components/AppSidebar";
 import AppToolbar from "./components/AppToolbar";
 import EntryListPane from "./components/EntryListPane";
-import ExamSessionOverlay from "./components/ExamSessionOverlay";
 import { deferDialog } from "./shared/ui/deferDialog";
 import { createPreUpdateBackup, deleteImage, saveImageFiles } from "./api";
 import { clearMcpSharedContexts, syncMcpBridgeActiveExamContext, syncMcpBridgeExportContext } from "./api";
@@ -24,7 +23,6 @@ import type { ChatGptMcpPreferences, EntryKind, LearningBlock, McpExportContext 
 import type { SettingsTab } from "./components/SettingsModal";
 import { entryKindIcon, newEntryLabel, entryKindWithParticle } from "./utils/appUi";
 import { collectAllImageReferences } from "./utils/entry";
-import GeneratedExamsDialog from "./features/exam-builder/components/GeneratedExamsDialog";
 import { useAppUpdater } from "./features/updater/hooks/useAppUpdater";
 import { useAppDialog } from "./shared/ui/AppDialogProvider";
 import { GITHUB_RELEASES_URL } from "./features/updater/services/appUpdater";
@@ -36,10 +34,9 @@ import { useExamWorkspaceController } from "./hooks/useExamWorkspaceController";
 import { useAppNavigationController } from "./hooks/useAppNavigationController";
 import { usePersistenceCoordinator } from "./hooks/usePersistenceCoordinator";
 import LearningCandidateReviewModal from "./features/learning/components/LearningCandidateReviewModal";
-import { buildQuestionBankItems } from "./features/question-bank/utils/buildQuestionBankItems";
+import { useNotebookStudyData } from "./hooks/useNotebookStudyData";
 import { projectLearningBlocks } from "./features/learning/utils/learningHub";
 import ConceptLinkProvider from "./features/learning/components/ConceptLinkProvider";
-import NotebookKnowledgeWorkspace from "./components/NotebookKnowledgeWorkspace";
 import LibraryExplorer from "./features/library/components/LibraryExplorer";
 import { useLibraryFolders } from "./features/library/hooks/useLibraryFolders";
 import { useGptSolutionRoundtripDrafts } from "./hooks/useGptSolutionRoundtripDrafts";
@@ -49,15 +46,15 @@ import { normalizeQuestionNumber } from "./utils/questionMeta";
 import { confirmAssessmentAnswer } from "./utils/studyAssessment";
 import type { GeneratedExam } from "./types";
 import { getEntryQuestions, renderStructuredQuestionsCompatibilityText } from "./utils/entryQuestions";
-import { presentSessionSharedPassages, presentWrongAnswerSharedPassage } from "./utils/sharedPassageRecovery";
 import { useUiShellPreferences } from "./hooks/useUiShellPreferences";
 import { useAppModalController } from "./hooks/useAppModalController";
 import { getRemainingExamSeconds } from "./features/exam/services/realExam";
 import { getStorageBackendKind } from "./services/storageBackend";
+import { useNotebookBrowse } from "./hooks/useNotebookBrowse";
 import { useLibraryFolderActions } from "./features/library/hooks/useLibraryFolderActions";
 import { useReviewSessions } from "./hooks/useReviewSessions";
 import { canResumeReviewSession } from "./features/review/storage/reviewSessionIdentity";
-import { useNavigationHistory } from "./hooks/useNavigationHistory";
+import { useNavigationHistory, type NavigationDestination } from "./hooks/useNavigationHistory";
 import { usePendingDeletionCoordinator } from "./hooks/usePendingDeletionCoordinator";
 import Snackbar from "./shared/ui/Snackbar";
 import { prefersCompactExamLayout } from "./features/exam/services/examLayout";
@@ -68,6 +65,9 @@ import { useKnowledgeGraph } from "./hooks/useKnowledgeGraph";
 import { canReconcileKnowledgeGraph } from "./utils/knowledgeGraphReconciliationGate";
 
 const SettingsModal = deferDialog(() => import("./components/SettingsModal"), "설정");
+const ExamSessionOverlay = lazy(() => import("./components/ExamSessionOverlay"));
+const GeneratedExamsDialog = deferDialog(() => import("./features/exam-builder/components/GeneratedExamsDialog"), "생성한 모의고사");
+const NotebookKnowledgeWorkspace = lazy(() => import("./components/NotebookKnowledgeWorkspace"));
 const EntryDetail = lazy(() => import("./features/entries/components/EntryDetail"));
 const ExamBuilderWizard = deferDialog(() => import("./features/exam-builder/components/ExamBuilderWizard"), "문제 모음 구성");
 
@@ -79,9 +79,30 @@ export function appendUniqueLearningBlocks(existingBlocks: LearningBlock[], newB
   )))];
 }
 
+type WorkspaceIntent = "new" | "import" | "lecture" | "builder" | "generated"
+  | { review: "today" | "random" | "difficult" | "important" };
+
 function AppContent() {
+  const [destination, setDestination] = useState<NavigationDestination>("section");
+  const showLearningHub = destination === "learning_hub";
+  const showQuestionBank = destination === "question_bank";
+  const showLibraryExplorer = destination === "library";
   const storageBackendKind = getStorageBackendKind();
-  const knowledgeGraph = useKnowledgeGraph();
+  const [workspaceRequested, setWorkspaceRequested] = useState(storageBackendKind !== "tauri");
+  const [examDataRequested, setExamDataRequested] = useState(storageBackendKind !== "tauri");
+  const [workspaceIntent, setWorkspaceIntent] = useState<WorkspaceIntent | null>(null);
+  const activateWorkspace = useCallback(() => setWorkspaceRequested(true), []);
+  const activateExamWorkspace = useCallback(() => {
+    activateWorkspace();
+    setExamDataRequested(true);
+  }, [activateWorkspace]);
+  const changeDestination: typeof setDestination = useCallback((next) => {
+    if (typeof next !== "string" || next !== "section") activateWorkspace();
+    if (next === "question_bank" || next === "learning_hub") setExamDataRequested(true);
+    setDestination(next);
+  }, [activateWorkspace]);
+  const browsing = !workspaceRequested && destination === "section";
+  const knowledgeGraph = useKnowledgeGraph(workspaceRequested);
   const { confirm, prompt } = useAppDialog();
   const {
     entries,
@@ -89,7 +110,7 @@ function AppContent() {
     initialLoadStatus: entriesInitialLoadStatus,
     error,
     clearError,
-    refresh,
+    refresh: refreshEntries,
     addEntry,
     addEntries,
     cancelUncommittedImport,
@@ -105,7 +126,8 @@ function AppContent() {
     patchEntryWithImportAssetSession,
     flushEntries,
     setEntriesMaintenanceBlocked,
-  } = useEntries();
+  } = useEntries(workspaceRequested);
+  const refresh = useCallback(() => { activateWorkspace(); return refreshEntries(); }, [activateWorkspace, refreshEntries]);
   const settingsCtx = useSettingsContext();
   const {
     settings,
@@ -139,10 +161,7 @@ function AppContent() {
   const { subjectOrder, moveSubject } = useSubjectOrder();
   const {
     showSettings, setShowSettings,
-    showLearningHub, setShowLearningHub,
     learningHubTarget, setLearningHubTarget,
-    showQuestionBank, setShowQuestionBank,
-    showLibraryExplorer, setShowLibraryExplorer,
     examHistoryOpen, setExamHistoryOpen,
     learningCandidateEntryId, setLearningCandidateEntryId,
     settingsInitialTab, setSettingsInitialTab,
@@ -174,6 +193,7 @@ function AppContent() {
     setTransientWritesMaintenanceBlocked,
   } = useAppWriteRegistrations();
   const examWorkspace = useExamWorkspaceController({
+    autoLoad: examDataRequested,
     existingEntries: entries,
     commitExamSubmission,
     examPrintPreferences: settings.examPrintPreferences,
@@ -218,9 +238,9 @@ function AppContent() {
     listOpen: showGeneratedExams,
     setListOpen: setShowGeneratedExams,
   } = generatedExamController;
-  const library = useLibraryFolders();
-  const gptSolutionDrafts = useGptSolutionRoundtripDrafts();
-  const reviewSessions = useReviewSessions();
+  const library = useLibraryFolders(workspaceRequested);
+  const gptSolutionDrafts = useGptSolutionRoundtripDrafts(workspaceRequested);
+  const reviewSessions = useReviewSessions(workspaceRequested);
   const reviewSessionGenerationRef = useRef(0);
   const reviewCallbackGeneration = reviewSessionGenerationRef.current;
   const saveReviewSession = (session: import("./types").ReviewSession) => {
@@ -303,12 +323,27 @@ function AppContent() {
     linkableTargets,
     sectionEntryCount,
   } = navigation;
+  const browse = useNotebookBrowse(browsing, activeSection, subjectFilter, selectedId);
+  const catalogCount = Object.values(browse.page?.counts ?? {}).reduce((sum, count) => sum + count, 0);
+  const selectWorkspaceEntry: typeof setSelectedId = useCallback((next) => {
+    if (next !== null) setExamDataRequested(true);
+    setSelectedId(next);
+  }, [setSelectedId]);
+  const activateForFilter = () => {
+    if (selectedId) activateExamWorkspace();
+    else activateWorkspace();
+  };
   const selectedIsVisible = selected ? filtered.some((entry) => entry.id === selected.id) : false;
-  // Read-only projections never enter the editable entry or the session save queue.
-  const studyEntries = useMemo(() => entries.map(entry => presentWrongAnswerSharedPassage(entry, savedExamSessions, entries)), [entries, savedExamSessions]);
-  const accessibleStudyEntries = useMemo(() => realProtection.unavailable ? [] : studyEntries.filter(entry => !realProtection.sourceIds.has(entry.id)), [studyEntries, realProtection]);
-  const studySelected = selected ? studyEntries.find(entry => entry.id === selected.id) : undefined;
-  const studyExamSession = useMemo(() => examSession ? presentSessionSharedPassages(examSession, entries) : null, [examSession, entries]);
+  const showKnowledgeWorkspace = showQuestionBank || showLearningHub;
+  const {
+    studyEntries, accessibleStudyEntries, studySelected, notebookQuestionItems,
+    workspaceQuestionItems, studyQuestionItems, studyExamSession,
+  } = useNotebookStudyData({
+    entries, savedExamSessions, examSession, selectedId: selected?.id ?? null,
+    showEntryWorkspace: destination === "section",
+    showKnowledgeWorkspace,
+    protection: realProtection,
+  });
   const hasActiveSectionEntries = entries.some((entry) => entry.entryKind === activeSection);
   const selectedEntryPaneOverride = selectedId ? shell.entryPaneOverrides[selectedId] : undefined;
 
@@ -335,9 +370,10 @@ function AppContent() {
     [removeEntryLinks],
   );
   const pendingDeletions = usePendingDeletionCoordinator({
+    autoLoad: entriesInitialLoadStatus === "ready",
     entries,
     restore: restorePendingDeletion,
-    setSelectedId,
+    setSelectedId: selectWorkspaceEntry,
     onFinalizeEntry: handleFinalizedKnowledgeGraphEntry,
   });
   useEffect(() => {
@@ -357,8 +393,8 @@ function AppContent() {
       maintenanceBlocked: knowledgeGraphMaintenanceBlocked,
     })) return;
     const protectedEntryIds = new Set(pendingDeletions.pending.map((record) => record.entry.id));
-    void reconcileQuestionLinks(buildQuestionBankItems(entries), protectedEntryIds).catch(() => undefined);
-  }, [entries, entriesInitialLoadStatus, knowledgeGraphLoadStatus, knowledgeGraphMaintenanceBlocked, knowledgeGraphReady, pendingDeletions.initialLoadStatus, pendingDeletions.pending, reconcileQuestionLinks]);
+    void reconcileQuestionLinks(notebookQuestionItems, protectedEntryIds).catch(() => undefined);
+  }, [notebookQuestionItems, entriesInitialLoadStatus, knowledgeGraphLoadStatus, knowledgeGraphMaintenanceBlocked, knowledgeGraphReady, pendingDeletions.initialLoadStatus, pendingDeletions.pending, reconcileQuestionLinks]);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const dismissOnboarding = useCallback((dontShowAgain: boolean) => {
     setOnboardingOpen(false);
@@ -376,10 +412,8 @@ function AppContent() {
     examSession,
     closeExamSession,
     setActiveSection,
-    setSelectedId,
-    setShowLearningHub,
-    setShowQuestionBank,
-    setShowLibraryExplorer,
+    setSelectedId: selectWorkspaceEntry,
+    setDestination: changeDestination,
     setQuestionTarget,
     setExamSaveError,
   });
@@ -450,8 +484,33 @@ function AppContent() {
     setKnowledgeGraphRestoreReloadBlocked: knowledgeGraph.setRestoreReloadBlocked,
     runMaintenanceOperation,
     setActiveSection,
-    setSelectedId,
+    setSelectedId: selectWorkspaceEntry,
   });
+  const runWorkspaceIntent = useCallback((intent: WorkspaceIntent) => {
+    if (typeof intent !== "string") actions.startReview(intent.review);
+    else if (intent === "new") actions.openNew();
+    else if (intent === "import") actions.openImport();
+    else if (intent === "lecture") actions.setShowLearningImportModal(true);
+    else if (intent === "builder") setShowExamBuilder(true);
+    else setShowGeneratedExams(true);
+  }, [actions, setShowExamBuilder, setShowGeneratedExams]);
+  const requestWorkspaceIntent = useCallback((intent: WorkspaceIntent) => {
+    if (selectedId || intent === "builder" || intent === "generated" || typeof intent !== "string") setExamDataRequested(true);
+    if (workspaceRequested && entriesInitialLoadStatus === "ready") {
+      runWorkspaceIntent(intent);
+      return;
+    }
+    setWorkspaceIntent(intent);
+    activateWorkspace();
+  }, [activateWorkspace, entriesInitialLoadStatus, runWorkspaceIntent, selectedId, workspaceRequested]);
+  useEffect(() => {
+    if (!workspaceIntent || entriesInitialLoadStatus !== "ready") return;
+    const timer = window.setTimeout(() => {
+      setWorkspaceIntent(null);
+      runWorkspaceIntent(workspaceIntent);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [entriesInitialLoadStatus, runWorkspaceIntent, workspaceIntent]);
   const resumableReviewSession = actions.reviewMode
     ? reviewSessions.sessions.find((candidate) => canResumeReviewSession(candidate, actions.reviewMode!, actions.reviewSeed))
     : undefined;
@@ -591,9 +650,7 @@ function AppContent() {
   const availableUpdate = updater.state.status === "available" ? updater.state : null;
   const openConceptLearningBlock = (entryId: string, blockId: string) => {
     void (async () => {
-      if (await requestNavigation({ entryId: null })) {
-        setShowQuestionBank(false);
-        setShowLearningHub(true);
+      if (await requestNavigation({ entryId: null, destination: "learning_hub" })) {
         setLearningHubTarget({ entryId, blockId });
       }
     })();
@@ -605,13 +662,17 @@ function AppContent() {
     confirm,
     prompt,
   });
-  const { requestNavigation } = appNavigationController;
+  const { canNavigate, requestNavigation } = appNavigationController;
   const questionBankSidebar = useMemo(() => {
-    const items = buildQuestionBankItems(entries);
     const counts: Record<string, number> = {};
-    for (const item of items) counts[item.subject] = (counts[item.subject] ?? 0) + 1;
-    return { total: items.length, counts };
-  }, [entries]);
+    for (const item of workspaceQuestionItems) counts[item.subject] = (counts[item.subject] ?? 0) + 1;
+    return { total: workspaceQuestionItems.length, counts };
+  }, [workspaceQuestionItems]);
+  const questionBankRestriction = showQuestionBank && realProtection.unavailable
+    ? "시험 기록을 확인할 수 없어 문항을 표시할 수 없습니다. 시험 기록을 다시 불러온 뒤 확인해 주세요."
+    : showQuestionBank && realProtection.sourceIds.size > 0 && notebookQuestionItems.some(item => realProtection.sourceIds.has(item.entryId))
+      ? "진행 중인 실전 모의고사에 포함된 문항은 시험을 마친 뒤 다시 볼 수 있습니다."
+      : undefined;
   const learningHubSidebar = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const item of projectLearningBlocks(entries)) {
@@ -619,14 +680,11 @@ function AppContent() {
     }
     return { total: Object.values(counts).reduce((sum, count) => sum + count, 0), counts };
   }, [entries]);
-  const sidebarDestination = useMemo<SidebarDestination>(() => {
-    if (showLearningHub) return { type: "learning_hub" };
-    if (showQuestionBank) return { type: "question_bank" };
-    if (showLibraryExplorer) return { type: "library" };
-    return { type: "section", section: activeSection };
-  }, [activeSection, showLearningHub, showLibraryExplorer, showQuestionBank]);
+  const sidebarDestination: SidebarDestination = destination === "section"
+    ? { type: "section", section: activeSection }
+    : { type: destination };
   const navigationSnapshot = useMemo(() => ({
-      destination: sidebarDestination.type,
+      destination,
       section: activeSection,
       selectedId,
       search,
@@ -634,32 +692,41 @@ function AppContent() {
       listFilter,
       sortKey,
       difficultyScoreFilter,
-  }), [activeSection, difficultyScoreFilter, listFilter, search, selectedId, sidebarDestination.type, sortKey, subjectFilter]);
+  }), [activeSection, difficultyScoreFilter, listFilter, search, destination, selectedId, sortKey, subjectFilter]);
+  const canRestoreNavigationSnapshot = useCallback((snapshot: typeof navigationSnapshot) => canNavigate({
+    destination: snapshot.destination,
+    section: snapshot.section,
+    entryId: snapshot.selectedId,
+  }), [canNavigate]);
   const restoreNavigationSnapshot = useCallback((snapshot: typeof navigationSnapshot) => {
       setActiveSection(snapshot.section as EntryKind);
-      setSelectedId(snapshot.selectedId);
+      if (workspaceRequested) selectWorkspaceEntry(snapshot.selectedId);
+      else setSelectedId(snapshot.selectedId);
       setSearch(snapshot.search);
       setSubjectFilter(snapshot.subjectFilter);
       setListFilter(snapshot.listFilter as typeof listFilter);
       setSortKey(snapshot.sortKey as typeof sortKey);
       setDifficultyScoreFilter(snapshot.difficultyScoreFilter as typeof difficultyScoreFilter);
-      setShowLearningHub(snapshot.destination === "learning_hub");
-      setShowQuestionBank(snapshot.destination === "question_bank");
-      setShowLibraryExplorer(snapshot.destination === "library");
-  }, [setActiveSection, setDifficultyScoreFilter, setListFilter, setSearch, setSelectedId, setShowLearningHub, setShowLibraryExplorer, setShowQuestionBank, setSortKey, setSubjectFilter]);
+      if (snapshot.search || snapshot.listFilter !== "all" || snapshot.sortKey !== "date-desc" || snapshot.difficultyScoreFilter !== "all") {
+        if (snapshot.selectedId) activateExamWorkspace();
+        else activateWorkspace();
+      }
+      changeDestination(snapshot.destination);
+  }, [activateExamWorkspace, activateWorkspace, changeDestination, selectWorkspaceEntry, setActiveSection, setDifficultyScoreFilter, setListFilter, setSearch, setSelectedId, setSortKey, setSubjectFilter, workspaceRequested]);
   const navigationHistory = useNavigationHistory({
     snapshot: navigationSnapshot,
     restore: restoreNavigationSnapshot,
+    canRestore: canRestoreNavigationSnapshot,
   });
   const entryTransition = useRef<((proceed: () => void) => void) | null>(null);
   const appCommands = useMemo<AppCommand[]>(() => [
-    { id: "new-entry", label: newEntryLabel(activeSection), hint: "Ctrl/Cmd+N", onExecute: actions.openNew },
-    { id: "import", label: "시험지 가져오기", hint: "Ctrl/Cmd+I", onExecute: actions.openImport },
+    { id: "new-entry", label: newEntryLabel(activeSection), hint: "Ctrl/Cmd+N", onExecute: () => requestWorkspaceIntent("new") },
+    { id: "import", label: "시험지 가져오기", hint: "Ctrl/Cmd+I", onExecute: () => requestWorkspaceIntent("import") },
     { id: "question-bank", label: "문제 은행", onExecute: () => void appNavigationController.openQuestionBank() },
     { id: "learning-hub", label: "학습 허브", onExecute: () => void appNavigationController.openLearningHub() },
-    { id: "today-review", label: "오늘 복습", hint: "R", onExecute: () => actions.startReview("today") },
+    { id: "today-review", label: "오늘 복습", hint: "R", onExecute: () => requestWorkspaceIntent({ review: "today" }) },
     { id: "settings", label: "설정", onExecute: () => openSettings() },
-  ], [actions, activeSection, appNavigationController, openSettings]);
+  ], [requestWorkspaceIntent, activeSection, appNavigationController, openSettings]);
   const executeCommand = (command: AppCommand) => {
     const requestTransition = entryTransition.current;
     if (!requestTransition) return command.onExecute();
@@ -672,7 +739,7 @@ function AppContent() {
   return (
     <SourceNavigationContext.Provider value={async source => { const entry = entries.find(e => e.id === source.sourceEntryId); if (!entry) { await confirm({ title: "원본 이동 불가", message: "원본 항목이 삭제되었거나 찾을 수 없습니다. 생성 당시 출처는 보존되어 있습니다." }); return; } if (entryAiMaterials(entry).filter(m=>normalizeQuestionNumber(m.source.sourceQuestionNumber)===normalizeQuestionNumber(source.sourceQuestionNumber)).length !== 1) { await confirm({title:"원문 문항 확인 필요",message:"원문 문항이 없거나 번호가 중복되어 안전하게 이동할 수 없습니다."});return; } if (examSession && !(await closeExamSession())) return; await appNavigationController.requestNavigation({ section: entry.entryKind ?? "wrong_answer", entryId: entry.id, question: { entryId: entry.id, questionNumber: source.sourceQuestionNumber } }); }}>
     <ConceptLinkProvider entries={accessibleStudyEntries} preferences={settings.viewPreferences} onOpenEntry={openEntryById} onOpenLearningBlock={openConceptLearningBlock}>
-    <StudyAiChat entries={entries} selectedEntryId={selectedId} session={examSession ? hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams) : null} onSaveExam={generatedExamController.persist} onStartExam={exam => { const result = generatedExamController.openExam(exam); if (!result.ok) throw new Error(result.message); }} onSettings={() => openSettings("ai")} connection={{ unsupported: !isTauri(), available: isTauri() && Boolean(aiProviderStatus?.available) && !aiProvider.statusLoading && !aiProvider.operationPending, pending: isTauri() && (aiProvider.statusLoading || aiProvider.operationPending), reason: !isTauri() ? "AI 대화는 Windows 설치 앱에서 사용할 수 있습니다. 작성한 내용은 전송되지 않습니다." : aiProvider.statusLoading || aiProvider.operationPending ? "AI 연결 설정을 확인하는 중입니다…" : aiProvider.statusError || aiProviderStatus?.message || "제공자·모델·API 키를 설정한 뒤 대화할 수 있습니다." }} />
+    <StudyAiChat onOpen={activateExamWorkspace} entries={entries} selectedEntryId={selectedId} session={examSession ? hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams) : null} onSaveExam={generatedExamController.persist} onStartExam={exam => { const result = generatedExamController.openExam(exam); if (!result.ok) throw new Error(result.message); }} onSettings={() => openSettings("ai")} connection={{ unsupported: !isTauri(), available: workspaceRequested && !loading && isTauri() && Boolean(aiProviderStatus?.available) && !aiProvider.statusLoading && !aiProvider.operationPending, pending: isTauri() && (loading || aiProvider.statusLoading || aiProvider.operationPending), reason: !isTauri() ? "AI 대화는 Windows 설치 앱에서 사용할 수 있습니다. 작성한 내용은 전송되지 않습니다." : aiProvider.statusLoading || aiProvider.operationPending ? "AI 연결 설정을 확인하는 중입니다…" : aiProvider.statusError || aiProviderStatus?.message || "제공자·모델·API 키를 설정한 뒤 대화할 수 있습니다." }} />
     <a className="skip-to-content" href="#app-content" onClick={(event) => { event.preventDefault(); document.getElementById("app-content")?.focus(); }}>본문으로 이동</a>
     <CommandPalette commands={appCommands} execute={executeCommand} />
     <div className={`app app-shell${shell.appSidebarCollapsed ? " app-shell--sidebar-collapsed" : ""}${entryPaneCollapsed ? " app-shell--entry-collapsed" : ""}`}>
@@ -681,11 +748,12 @@ function AppContent() {
         activeSection={activeSection}
         entries={entries}
         stats={stats}
+        catalogTotal={browsing ? catalogCount : undefined}
         learningStats={learningStats}
-        subjects={{ order: subjectOrder, filter: subjectFilter, counts: subjectCounts, sectionEntryCount, move: moveSubject, select: setSubjectFilter }}
+        subjects={{ order: subjectOrder, filter: subjectFilter, counts: browsing ? browse.page?.counts ?? {} : subjectCounts, sectionEntryCount: browsing ? catalogCount : sectionEntryCount, move: moveSubject, select: setSubjectFilter }}
         questionBank={{ active: showQuestionBank, total: questionBankSidebar.total, subjectCounts: questionBankSidebar.counts }}
         learningHub={{ active: showLearningHub, total: learningHubSidebar.total, subjectCounts: learningHubSidebar.counts }}
-        actions={{ openNew: actions.openNew, openImport: actions.openImport, openLearningImport: () => actions.setShowLearningImportModal(true), openExamBuilder: () => setShowExamBuilder(true), openSettings: () => openSettings() }}
+        actions={{ openNew: () => requestWorkspaceIntent("new"), openImport: () => requestWorkspaceIntent("import"), openLearningImport: () => requestWorkspaceIntent("lecture"), openExamBuilder: () => requestWorkspaceIntent("builder"), openSettings: () => openSettings() }}
         destination={sidebarDestination}
         shell={{ collapsed: shell.appSidebarCollapsed, overlay: shell.appSidebarOverlay, onCollapsedChange: shell.setAppSidebarCollapsed }}
       />
@@ -704,7 +772,7 @@ function AppContent() {
             busy={examSessionsLoading}
           />
         )}
-        {examSessionsLoading && <p className="status-message" role="status">시험 기록을 불러오는 중입니다. 시험 시작과 저장은 잠시 차단됩니다.</p>}
+        {examDataRequested && examSessionsLoading && <p className="status-message" role="status">시험 기록을 불러오는 중입니다. 시험 시작과 저장은 잠시 차단됩니다.</p>}
         {availableUpdate && settings.updatePreferences.notificationsEnabled && availableUpdate.latestVersion !== settings.updatePreferences.skippedVersion && availableUpdate.latestVersion !== dismissedUpdateVersion && !examSession && (
           <div className="app-update-banner" role="status">
             <span>새 버전 {availableUpdate.latestVersion}을 사용할 수 있습니다.</span>
@@ -714,31 +782,33 @@ function AppContent() {
             <button type="button" onClick={() => void patchSettings({ updatePreferences: { ...settings.updatePreferences, skippedVersion: availableUpdate.latestVersion } })}>이번 버전 건너뛰기</button>
           </div>
         )}
-        {!showLearningHub && !showQuestionBank && !showLibraryExplorer && <AppToolbar
+        {destination === "section" && <AppToolbar
           activeSection={activeSection}
           search={search}
-          setSearch={setSearch}
+          setSearch={(value) => { if (value.trim()) activateForFilter(); setSearch(value); }}
           sortKey={sortKey}
-          setSortKey={setSortKey}
+          setSortKey={(value) => { if (value !== "date-desc") activateForFilter(); setSortKey(value); }}
           difficultyScoreFilter={difficultyScoreFilter}
-          setDifficultyScoreFilter={setDifficultyScoreFilter}
+          setDifficultyScoreFilter={(value) => { if (value !== "all") activateForFilter(); setDifficultyScoreFilter(value); }}
           listFilter={listFilter}
-          setListFilter={setListFilter}
-          todayReviewCount={todayReviewCount}
-          startReview={actions.startReview}
+          setListFilter={(value) => { if (value !== "all") activateForFilter(); setListFilter(value); }}
+          todayReviewCount={browsing ? null : todayReviewCount}
+          startReview={(review) => requestWorkspaceIntent({ review })}
           examHistoryCount={selectedIsVisible && selected?.entryKind === "problem_sheet" && !examSession ? selectedExamHistory.length : 0}
           onOpenExamHistory={() => setExamHistoryOpen(true)}
         />}
 
-        {!showLearningHub && !showQuestionBank && !showLibraryExplorer && activeSection === "problem_sheet" && (
+        {destination === "section" && activeSection === "problem_sheet" && (
           <div className="problem-sheet-library-actions">
             <strong>시험지</strong>
-            <button type="button" className="ui-button" onClick={() => setShowGeneratedExams(true)}>생성한 모의고사 열기</button>
+            <button type="button" className="btn-secondary" onClick={() => requestWorkspaceIntent("generated")}>생성한 모의고사 열기</button>
           </div>
         )}
 
         <div id="app-content" tabIndex={-1} className="content" ref={navigationHistory.scrollRef("main")}>
-          {showLibraryExplorer ? (
+          {destination !== "section" && loading ? (
+            <div className="detail-panel empty-state" role="status">학습 자료를 불러오는 중…</div>
+          ) : showLibraryExplorer ? (
             <LibraryExplorer
               folders={library.folders}
               entries={entries}
@@ -753,10 +823,13 @@ function AppContent() {
               onUpdateEntries={(entryIds, patch) => Promise.all(entryIds.map((entryId) => patchEntry(entryId, patch))).then(() => undefined)}
               onDeleteFolder={(folder) => void libraryActions.deleteFolder(folder)}
             />
-          ) : showQuestionBank ? (
+          ) : showKnowledgeWorkspace ? (
+            <Suspense fallback={<div className="detail-panel empty-state" role="status">학습 자료를 불러오는 중…</div>}>
             <NotebookKnowledgeWorkspace
-              mode="question-bank"
+              mode={showQuestionBank ? "question-bank" : "learning-hub"}
               entries={accessibleStudyEntries}
+              questionBankItems={workspaceQuestionItems}
+              questionBankRestriction={questionBankRestriction}
               learningHubTarget={learningHubTarget}
               questionBankPreferences={settings.questionBankPreferences}
               patchQuestionBankPreferences={patchQuestionBankPreferences}
@@ -781,38 +854,12 @@ function AppContent() {
                   question: questionNumber ? { entryId: entry.id, questionNumber } : undefined,
                 })}
             />
-          ) : showLearningHub ? (
-            <NotebookKnowledgeWorkspace
-              mode="learning-hub"
-              entries={accessibleStudyEntries}
-              learningHubTarget={learningHubTarget}
-              questionBankPreferences={settings.questionBankPreferences}
-              patchQuestionBankPreferences={patchQuestionBankPreferences}
-              registerQuestionBankPreferenceFlush={registerQuestionBankPreferenceFlush}
-              patchEntry={patchEntry}
-              openCandidateReview={setLearningCandidateEntryId}
-              aiProviderStatus={aiProviderStatus}
-              onOpenAiSettings={() => openSettings("gpt-mcp")}
-              onOpenImport={actions.openImport}
-              onRegisterScrollContainer={navigationHistory.registerScrollRestoration}
-              knowledgeGraph={{ ...knowledgeGraph, refresh: actions.retryRestoreReload }}
-              subjectFilter={subjectFilter}
-              onStartReview={(items) => actions.startSelectionReview(items.map((item) => {
-                const itemEntry = entries.find((entry) => entry.id === item.entryId);
-                return itemEntry?.entryKind === "problem_sheet"
-                  ? { kind: "sheet-question" as const, entry: itemEntry, questionNumber: item.questionNumber }
-                  : itemEntry ? { kind: "entry" as const, entry: itemEntry } : null;
-              }).filter((item): item is { kind: "entry"; entry: typeof entries[number] } | { kind: "sheet-question"; entry: typeof entries[number]; questionNumber: string } => Boolean(item)))}
-              openEntry={(entry, questionNumber) => void requestNavigation({
-                  section: entry.entryKind,
-                  entryId: entry.id,
-                  question: questionNumber ? { entryId: entry.id, questionNumber } : undefined,
-                })}
-            />
+            </Suspense>
           ) : <>
           {(loading || hasActiveSectionEntries || activeSection === "concept") && <EntryListPane
             activeSection={activeSection}
             loading={loading}
+            catalog={browsing ? { page: browse.page, error: browse.error, loadingMore: browse.loadingMore, onMore: () => void browse.loadMore(), retry: browse.retry } : undefined}
             entries={entries}
             filtered={filtered}
             viewKey={JSON.stringify([search, subjectFilter, listFilter, sortKey, difficultyScoreFilter])}
@@ -837,6 +884,7 @@ function AppContent() {
           />}
 
           {examSession ? (
+            <Suspense fallback={<div className="detail-panel empty-state" role="status">시험을 여는 중…</div>}>
             <ExamSessionOverlay
               session={hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams)}
               generated={Boolean(activeGeneratedExam)}
@@ -868,6 +916,22 @@ function AppContent() {
                 if (current) void flushExamSessionSave(current);
               }}
             />
+            </Suspense>
+          ) : browsing ? (
+            <section className="detail-panel empty-state">
+              {browse.preview && <h2>{browse.preview.title}</h2>}
+              {browse.preview?.question != null
+                ? <p className="catalog-question-preview">{browse.preview.question}</p>
+                : <p>{browse.preview ? "실전 시험이 진행 중입니다. 자세히 열어 이어 풀 수 있습니다."
+                  : selectedId && browse.preview === undefined ? "선택한 자료를 불러오는 중…"
+                  : catalogCount ? "왼쪽 목록에서 자료를 선택하세요." : "목록에 자료가 표시됩니다."}</p>}
+              {(selectedId || browse.error) && <button type="button" className="btn-primary" onClick={activateExamWorkspace}>자세히 열기</button>}
+              {!selectedId && !browse.error && browse.page?.total === 0 && (catalogCount > 0
+                ? <button type="button" className="btn-secondary" onClick={() => setSubjectFilter(null)}>전체 과목 보기</button>
+                : <button type="button" className="btn-primary" onClick={() => requestWorkspaceIntent(
+                    activeSection === "problem_sheet" ? "import" : activeSection === "lecture" ? "lecture" : "new"
+                  )}>{activeSection === "problem_sheet" ? "시험지 가져오기" : newEntryLabel(activeSection)}</button>)}
+            </section>
           ) : selected && selectedIsVisible ? (
             <>
               {examHistoryOpen && <Dialog open size="md" ariaLabel="모의고사 결과 이력" onClose={() => setExamHistoryOpen(false)}><header className="modal-head"><h2>모의고사 결과 이력</h2></header><div className="exam-session-history-list">{selectedExamHistory.map((item) => <button type="button" key={item.id} onClick={() => { setExamHistoryOpen(false); setExamSession(item); }}><span>{new Date(item.submittedAt ?? item.updatedAt).toLocaleDateString("ko-KR")}</span><strong>{item.score?.percentCorrect ?? 0}%</strong><small>{item.score?.correctCount ?? 0} / {item.score?.totalQuestions ?? item.questions.length}</small></button>)}</div></Dialog>}
@@ -1017,7 +1081,7 @@ function AppContent() {
                 }
               }}
               remoteMcpConfigured={Boolean(settings.chatGptMcpPreferences.remoteBaseUrl)}
-              questionBankItems={buildQuestionBankItems(studyEntries)}
+              questionBankItems={studyQuestionItems}
               onSimilarQuestionLinksChange={(entry, links) => patchEntry(entry.id, { similarQuestionLinks: links })}
                onApplyGptSolutionRoundtrip={(entry, patch) => patchEntry(entry.id, patch)}
                gptSolutionDraftStore={gptSolutionDrafts}
@@ -1105,7 +1169,7 @@ function AppContent() {
           }}
         />
       )}
-      <GeneratedExamsDialog
+      {showGeneratedExams && <GeneratedExamsDialog
         onCreate={() => setShowExamBuilder(true)}
         open={showGeneratedExams}
         closing={generatedExamController.closing}
@@ -1153,7 +1217,7 @@ function AppContent() {
           if (confirmed) await generatedExamController.remove(id);
         }}
         onPrint={async exam => { assertRealExamSourcesAllowed([`generated:${exam.id}`, ...exam.questions.map(question => question.source.sourceEntryId)]); await generatedExamController.print(exam); }}
-      />
+      />}
       {showSettings && (
         <SettingsModal
           initialTab={settingsInitialTab}
@@ -1250,11 +1314,11 @@ function AppContent() {
         onDismiss={dismissOnboarding}
         onStartNew={() => {
           dismissOnboarding(false);
-          actions.openNew();
+          requestWorkspaceIntent("new");
         }}
         onImport={() => {
           dismissOnboarding(false);
-          actions.openImport();
+          requestWorkspaceIntent("import");
         }}
         onOpenQuestionBank={() => {
           dismissOnboarding(false);

@@ -1,3 +1,10 @@
+dialog,
+[role="dialog"],
+.modal-card,
+.dialog-body {
+  font-family: var(--font-ui);
+}
+
 .dialog-header,
 .dialog-footer {
   flex: 0 0 auto;

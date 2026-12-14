@@ -1,3 +1,4 @@
+import "../features/learning/knowledgeGraph.css";
 import type {
   AiProviderStatus,
   LearningBlock,
@@ -6,7 +7,6 @@ import type {
 } from "../types";
 import LearningHubView from "../features/learning/components/LearningHubView";
 import QuestionBankView from "../features/question-bank/components/QuestionBankView";
-import { buildQuestionBankItems } from "../features/question-bank/utils/buildQuestionBankItems";
 import { patchQuestionClassification, type QuestionMetaPatch } from "../features/question-bank/utils/patchQuestionClassification";
 import type { QuestionBankItem } from "../features/question-bank/model/questionBankTypes";
 import type { TransientWriteRegistration } from "../hooks/useAppWriteRegistrations";
@@ -21,6 +21,8 @@ type EntryPatch = Partial<WrongAnswerEntry> | ((entry: WrongAnswerEntry) => Part
 interface NotebookKnowledgeWorkspaceProps {
   mode: "question-bank" | "learning-hub";
   entries: WrongAnswerEntry[];
+  questionBankItems: QuestionBankItem[];
+  questionBankRestriction?: string;
   learningHubTarget: { entryId: string; blockId: string } | null;
   questionBankPreferences?: QuestionBankPreferences;
   patchQuestionBankPreferences(patch: Partial<QuestionBankPreferences>): Promise<void>;
@@ -54,6 +56,8 @@ interface NotebookKnowledgeWorkspaceProps {
 export default function NotebookKnowledgeWorkspace({
   mode,
   entries,
+  questionBankItems,
+  questionBankRestriction,
   learningHubTarget,
   questionBankPreferences,
   patchQuestionBankPreferences,
@@ -71,12 +75,14 @@ export default function NotebookKnowledgeWorkspace({
 }: NotebookKnowledgeWorkspaceProps) {
   const [learningView, setLearningView] = useState<"blocks" | "graph">("blocks");
   const projectedGraph = knowledgeGraph ? projectLegacyKnowledgeGraph(knowledgeGraph.graph, entries) : undefined;
-  const learningViewSwitcher = knowledgeGraph ? <div className="knowledge-view-switcher" role="group" aria-label="학습 허브 보기"><button type="button" aria-pressed={learningView === "blocks"} className={learningView === "blocks" ? "is-active" : ""} onClick={() => setLearningView("blocks")}>학습 블록</button><button type="button" aria-pressed={learningView === "graph"} className={learningView === "graph" ? "is-active" : ""} onClick={() => setLearningView("graph")}>개념 관계</button></div> : null;
+  const learningViewSwitcher = knowledgeGraph ? <div className="knowledge-view-switcher" role="group" aria-label="학습 허브 보기"><button type="button" aria-pressed={learningView === "blocks"} className={learningView === "blocks" ? "is-active" : ""} onClick={() => setLearningView("blocks")}>학습 카드</button><button type="button" aria-pressed={learningView === "graph"} className={learningView === "graph" ? "is-active" : ""} onClick={() => setLearningView("graph")}>개념 관계</button></div> : null;
   if (mode === "question-bank") {
     return (
       <QuestionBankView
         onOpenImport={onOpenImport}
         entries={entries}
+        projectedItems={questionBankItems}
+        availabilityNotice={questionBankRestriction}
         preferences={questionBankPreferences}
         onPreferencesChange={patchQuestionBankPreferences}
         onRegisterPreferenceFlush={registerQuestionBankPreferenceFlush}
@@ -102,7 +108,7 @@ export default function NotebookKnowledgeWorkspace({
         writeBlocked={knowledgeGraph.ready === false || knowledgeGraph.maintenanceBlocked}
         onRetryPersistence={knowledgeGraph.refresh}
         onEnsureEntity={knowledgeGraph.ensureEntity}
-        questionBankItems={buildQuestionBankItems(entries).filter((item) => !subjectFilter || item.subject === subjectFilter)}
+        questionBankItems={questionBankItems.filter((item) => !subjectFilter || item.subject === subjectFilter)}
         onCreateEntity={knowledgeGraph.createEntity}
         onSaveRelation={knowledgeGraph.saveRelation}
         onSaveQuestionLink={knowledgeGraph.saveQuestionLink}
@@ -120,7 +126,7 @@ export default function NotebookKnowledgeWorkspace({
       /> : <LearningHubView
       entries={subjectFilter ? entries.filter((entry) => entry.subject === subjectFilter) : entries}
       highlightedBlock={learningHubTarget}
-      questionBankItems={buildQuestionBankItems(entries)}
+      questionBankItems={questionBankItems}
       onOpenSource={(entryId, questionNumber) => {
         const entry = entries.find((item) => item.id === entryId);
         if (entry) openEntry(entry, questionNumber);

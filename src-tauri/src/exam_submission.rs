@@ -1,11 +1,12 @@
 use crate::{
-    notebook_store::{self, NotebookStore, ENTRIES_SCHEMA_VERSION},
+    notebook_store::{self, entries_document_bytes, NotebookStore},
     write_bytes_atomic, write_json_atomic, WrongAnswerEntry,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{value::RawValue, Value};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
 use uuid::Uuid;
@@ -149,22 +150,100 @@ pub(crate) fn validate_sessions_value(value: &Value) -> Result<(), String> {
 }
 
 fn validate_sessions_snapshot(snapshot: &DocumentSnapshot) -> Result<(), String> {
+    sessions_from_snapshot(snapshot).map(|_| ())
+}
+
+fn sessions_from_snapshot(snapshot: &DocumentSnapshot) -> Result<Value, String> {
     let value = match snapshot_bytes(snapshot)? {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|error| {
             format!("시험 제출 sessions snapshot JSON이 올바르지 않습니다: {error}")
         })?,
         None => Value::Array(Vec::new()),
     };
-    validate_sessions_value(&value)
+    validate_sessions_value(&value)?;
+    Ok(value)
 }
 
-fn read_sessions_value(path: &Path) -> Result<Value, String> {
-    let snapshot = read_snapshot(path)?;
-    validate_sessions_snapshot(&snapshot)?;
-    match snapshot_bytes(&snapshot)? {
-        Some(bytes) => serde_json::from_slice(&bytes).map_err(|error| error.to_string()),
-        None => Ok(Value::Array(Vec::new())),
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredSessionHeader<'a> {
+    #[serde(borrow)]
+    id: Cow<'a, str>,
+    #[serde(borrow)]
+    status: Cow<'a, str>,
+    #[serde(borrow)]
+    started_at: Cow<'a, str>,
+    #[serde(borrow)]
+    updated_at: Cow<'a, str>,
+    questions: &'a RawValue,
+    responses: &'a RawValue,
+}
+
+pub(crate) fn save_exam_session(
+    store: &NotebookStore,
+    sessions_path: &Path,
+    journal_path: &Path,
+    session: Value,
+    expected_updated_at: Option<&str>,
+) -> Result<(), String> {
+    let incoming = serde_json::value::to_raw_value(&session).map_err(|error| error.to_string())?;
+    let incoming_header = session_header(&incoming)?;
+    store.with_write_lock(|| {
+        reconcile_locked(store, sessions_path, journal_path)?;
+        if crate::notebook_db::active(store.root()?) {
+            return crate::notebook_db::save_session(store.root()?, &session, expected_updated_at);
+        }
+        let bytes = match fs::read(sessions_path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => b"[]".to_vec(),
+            Err(error) => return Err(error.to_string()),
+        };
+        // Keep untouched session payloads byte-for-byte, including legacy fields.
+        let stored: Vec<&RawValue> =
+            serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        let mut next = Vec::with_capacity(stored.len().saturating_add(1));
+        let mut found = false;
+        let conflict = "다른 창에서 시험 기록이 변경되었습니다. 최신 기록을 다시 불러와 주세요.";
+        for item in stored {
+            let header = session_header(item)?;
+            if header.id != incoming_header.id {
+                next.push(item);
+                continue;
+            }
+            if found
+                || expected_updated_at != Some(header.updated_at.as_ref())
+                || header.status == "submitted"
+            {
+                return Err(conflict.into());
+            }
+            found = true;
+        }
+        if !found && expected_updated_at.is_some() {
+            return Err(conflict.into());
+        }
+        next.push(&incoming);
+        let bytes = serde_json::to_vec(&next).map_err(|error| error.to_string())?;
+        write_bytes_atomic(sessions_path, &bytes)
+    })
+}
+
+fn session_header(raw: &RawValue) -> Result<StoredSessionHeader<'_>, String> {
+    let header: StoredSessionHeader<'_> =
+        serde_json::from_str(raw.get()).map_err(|error| error.to_string())?;
+    for field in [
+        &header.id,
+        &header.status,
+        &header.started_at,
+        &header.updated_at,
+    ] {
+        if field.trim().is_empty() {
+            return Err("모의고사 세션의 필수 값이 비어 있습니다.".into());
+        }
     }
+    if !header.questions.get().starts_with('[') || !header.responses.get().starts_with('[') {
+        return Err("모의고사 세션의 questions와 responses는 배열이어야 합니다.".into());
+    }
+    Ok(header)
 }
 
 fn normalize_question_number(value: Option<&Value>) -> String {
@@ -227,16 +306,8 @@ fn validate_submitted_session(session: &Value) -> Result<&str, String> {
     Ok(id)
 }
 
-fn entries_document_bytes(entries: &[WrongAnswerEntry]) -> Result<Vec<u8>, String> {
-    serde_json::to_vec_pretty(&serde_json::json!({
-        "schemaVersion": ENTRIES_SCHEMA_VERSION,
-        "entries": entries,
-    }))
-    .map_err(|error| error.to_string())
-}
-
 fn sessions_document_bytes(sessions: &Value) -> Result<Vec<u8>, String> {
-    serde_json::to_vec_pretty(sessions).map_err(|error| error.to_string())
+    serde_json::to_vec(sessions).map_err(|error| error.to_string())
 }
 
 fn write_journal(path: &Path, journal: &ExamSubmissionJournal) -> Result<(), String> {
@@ -274,13 +345,18 @@ fn verify_after(
     }
 }
 
-fn reconcile_locked(
+pub(crate) fn reconcile_locked(
     store: &NotebookStore,
     sessions_path: &Path,
     journal_path: &Path,
 ) -> Result<(), String> {
     if !journal_path.exists() {
         return Ok(());
+    }
+    if crate::notebook_db::active(store.root()?) {
+        return Err(
+            "SQLite 이전 이후의 예상치 못한 시험 제출 복구 파일을 보존했습니다.".to_owned(),
+        );
     }
     let mut journal = read_journal(journal_path)?;
     let entries_before = snapshot_matches(store.entries_path(), &journal.before_entries)?;
@@ -325,6 +401,63 @@ pub fn ensure_no_pending_exam_submission_journal(journal_path: &Path) -> Result<
     Ok(())
 }
 
+fn apply_submission(
+    entries: &mut Vec<WrongAnswerEntry>,
+    sessions: &mut Value,
+    input: ExamSubmissionTransactionInput,
+    submitted_id: &str,
+) -> Result<Vec<String>, String> {
+    let mut known_keys: std::collections::HashSet<String> =
+        entries.iter().filter_map(entry_provenance_key).collect();
+    let mut added_entry_ids = Vec::new();
+    for entry in input.derived_entries {
+        if entry_provenance_key(&entry).is_some_and(|key| !known_keys.insert(key)) {
+            continue;
+        }
+        added_entry_ids.push(entry.id.clone());
+        entries.insert(0, entry);
+    }
+    let items = sessions
+        .as_array_mut()
+        .ok_or_else(|| "시험 기록 배열이 필요합니다.".to_owned())?;
+    items.retain(|item| item.get("id").and_then(Value::as_str) != Some(submitted_id));
+    items.push(input.submitted_session);
+    validate_sessions_value(sessions)?;
+    Ok(added_entry_ids)
+}
+
+fn submit_sqlite(
+    store: &NotebookStore,
+    input: ExamSubmissionTransactionInput,
+    submitted_id: &str,
+) -> Result<ExamSubmissionTransactionResult, String> {
+    use crate::{notebook_catalog::Document, notebook_db};
+    let mut connection = notebook_db::open(store.root()?)?;
+    let tx = connection
+        .transaction()
+        .map_err(|error| error.to_string())?;
+    let mut entries = notebook_db::records(&tx, Document::Entries)?;
+    let mut sessions = Value::Array(notebook_db::records(&tx, Document::Sessions)?);
+    let added_entry_ids = apply_submission(&mut entries, &mut sessions, input, submitted_id)?;
+    let revision = if added_entry_ids.is_empty() {
+        notebook_db::revision(&tx, Document::Entries)?
+    } else {
+        notebook_db::replace(&tx, Document::Entries, &entries_document_bytes(&entries)?)?
+    };
+    notebook_db::replace(
+        &tx,
+        Document::Sessions,
+        &sessions_document_bytes(&sessions)?,
+    )?;
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(ExamSubmissionTransactionResult {
+        entries,
+        sessions,
+        added_entry_ids,
+        revision,
+    })
+}
+
 pub fn submit_exam_transaction(
     store: &NotebookStore,
     sessions_path: &Path,
@@ -334,30 +467,16 @@ pub fn submit_exam_transaction(
     store.with_write_lock(|| {
         reconcile_locked(store, sessions_path, journal_path)?;
         let submitted_id = validate_submitted_session(&input.submitted_session)?.to_owned();
+        if crate::notebook_db::active(store.root()?) {
+            return submit_sqlite(store, input, &submitted_id);
+        }
         let before_entries = read_snapshot(store.entries_path())?;
         let before_sessions = read_snapshot(sessions_path)?;
         validate_entries_snapshot(&before_entries)?;
-        validate_sessions_snapshot(&before_sessions)?;
+        let mut sessions = sessions_from_snapshot(&before_sessions)?;
 
         let mut entries = store.load_entries()?;
-        let mut known_keys: std::collections::HashSet<String> =
-            entries.iter().filter_map(entry_provenance_key).collect();
-        let mut added_entry_ids = Vec::new();
-        for entry in input.derived_entries {
-            if let Some(key) = entry_provenance_key(&entry) {
-                if !known_keys.insert(key) {
-                    continue;
-                }
-            }
-            added_entry_ids.push(entry.id.clone());
-            entries.insert(0, entry);
-        }
-
-        let mut sessions = read_sessions_value(sessions_path)?;
-        let items = sessions.as_array_mut().expect("validated array");
-        items.retain(|item| item.get("id").and_then(Value::as_str) != Some(submitted_id.as_str()));
-        items.push(input.submitted_session);
-        validate_sessions_value(&sessions)?;
+        let added_entry_ids = apply_submission(&mut entries, &mut sessions, input, &submitted_id)?;
         let journal = ExamSubmissionJournal {
             journal_version: 1,
             transaction_id: Uuid::new_v4().to_string(),
@@ -407,6 +526,13 @@ mod tests {
     use crate::notebook_store::NotebookStore;
     use serde_json::json;
 
+    fn read_sessions_value(path: &Path) -> Result<Value, String> {
+        let bytes = fs::read(path).map_err(|error| error.to_string())?;
+        let value = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        validate_sessions_value(&value)?;
+        Ok(value)
+    }
+
     fn entry(id: &str, session: Option<&str>, number: Option<&str>) -> WrongAnswerEntry {
         serde_json::from_value(json!({
             "id": id, "subject": "수학", "question": "문제", "myAnswer": "", "correctAnswer": "",
@@ -418,6 +544,41 @@ mod tests {
 
     fn submitted_session(id: &str) -> Value {
         json!({"id": id, "status":"submitted", "startedAt":"a", "updatedAt":"b", "submittedAt":"c", "questions":[], "responses":[]})
+    }
+
+    #[test]
+    fn autosave_preserves_legacy_sessions_and_rejects_stale_or_invalid_writes() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = NotebookStore::new(
+            directory.path().join("entries.json"),
+            directory.path().join("images"),
+        );
+        let path = directory.path().join("exam-sessions.json");
+        let journal = directory.path().join(EXAM_SUBMISSION_JOURNAL_FILE);
+        let mut active = submitted_session("active");
+        active["status"] = json!("in_progress");
+        active["questions"] = json!([{"questionNumber":"1","question":"수식과 이미지","questionImages":["figure.png"]}]);
+        let mut archived = submitted_session("archived");
+        archived["legacyMetadata"] = json!({"note":"보존"});
+        write_json_atomic(&path, &json!([active, archived])).unwrap();
+
+        active["updatedAt"] = json!("new");
+        active["responses"] = json!([{"questionNumber":"1","response":"③"}]);
+        save_exam_session(&store, &path, &journal, active.clone(), Some("b")).unwrap();
+        assert_eq!(
+            read_sessions_value(&path).unwrap(),
+            json!([archived, active])
+        );
+
+        let persisted = fs::read(&path).unwrap();
+        assert!(save_exam_session(&store, &path, &journal, active.clone(), Some("b")).is_err());
+        assert!(save_exam_session(&store, &path, &journal, archived, Some("b")).is_err());
+        assert!(save_exam_session(&store, &path, &journal, json!({}), None).is_err());
+        assert_eq!(fs::read(&path).unwrap(), persisted);
+
+        fs::write(&path, b"[invalid").unwrap();
+        assert!(save_exam_session(&store, &path, &journal, active, Some("new")).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"[invalid");
     }
 
     #[test]

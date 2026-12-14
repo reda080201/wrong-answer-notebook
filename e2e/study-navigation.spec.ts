@@ -39,10 +39,13 @@ test("search history, filter cancellation and settings focus follow the active s
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "필터", exact: true })).toBeVisible();
   await page.locator(".entry-card").first().click();
+  await expect(page.getByRole("button", { name: "문제지 더보기" })).toBeVisible();
   const settings = page.getByRole("button", { name: "설정", exact: true });
   await settings.click();
+  const settingsDialog = page.getByRole("dialog", { name: "설정", exact: true });
+  await expect(settingsDialog.getByRole("button", { name: "닫기", exact: true })).toBeFocused();
   await page.keyboard.press("Control+f");
-  await expect(page.getByRole("dialog", { name: /설정/ })).toBeVisible();
+  await expect(settingsDialog).toBeVisible();
   await expect(page.getByLabel("시험지 안에서 검색")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(settings).toBeFocused();

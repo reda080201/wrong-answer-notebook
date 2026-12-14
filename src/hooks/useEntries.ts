@@ -28,7 +28,7 @@ function getUnreferencedImages(candidates: string[], entries: WrongAnswerEntry[]
   return [...new Set(candidates)].filter((image) => !referenced.has(image));
 }
 
-export function useEntries() {
+export function useEntries(autoLoad = true) {
   const [entries, setEntries] = useState<WrongAnswerEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +113,7 @@ export function useEntries() {
   }, [applyEntriesSnapshot, failEntriesLoad, loadEntriesSnapshot]);
 
   useEffect(() => {
+    if (!autoLoad || loadedRef.current) return;
     if (reloadingRef.current) return;
     reloadingRef.current = true;
     void loadEntriesSnapshot()
@@ -122,7 +123,7 @@ export function useEntries() {
         reloadingRef.current = false;
         setLoading(false);
       });
-  }, [applyEntriesSnapshot, failEntriesLoad, loadEntriesSnapshot]);
+  }, [autoLoad, applyEntriesSnapshot, failEntriesLoad, loadEntriesSnapshot]);
 
   const flushEntries = useCallback(async () => {
     await lastOperationRef.current;

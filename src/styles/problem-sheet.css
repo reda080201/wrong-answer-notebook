@@ -22,20 +22,31 @@
 }
 
 .problem-sheet-primary-controls > button,
-.problem-sheet-primary-controls > .problem-sheet-display-mode {
+.problem-sheet-primary-controls > .problem-sheet-display-mode,
+.problem-sheet-aux-controls > :not(.sheet-search--inline) {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-@media (max-width: 720px) {
-  .detail-toolbar.detail-toolbar--problem-sheet {
-    max-height: none;
-    overflow: visible;
-  }
-  .detail-toolbar--problem-sheet .problem-sheet-primary-controls {
-    flex-wrap: wrap;
-    overflow: visible;
-  }
+.problem-sheet-aux-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.study-mode-tabs > button[role="tab"] {
+  min-height: var(--control-height-compact);
+  font-size: var(--text-ui);
+}
+
+.problem-sheet-aux-controls > .detail-more-menu > button { min-height: var(--control-height); }
+.detail-more-menu > .detail-more-menu-popover { max-height: min(440px, 50dvh); overflow-y: auto; }
+.detail-more-menu-popover > .detail-menu-separator {
+  margin: var(--space-1) var(--space-2);
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 
 @media screen {
@@ -59,10 +70,10 @@
 
   .problem-sheet-primary-controls {
     flex: 1 1 100%;
+    flex-wrap: wrap;
     justify-content: flex-end;
     max-width: 100%;
     min-width: 0;
-    overflow-x: auto;
     padding-bottom: 2px;
   }
 

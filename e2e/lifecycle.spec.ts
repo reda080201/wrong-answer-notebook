@@ -3,6 +3,55 @@ import { resolve } from "node:path";
 import { openSyntheticSheet, seedBrowserStorage, syntheticLifecycleEntry } from "./fixtures/syntheticLifecycle";
 
 test.describe("synthetic real-exam lifecycle", () => {
+  test("history keeps an unsaved answer and allows retry", async ({ page }, testInfo) => {
+    testInfo.setTimeout(120_000);
+    await seedBrowserStorage(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: "문제 은행", exact: true }).click();
+    const bank = page.getByRole("heading", { name: "문제 은행", exact: true });
+    await expect(bank).toBeVisible();
+    await openSyntheticSheet(page);
+    await page.getByRole("button", { name: "실전 모드", exact: true }).click();
+    await page.getByRole("button", { name: "실전 모드 시작", exact: true }).click();
+    const exam = page.getByRole("region", { name: "실전 모의고사" });
+    await expect(exam).toBeVisible();
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "wrong-answer-exam-sessions" && this.getItem("e2e-fail-exam-save") === "true") {
+          throw new DOMException("시험 저장 테스트 오류", "QuotaExceededError");
+        }
+        original.call(this, key, value);
+      };
+      localStorage.setItem("e2e-fail-exam-save", "true");
+    });
+    const answer = page.getByRole("complementary", { name: "답안지" }).getByLabel("2번 답안", { exact: true });
+    await answer.fill("보존할 답안");
+    for (const distance of [-1, -2]) {
+      await page.evaluate((delta) => new Promise<void>((resolve) => {
+        const previousIndex = history.state["wrong-answer-navigation-index"];
+        const onPop = () => {
+          if (history.state["wrong-answer-navigation-index"] !== previousIndex) return;
+          window.removeEventListener("popstate", onPop);
+          resolve();
+        };
+        window.addEventListener("popstate", onPop);
+        history.go(delta);
+      }), distance);
+      await expect(exam.getByRole("alert")).toContainText("진행 상태 저장 실패");
+      await expect(answer).toHaveValue("보존할 답안");
+    }
+    await page.evaluate(() => localStorage.removeItem("e2e-fail-exam-save"));
+    await page.evaluate(() => history.go(-2));
+    await expect(bank).toBeVisible();
+    await expect(page.getByText("지금 볼 수 있는 문항이 없습니다.")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "진행 중인 실전 모의고사에 포함된 문항" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("wrong-answer-exam-sessions"))).toContain("보존할 답안");
+    await page.evaluate(() => history.go(2));
+    await page.getByRole("button", { name: /^실전 이어서/ }).click();
+    await expect(answer).toHaveValue("보존할 답안");
+  });
+
   test("starts, persists, resumes, and navigates a 30-question real exam", async ({ page }, testInfo) => {
     testInfo.setTimeout(120_000);
     await page.setViewportSize({ width: 1100, height: 750 });

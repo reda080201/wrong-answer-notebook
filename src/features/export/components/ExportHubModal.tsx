@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, X } from "lucide-react";
 import { useRealExamProtection } from "../../exam/services/realExamProtection";
 import type { ChatGptMcpPreferences, ExamPrintPreferences, ExamSession, ExportScopeMode, McpSendOptions, WrongAnswerEntry } from "../../../types";
 import { downloadMarkdown } from "../../../utils/exportEntry";
@@ -154,35 +155,25 @@ export default function ExportHubModal(props: ExportHubModalProps) {
   };
   if (protection.unavailable || protection.sourceIds.has(entry.id)) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">진행 중 실전 시험의 자료는 제출 후 공유·내보내기할 수 있습니다.</p><button type="button" onClick={onClose}>닫기</button></Dialog>;
   return (
-    <Dialog open onClose={onClose} className="modal-card export-hub-modal" ariaLabel="공유·내보내기" backdropClassName="modal-backdrop export-hub-backdrop">
-        <header className="modal-header">
-          <div>
-            <p className="modal-eyebrow">공유·내보내기</p>
-            <h2>무엇을 하시겠습니까?</h2>
-          </div>
-          <button type="button" className="btn-icon" onClick={onClose} aria-label="닫기">✕</button>
-        </header>
+    <Dialog open onClose={onClose} className="export-hub-modal" size="md" title="공유·내보내기" backdropClassName="modal-backdrop export-hub-backdrop"
+      header={<button type="button" className="ui-icon-button" onClick={onClose} aria-label="닫기" title="닫기"><X size={18} aria-hidden="true" /></button>}>
         {view === "home" ? (
           <div className="export-hub-home">
-            <button type="button" className="export-hub-card" onClick={() => setView("exam-pdf")} >
-              <strong>다시 풀기용 시험지 만들기</strong>
-              <p>문제를 시험지 형태로 자동 조판하여 인쇄하거나 PDF로 저장합니다.</p>
-              <span>시험지 만들기</span>
+            <button type="button" className="export-hub-option" onClick={() => setView("exam-pdf")}>
+              <span><strong>다시 풀기용 시험지 만들기</strong><small>시험지 인쇄 또는 PDF 저장</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
-            <button type="button" className="export-hub-card" onClick={() => setView("chatgpt-share")} >
-              <strong>ChatGPT로 문제 보내기</strong>
-              <p>현재 문제 또는 선택한 문제를 MCP로 공유하고 ChatGPT에서 도움을 받습니다.</p>
-              <span>ChatGPT/MCP 전달</span>
+            <button type="button" className="export-hub-option" onClick={() => setView("chatgpt-share")}>
+              <span><strong>ChatGPT로 문제 보내기</strong><small>현재 문제 또는 선택한 문제 공유</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
-            <button type="button" className="export-hub-card" onClick={() => setView("questions")}>
-              <strong>문항만 추출</strong>
-              <p>정답과 해설을 제외하고 문제 구조와 직접 연결 그림을 추출합니다.</p>
-              <span>JSON · Markdown · 텍스트</span>
+            <button type="button" className="export-hub-option" onClick={() => setView("questions")}>
+              <span><strong>문항만 추출</strong><small>정답·해설을 제외한 문제와 그림 내보내기</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
-            <button type="button" className="export-hub-card" onClick={() => setView("question-png")}>
-              <strong>정리본 PNG 만들기</strong>
-              <p>현재 canonical 문항 surface만 렌더해 미리보기와 다운로드를 제공합니다.</p>
-              <span>PNG 미리보기 · 다운로드</span>
+            <button type="button" className="export-hub-option" onClick={() => setView("question-png")}>
+              <span><strong>정리본 PNG 만들기</strong><small>정리된 문항을 이미지로 미리 보고 저장</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
             <details className="export-hub-misc">
               <summary>기타 내보내기</summary>
@@ -195,7 +186,7 @@ export default function ExportHubModal(props: ExportHubModalProps) {
           </div>
         ) : null}
         {view === "questions" ? <div className="export-hub-misc-actions"><p>현재 범위의 문제 본문·선지·그림만 내보냅니다. 정답, 해설, 답안, 메모는 제외됩니다.</p><button type="button" className="btn-secondary" onClick={() => void exportQuestionZip()}>문항 ZIP 다운로드</button><button type="button" className="btn-secondary" onClick={() => void exportQuestions("json")}>JSON 복사</button><button type="button" className="btn-secondary" onClick={() => void exportQuestions("markdown")}>Markdown 복사</button><button type="button" className="btn-secondary" onClick={() => void exportQuestions("text")}>텍스트 복사</button><button type="button" className="btn-secondary" onClick={() => setView("home")}>뒤로</button></div> : null}
-        {view === "question-png" ? <section className="export-question-png"><p>canonical 문항을 고정 조판 surface에서 다시 렌더합니다. 원본 crop과는 별도의 파생 이미지이며 다운로드는 entry를 변경하지 않습니다.</p><label>범위<select aria-label="PNG 포함 범위" value={pngOptions.scope} onChange={(event) => setPngOptions((current) => ({ ...current, scope: event.target.value as QuestionPngOptions["scope"] }))}><option value="question">문제만</option><option value="question_answer">문제 + 정답</option><option value="question_answer_explanation">문제 + 정답 + 해설</option></select></label><label>배경<select value={pngOptions.background} onChange={(event) => setPngOptions((current) => ({ ...current, background: event.target.value as QuestionPngOptions["background"] }))}><option value="white">흰색</option><option value="transparent">투명</option></select></label><label>배율<select value={pngOptions.scale} onChange={(event) => setPngOptions((current) => ({ ...current, scale: Number(event.target.value) as QuestionPngOptions["scale"] }))}>{([2, 3] as const).map((scale) => <option key={scale} value={scale}>{scale}x</option>)}</select></label><label>파일명<input value={pngOptions.filename} onChange={(event) => setPngOptions((current) => ({ ...current, filename: event.target.value }))} /></label><div className="dialog-actions"><button type="button" className="btn-primary" disabled={pngBusy} onClick={() => void renderQuestionPng()}>{pngBusy ? "렌더링 중..." : "미리보기 만들기"}</button><button type="button" className="btn-secondary" disabled={!pngBlob || !pngPreviewSignature} onClick={() => pngBlob && pngPreviewSignature && downloadQuestionPng(pngBlob, pngOptions.filename)}>PNG 저장</button><button type="button" className="btn-secondary" disabled={!pngBlob || !pngFingerprint || !pngPreviewSignature || !onPersistQuestionRender} onClick={() => { if (resolvedQuestionNumber && pngBlob && pngFingerprint && pngPreviewSignature && onPersistQuestionRender) void onPersistQuestionRender({ questionNumber: resolvedQuestionNumber, blob: pngBlob, filename: pngOptions.filename, canonicalFingerprint: pngFingerprint, scope: pngPreviewSignature.scope, rendererVersion: pngPreviewSignature.rendererVersion }); }}>정리본 보관</button><button type="button" className="btn-secondary" onClick={() => setView("home")}>뒤로</button></div>{pngError && <p className="form-error" role="alert">{pngError}</p>}{pngPreviewUrl && <img className="export-question-png__preview" src={pngPreviewUrl} alt="정리본 문항 PNG 미리보기" />}<QuestionRenderComparisonPanel entry={entry} questionNumber={resolvedQuestionNumber} scope={pngOptions.scope} rendererVersion={QUESTION_PNG_RENDERER_VERSION} currentFingerprint={currentRenderFingerprint} onVerificationChange={(status, expectedFingerprint) => resolvedQuestionNumber && onUpdateQuestionRenderVerification ? onUpdateQuestionRenderVerification({ questionNumber: resolvedQuestionNumber, scope: pngOptions.scope, rendererVersion: QUESTION_PNG_RENDERER_VERSION, status, expectedFingerprint }) : undefined} /></section> : null}
+        {view === "question-png" ? <section className="export-question-png"><p>저장된 문항을 시험지 형식으로 배치해 이미지로 만듭니다. 내려받아도 원본 자료는 그대로 유지됩니다.</p><label>범위<select aria-label="PNG 포함 범위" value={pngOptions.scope} onChange={(event) => setPngOptions((current) => ({ ...current, scope: event.target.value as QuestionPngOptions["scope"] }))}><option value="question">문제만</option><option value="question_answer">문제 + 정답</option><option value="question_answer_explanation">문제 + 정답 + 해설</option></select></label><label>배경<select value={pngOptions.background} onChange={(event) => setPngOptions((current) => ({ ...current, background: event.target.value as QuestionPngOptions["background"] }))}><option value="white">흰색</option><option value="transparent">투명</option></select></label><label>배율<select value={pngOptions.scale} onChange={(event) => setPngOptions((current) => ({ ...current, scale: Number(event.target.value) as QuestionPngOptions["scale"] }))}>{([2, 3] as const).map((scale) => <option key={scale} value={scale}>{scale}x</option>)}</select></label><label>파일명<input value={pngOptions.filename} onChange={(event) => setPngOptions((current) => ({ ...current, filename: event.target.value }))} /></label><div className="dialog-actions"><button type="button" className="btn-primary" disabled={pngBusy} onClick={() => void renderQuestionPng()}>{pngBusy ? "렌더링 중..." : "미리보기 만들기"}</button><button type="button" className="btn-secondary" disabled={!pngBlob || !pngPreviewSignature} onClick={() => pngBlob && pngPreviewSignature && downloadQuestionPng(pngBlob, pngOptions.filename)}>PNG 저장</button><button type="button" className="btn-secondary" disabled={!pngBlob || !pngFingerprint || !pngPreviewSignature || !onPersistQuestionRender} onClick={() => { if (resolvedQuestionNumber && pngBlob && pngFingerprint && pngPreviewSignature && onPersistQuestionRender) void onPersistQuestionRender({ questionNumber: resolvedQuestionNumber, blob: pngBlob, filename: pngOptions.filename, canonicalFingerprint: pngFingerprint, scope: pngPreviewSignature.scope, rendererVersion: pngPreviewSignature.rendererVersion }); }}>정리본 보관</button><button type="button" className="btn-secondary" onClick={() => setView("home")}>뒤로</button></div>{pngError && <p className="form-error" role="alert">{pngError}</p>}{pngPreviewUrl && <img className="export-question-png__preview" src={pngPreviewUrl} alt="정리본 문항 PNG 미리보기" />}<QuestionRenderComparisonPanel entry={entry} questionNumber={resolvedQuestionNumber} scope={pngOptions.scope} rendererVersion={QUESTION_PNG_RENDERER_VERSION} currentFingerprint={currentRenderFingerprint} onVerificationChange={(status, expectedFingerprint) => resolvedQuestionNumber && onUpdateQuestionRenderVerification ? onUpdateQuestionRenderVerification({ questionNumber: resolvedQuestionNumber, scope: pngOptions.scope, rendererVersion: QUESTION_PNG_RENDERER_VERSION, status, expectedFingerprint }) : undefined} /></section> : null}
         {view === "exam-pdf" ? (
           <ExamPdfOptions
             preferences={examPrintPreferences}

@@ -60,7 +60,7 @@ export function parseSearchQuery(raw: string): SearchQuery {
   return { groups: groups.filter((group) => group.length > 0), raw };
 }
 
-function initials(value: string): string {
+export function initials(value: string): string {
   const onset = ["ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ", "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"];
   return [...value].map((char) => {
     const code = char.charCodeAt(0) - 0xac00;

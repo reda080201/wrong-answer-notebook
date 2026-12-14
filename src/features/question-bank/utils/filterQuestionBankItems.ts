@@ -1,5 +1,5 @@
 import type { QuestionBankFilters, QuestionBankItem } from "../model/questionBankTypes";
-import { parseSearchQuery, rankSearchCandidates } from "../../../utils/search";
+import { parseSearchQuery, rankSearchCandidates, type SearchCandidate } from "../../../utils/search";
 
 function matchesStructuredFilters(item: QuestionBankItem, filters: QuestionBankFilters): boolean {
   const classification = item.classification;
@@ -25,22 +25,27 @@ function matchesStructuredFilters(item: QuestionBankItem, filters: QuestionBankF
   return true;
 }
 
-export function filterQuestionBankItems(items: QuestionBankItem[], filters: QuestionBankFilters): QuestionBankItem[] {
+export function questionBankSearchCandidate(item: QuestionBankItem): SearchCandidate {
+  return {
+    id: item.id,
+    fields: {
+      title: item.entryTitle,
+      body: item.questionText,
+      subject: item.subject,
+      unit: [item.classification.unit, item.classification.subunit].filter(Boolean).join(" "),
+      source: [item.source.sourceLabel, item.source.examName, item.source.seriesName].filter(Boolean).join(" "),
+      tag: item.classification.tags ?? [],
+      metadata: item.classification.concepts ?? [],
+    },
+  };
+}
+
+export function filterQuestionBankItems(items: QuestionBankItem[], filters: QuestionBankFilters, indexedIds?: ReadonlySet<string>): QuestionBankItem[] {
   const candidates = items.filter((item) => matchesStructuredFilters(item, filters));
   const search = filters.search.trim();
   if (!search) return candidates;
+  if (indexedIds) return candidates.filter((item) => indexedIds.has(item.id));
   const query = parseSearchQuery(search);
-  const matchedSearchIds = new Set(rankSearchCandidates(candidates.map((item) => ({
-      id: item.id,
-      fields: {
-        title: item.entryTitle,
-        body: item.questionText,
-        subject: item.subject,
-        unit: [item.classification.unit, item.classification.subunit].filter(Boolean).join(" "),
-        source: [item.source.sourceLabel, item.source.examName, item.source.seriesName].filter(Boolean).join(" "),
-        tag: item.classification.tags ?? [],
-        metadata: item.classification.concepts ?? [],
-      },
-    })), query).map((item) => item.id));
+  const matchedSearchIds = new Set(rankSearchCandidates(candidates.map(questionBankSearchCandidate), query).map((item) => item.id));
   return candidates.filter((item) => matchedSearchIds.has(item.id));
 }

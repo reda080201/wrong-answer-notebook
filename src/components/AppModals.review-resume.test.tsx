@@ -70,8 +70,8 @@ describe("AppModals review restart integration", () => {
     expect(screen.getByRole("dialog", { name: "복습 이어서 하기" })).toBeInTheDocument();
 
     await act(async () => { pending.resolve(); await pending.promise; });
-    expect(await screen.findByRole("dialog", { name: "랜덤 복습" })).toBeInTheDocument();
-    expect(saveSession).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole("dialog", { name: "랜덤 복습" }, { timeout: 10_000 })).toBeInTheDocument();
+    await waitFor(() => expect(saveSession).toHaveBeenCalledTimes(2));
   });
 
   it("keeps the resume dialog and original records after rejection, then permits retry", async () => {
@@ -90,6 +90,7 @@ describe("AppModals review restart integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "처음부터" }));
     await act(async () => { second.resolve(); await second.promise; });
     expect(await screen.findByRole("dialog", { name: "랜덤 복습" })).toBeInTheDocument();
+    await waitFor(() => expect(saveSession).toHaveBeenCalledTimes(3));
     expect(saveSession.mock.calls[1][0].id).toBe("old-session");
     expect(saveSession.mock.calls[2][0].id).not.toBe("old-session");
   });

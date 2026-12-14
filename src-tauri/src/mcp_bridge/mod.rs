@@ -990,10 +990,11 @@ fn active_question_payload(state: &BridgeHttpState, args: &Value) -> Result<Valu
     question_payload(state, &next)
 }
 fn load_exam_sessions(state: &BridgeHttpState) -> Result<Vec<Value>, (i32, String)> {
-    if !state.exam_sessions_path.exists() {
+    let Some(bytes) = crate::notebook_db::read_file(&state.exam_sessions_path)
+        .map_err(|error| (-32603, error))?
+    else {
         return Ok(Vec::new());
-    }
-    let bytes = fs::read(&state.exam_sessions_path).map_err(|error| (-32603, error.to_string()))?;
+    };
     serde_json::from_slice(&bytes)
         .map_err(|_| (-32603, "시험 세션 저장소를 읽지 못했습니다.".into()))
 }
