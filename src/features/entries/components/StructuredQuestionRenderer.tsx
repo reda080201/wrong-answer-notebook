@@ -1,4 +1,5 @@
 import katex from "katex";
+import "katex/dist/katex.min.css";
 import type { ReactNode } from "react";
 import type { QuestionContentSegment, SheetFigureItem, WrongAnswerEntry } from "../../../types";
 import MathText from "../../../components/MathText";

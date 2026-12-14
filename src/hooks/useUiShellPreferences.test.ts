@@ -9,7 +9,7 @@ import {
 
 describe("useUiShellPreferences", () => {
   beforeEach(() => localStorage.clear());
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   it("starts narrow screens collapsed without overwriting the wide-screen choice", () => {
     const listeners = new Set<() => void>();
@@ -27,6 +27,28 @@ describe("useUiShellPreferences", () => {
     act(() => { media.matches = false; listeners.forEach(fn => fn()); });
     expect(result.current.appSidebarCollapsed).toBe(false);
     expect(result.current.appSidebarOverlay).toBe(false);
+  });
+
+  it("keeps in-session controls usable when preference storage fails", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result } = renderHook(() => useUiShellPreferences());
+    expect(result.current.entryPaneWidth).toBe(300);
+
+    act(() => {
+      result.current.setAppSidebarCollapsed(true);
+      result.current.setEntryPaneCollapsed(true);
+      result.current.setEntryPaneWidth(345);
+      result.current.setEntryPaneOverride("first", true);
+      result.current.setEntryPaneOverride("second", false);
+    });
+    expect(result.current).toMatchObject({
+      appSidebarCollapsed: true,
+      entryPaneCollapsed: true,
+      entryPaneWidth: 345,
+      entryPaneOverrides: { first: true, second: false },
+    });
   });
 
   it("persists independent pane states and clamps the entry width", () => {

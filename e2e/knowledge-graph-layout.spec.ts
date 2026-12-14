@@ -25,11 +25,12 @@ for (const viewport of [{ width: 1100, height: 750 }, { width: 1280, height: 720
     await page.getByRole("button", { name: "학습 허브", exact: true }).click();
 
     const switcher = page.getByRole("group", { name: "학습 허브 보기" });
-    const blocks = switcher.getByRole("button", { name: "학습 블록", exact: true });
+    const blocks = switcher.getByRole("button", { name: "학습 카드", exact: true });
     const graphButton = switcher.getByRole("button", { name: "개념 관계", exact: true });
     await expect(switcher).toBeVisible();
     await expect(blocks).toHaveAttribute("aria-pressed", "true");
-    await expect(blocks).toHaveCSS("min-height", "40px");
+    await expect(blocks).toHaveCSS("min-height", "38px");
+    await expect(graphButton).toHaveCSS("min-height", "38px");
     await expect(page.locator("html").evaluate((element) => element.scrollWidth - element.clientWidth)).resolves.toBeLessThanOrEqual(1);
     const [blocksBox, graphBox] = await Promise.all([blocks.boundingBox(), graphButton.boundingBox()]);
     expect(blocksBox).not.toBeNull();

@@ -15,11 +15,13 @@ import type { SupplementalImportMode } from "../features/supplemental-resources/
 import { getSheetResourceStatus } from "../features/supplemental-resources/utils/getSheetResourceStatus";
 import { ChevronLeft, ChevronRight, FileText, GripVertical, MoreHorizontal, Plus, Star } from "lucide-react";
 import Dialog from "../shared/ui/Dialog";
+import type { NotebookBrowsePage } from "../services/storageBackend";
 
 interface EntryListPaneProps {
   viewKey?: string;
   activeSection: EntryKind;
   loading: boolean;
+  catalog?: { page?: NotebookBrowsePage; error?: string; loadingMore: boolean; onMore(): void; retry(): void };
   entries: WrongAnswerEntry[];
   filtered: WrongAnswerEntry[];
   selectedId: string | null;
@@ -57,6 +59,7 @@ export default function EntryListPane({
   activeSection,
   viewKey = "",
   loading,
+  catalog,
   entries,
   filtered,
   selectedId,
@@ -245,7 +248,7 @@ export default function EntryListPane({
   return (
     <aside className="entry-list" style={{ "--entry-pane-width": `${width}px` } as CSSProperties} aria-label="항목 목록">
       <div className="entry-pane-controls">
-        {activeSection === "concept" && <button type="button" className="ui-icon-button" aria-label="새 개념" title="새 개념" onClick={() => setConceptCreateOpen(true)}><Plus size={17} /></button>}
+        {activeSection === "concept" && entries.some(entry => entry.entryKind === "concept") && <button type="button" className="ui-icon-button" aria-label="새 개념" title="새 개념" onClick={() => setConceptCreateOpen(true)}><Plus size={17} /></button>}
         <button
           type="button"
           className="ui-icon-button"
@@ -303,7 +306,27 @@ export default function EntryListPane({
           </div>
         </section>
       )}
-      {loading ? (
+      {catalog ? (
+          <div aria-busy={!catalog.page && !catalog.error || catalog.loadingMore}>
+            {catalog.error && <div className="list-empty" role="alert"><p>{catalog.error}</p><button type="button" onClick={catalog.retry}>다시 불러오기</button></div>}
+            {!catalog.page && !catalog.error && <div className="list-empty" role="status">자료 목록을 불러오는 중…</div>}
+            {catalog.page?.items.length === 0 && <div className="list-empty">표시할 자료가 없습니다.</div>}
+            {catalog.page?.items.map((item, index) => (
+              <article className={`entry-card${selectedId === item.id ? " selected" : ""}`} key={`${item.id}:${index}`}>
+                <button type="button" className="entry-card__main" onClick={() => setSelectedId(item.id)}
+                  aria-current={selectedId === item.id ? "page" : undefined}>
+                  <span className="entry-card-subject">{item.subject}</span>
+                  <p className="entry-card-question">{item.title}</p>
+                </button>
+              </article>
+            ))}
+            {catalog.page && catalog.page.items.length < catalog.page.total && <div className="entry-list-pagination">
+              <button type="button" className="btn-secondary" onClick={catalog.onMore} disabled={catalog.loadingMore}>
+                {catalog.loadingMore ? "불러오는 중…" : `더 보기 (${catalog.page.items.length} / ${catalog.page.total})`}
+              </button>
+            </div>}
+          </div>
+      ) : loading ? (
         <div className="list-empty" role="status" aria-busy="true">불러오는 중…<div className="entry-list-placeholder" aria-hidden="true" /></div>
       ) : filtered.length === 0 ? (
         <div className="list-empty">

@@ -6,7 +6,7 @@ import { useSerialTaskQueue } from "./useSerialTaskQueue";
 
 type ExamRecipe = (current: GeneratedExam[]) => GeneratedExam[];
 
-export function useGeneratedExams() {
+export function useGeneratedExams(autoLoad = true) {
   const [exams, setExams] = useState<GeneratedExam[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -87,12 +87,13 @@ export function useGeneratedExams() {
   }, [applyGeneratedSnapshot, loadGeneratedSnapshot]);
 
   useEffect(() => {
+    if (!autoLoad || loadSucceededRef.current) return;
     if (loadingRef.current) return;
     loadingRef.current = true;
     loadSucceededRef.current = false;
     const requestId = ++loadRequestRef.current;
     void loadGeneratedSnapshot(requestId).then(applyGeneratedSnapshot);
-  }, [applyGeneratedSnapshot, loadGeneratedSnapshot]);
+  }, [autoLoad, applyGeneratedSnapshot, loadGeneratedSnapshot]);
 
   const enqueue = useCallback((recipe: ExamRecipe, retrying = false): Promise<void> => {
     if (maintenanceBlockedRef.current) {

@@ -106,6 +106,16 @@ fn create_backup_zip_with_options(
     backup_path: &Path,
     include_ai_conversations: bool,
 ) -> Result<(), String> {
+    crate::notebook_store::with_shared_storage_lock(&app_dir(app)?, || {
+        create_backup_zip_locked(app, backup_path, include_ai_conversations)
+    })
+}
+
+fn create_backup_zip_locked(
+    app: &tauri::AppHandle,
+    backup_path: &Path,
+    include_ai_conversations: bool,
+) -> Result<(), String> {
     crate::exam_submission::ensure_no_pending_exam_submission_journal(
         &app_dir(app)?.join(crate::exam_submission::EXAM_SUBMISSION_JOURNAL_FILE),
     )?;
@@ -203,10 +213,9 @@ fn create_backup_zip_with_options(
             continue;
         }
         let path = app_dir(app)?.join(filename);
-        if !path.is_file() {
+        let Some(bytes) = crate::notebook_db::read_file(&path)? else {
             continue;
-        }
-        let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+        };
         if bytes.len() as u64 > MAX_BACKUP_JSON_BYTES {
             return Err(format!("{filename} 파일이 백업 허용 용량을 초과했습니다."));
         }
@@ -452,6 +461,14 @@ pub(crate) fn restore_backup_zip(
     store: tauri::State<'_, Arc<NotebookStore>>,
     backup_path: String,
 ) -> Result<RestoreBackupResult, String> {
+    store.with_write_lock(|| restore_backup_zip_locked(app, &store, backup_path))
+}
+
+fn restore_backup_zip_locked(
+    app: tauri::AppHandle,
+    store: &NotebookStore,
+    backup_path: String,
+) -> Result<RestoreBackupResult, String> {
     let backup_metadata = fs::metadata(&backup_path).map_err(|e| e.to_string())?;
     if backup_metadata.len() > MAX_BACKUP_ZIP_BYTES {
         return Err(format!(
@@ -465,7 +482,13 @@ pub(crate) fn restore_backup_zip(
         return Err("백업 ZIP 안의 파일이 너무 많습니다.".into());
     }
     let app_dir = app_dir(&app)?;
+    crate::exam_submission::reconcile_locked(
+        store,
+        &app_dir.join("exam-sessions.json"),
+        &app_dir.join(crate::exam_submission::EXAM_SUBMISSION_JOURNAL_FILE),
+    )?;
     let image_dir = images_dir(&app)?;
+    let sqlite = crate::notebook_db::active(&app_dir);
     let mut restored_entries: Option<Vec<WrongAnswerEntry>> = None;
     let mut settings_json: Option<serde_json::Value> = None;
     let mut optional_files: Vec<(String, Vec<u8>)> = Vec::new();
@@ -676,6 +699,14 @@ pub(crate) fn restore_backup_zip(
     if restore_ai {
         managed_targets.push(app_dir.join("ai-study.json"));
     }
+    if sqlite {
+        managed_targets.retain(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .and_then(crate::notebook_catalog::Document::for_filename)
+                .is_none()
+        });
+    }
     let rollback_dir = app_dir.join(format!(".restore-rollback-{}", Uuid::new_v4()));
     fs::create_dir_all(&rollback_dir).map_err(|e| e.to_string())?;
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -689,7 +720,9 @@ pub(crate) fn restore_backup_zip(
         Ok(())
     };
     let move_result = (|| -> Result<(), String> {
-        move_target(data_file(&app)?, "entries.json")?;
+        if !sqlite {
+            move_target(data_file(&app)?, "entries.json")?;
+        }
         move_target(settings_file(&app)?, "settings.json")?;
         for name in PERSISTENT_DATA_FILES
             .iter()
@@ -697,6 +730,9 @@ pub(crate) fn restore_backup_zip(
             .filter(|name| *name != "entries.json" && *name != "settings.json")
         {
             if name == "ai-study.json" && !restore_ai {
+                continue;
+            }
+            if sqlite && crate::notebook_catalog::Document::for_filename(name).is_some() {
                 continue;
             }
             move_target(
@@ -723,11 +759,16 @@ pub(crate) fn restore_backup_zip(
     }
 
     let commit_result = (|| -> Result<(), String> {
-        store.save_entries(&restored_entries)?;
+        if !sqlite {
+            store.write_entries_locked(&restored_entries)?;
+        }
         if let Some(settings_json) = settings_json {
             write_json_atomic(&settings_file(&app)?, &settings_json)?;
         }
         for (name, bytes) in &optional_files {
+            if sqlite && crate::notebook_catalog::Document::for_filename(name).is_some() {
+                continue;
+            }
             write_bytes_atomic(&app_dir.join(name), bytes)?;
         }
         for (filename, bytes) in &images {
@@ -738,6 +779,26 @@ pub(crate) fn restore_backup_zip(
         }
         fs::create_dir_all(&image_dir).map_err(|e| e.to_string())?;
         fs::create_dir_all(app_dir.join("import-workspaces")).map_err(|e| e.to_string())?;
+        if sqlite {
+            use crate::{
+                notebook_catalog::Document, notebook_db, notebook_store::entries_document_bytes,
+            };
+            let entries_bytes = entries_document_bytes(&restored_entries)?;
+            let optional = |document: Document| {
+                optional_files
+                    .iter()
+                    .find(|(name, _)| name == document.filename())
+                    .map_or(&b"[]"[..], |(_, bytes)| bytes.as_slice())
+            };
+            notebook_db::restore(
+                &app_dir,
+                [
+                    (Document::Entries, entries_bytes.as_slice()),
+                    (Document::Sessions, optional(Document::Sessions)),
+                    (Document::Generated, optional(Document::Generated)),
+                ],
+            )?;
+        }
         Ok(())
     })();
     if let Err(error) = commit_result {

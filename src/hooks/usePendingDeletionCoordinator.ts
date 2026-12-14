@@ -15,6 +15,7 @@ function newest(records: PendingDeletion[]) {
 }
 
 interface Options {
+  autoLoad?: boolean;
   entries: WrongAnswerEntry[];
   restore(pending: PendingDeletion): Promise<void>;
   setSelectedId(id: string | null): void;
@@ -101,7 +102,7 @@ export async function finalizePendingDeletionRecords(
 }
 
 /** Coordinates persisted deletion records without deleting a shared image early. */
-export function usePendingDeletionCoordinator({ entries, restore, setSelectedId, onFinalizeEntry }: Options) {
+export function usePendingDeletionCoordinator({ autoLoad = true, entries, restore, setSelectedId, onFinalizeEntry }: Options) {
   const entriesRef = useRef(entries);
   const [pending, setPending] = useState<PendingDeletion[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +120,7 @@ export function usePendingDeletionCoordinator({ entries, restore, setSelectedId,
   }, []);
 
   const finalizeExpired = useCallback(async () => {
+    if (!autoLoad) return;
     if (finalizePromiseRef.current) return finalizePromiseRef.current;
     const task = runExclusively(async () => {
       const backend = getStorageBackend();
@@ -180,9 +182,10 @@ export function usePendingDeletionCoordinator({ entries, restore, setSelectedId,
       finalizePromiseRef.current = null;
     });
     return finalizePromiseRef.current;
-  }, [onFinalizeEntry, runExclusively]);
+  }, [autoLoad, onFinalizeEntry, runExclusively]);
 
   useEffect(() => {
+    if (!autoLoad) return;
     void (async () => {
       const loader = getStorageBackend().loadPendingDeletions;
       if (!loader) {
@@ -203,9 +206,10 @@ export function usePendingDeletionCoordinator({ entries, restore, setSelectedId,
         setError(cause instanceof Error ? cause.message : "삭제 대기 항목을 정리하지 못했습니다.");
       }
     })();
-  }, [finalizeExpired]);
+  }, [autoLoad, finalizeExpired]);
 
   useEffect(() => {
+    if (!autoLoad) return;
     const due = pending
       .filter((record) => !record.cleanupRetry)
       .map((record) => Date.parse(record.finalizeAfter))
@@ -224,7 +228,7 @@ export function usePendingDeletionCoordinator({ entries, restore, setSelectedId,
       });
     }, delay);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [error, pending, finalizeExpired, retryAttempt]);
+  }, [autoLoad, error, pending, finalizeExpired, retryAttempt]);
 
   const record = useCallback((item: PendingDeletion) => {
     setPending((current) => current.some((record) => record.id === item.id) ? current : [...current, item]);

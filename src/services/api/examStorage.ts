@@ -24,10 +24,18 @@ export async function loadExamSessions(): Promise<ExamSession[]> {
   }
 }
 
-export async function saveExamSessions(sessions: ExamSession[]): Promise<void> {
+export async function saveExamSessions(
+  sessions: ExamSession[],
+  change?: { session: ExamSession; expectedUpdatedAt: string | null },
+): Promise<void> {
   try {
     requireArray<ExamSession>(sessions, EXAM_SESSION_SHAPE_ERROR);
-    await getStorageBackend().saveExamSessions(sessions);
+    const backend = getStorageBackend();
+    if (change && backend.saveExamSession) {
+      await backend.saveExamSession(change.session, change.expectedUpdatedAt);
+    } else {
+      await backend.saveExamSessions(sessions);
+    }
   } catch (error) {
     throw new Error(errorMessage(error, "모의고사 세션을 저장하지 못했습니다."), {
       cause: error,

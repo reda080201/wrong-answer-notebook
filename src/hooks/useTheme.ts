@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ThemeMode } from "../types";
-import { writeUiStorageValue } from "../services/uiStorage";
+import { readUiStorageValue, writeUiStorageValue } from "../services/uiStorage";
 
 const STORAGE_KEY = "wrong-answer-theme";
 
@@ -17,7 +17,7 @@ function applyTheme(mode: ThemeMode) {
 
 export function useTheme() {
   const [theme, setThemeState] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
+    const saved = readUiStorageValue(STORAGE_KEY);
     return saved === "light" || saved === "dark" || saved === "system"
       ? saved
       : "dark";

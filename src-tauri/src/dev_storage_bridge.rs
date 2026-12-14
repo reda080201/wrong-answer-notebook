@@ -91,13 +91,6 @@ fn with_file_lock<T>(root: &Path, operation: impl FnOnce() -> BridgeResult<T>) -
     result
 }
 
-fn read_json(path: &Path, default: Value) -> BridgeResult<Value> {
-    if !path.exists() {
-        return Ok(default);
-    }
-    serde_json::from_slice(&fs::read(path).map_err(internal)?).map_err(invalid)
-}
-
 fn validate_store(name: &str, value: &Value) -> Result<(), String> {
     match name {
         "entries" => crate::notebook_store::parse_entries_value(value.clone()).map(|_| ()),
@@ -192,7 +185,11 @@ async fn load_store(
             "knowledge-graph" => json!({ "entities": [], "relations": [], "questionLinks": [] }),
             _ => Value::Array(Vec::new()),
         };
-        let value = read_json(&store_path(&state.data_dir, &name)?, default)?;
+        let path = store_path(&state.data_dir, &name)?;
+        let value = match crate::notebook_db::read_file(&path).map_err(internal)? {
+            Some(bytes) => serde_json::from_slice(&bytes).map_err(internal)?,
+            None => default,
+        };
         if !value.is_null() {
             validate_store(&name, &value).map_err(invalid)?;
         }
@@ -215,7 +212,16 @@ async fn save_store(
         return Ok(Json(json!({ "ok": true })));
     }
     with_file_lock(&state.data_dir, || {
-        write_json_atomic(&store_path(&state.data_dir, &name)?, &value).map_err(internal)?;
+        let path = store_path(&state.data_dir, &name)?;
+        let document = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(crate::notebook_catalog::Document::for_filename);
+        if let Some(document) = document.filter(|_| crate::notebook_db::active(&state.data_dir)) {
+            crate::notebook_db::write_value(&state.data_dir, document, &value).map_err(internal)?;
+        } else {
+            write_json_atomic(&path, &value).map_err(internal)?;
+        }
         Ok(Json(json!({ "ok": true })))
     })
 }

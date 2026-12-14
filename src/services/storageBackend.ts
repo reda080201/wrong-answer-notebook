@@ -34,17 +34,43 @@ export interface EntriesSnapshot {
   revision: string;
 }
 
+export interface NotebookEntrySummary {
+  id: string;
+  title: string;
+  subject: string;
+}
+
+export interface NotebookEntryPage {
+  total: number;
+  items: NotebookEntrySummary[];
+}
+
+export interface NotebookBrowsePage extends NotebookEntryPage {
+  revision: string;
+  counts: Record<string, number>;
+}
+
+export interface NotebookEntryPreview {
+  id: string;
+  title: string;
+  question: string | null;
+}
+
 export const IMPORT_WORKSPACE_DRAFT_STORAGE_KEY = "wrong-answer-import-workspace-draft";
 
 export interface StorageBackend {
   readonly kind: StorageBackendKind;
   loadEntries(): Promise<WrongAnswerEntry[]>;
   saveEntries(entries: WrongAnswerEntry[], expectedRevision?: string): Promise<void | string>;
+  patchEntries?(patches: Array<{ ordinal: number; entry: WrongAnswerEntry }>, expectedRevision: string): Promise<string | null>;
   loadEntriesSnapshot?(): Promise<EntriesSnapshot>;
+  browseNotebookEntries?(entryKind: string, subject: string | null, offset: number, limit: number): Promise<NotebookBrowsePage>;
+  previewNotebookEntry?(entryId: string): Promise<NotebookEntryPreview | null>;
   loadSettings(): Promise<AppSettings | null>;
   saveSettings(settings: AppSettings): Promise<void>;
   loadExamSessions(): Promise<ExamSession[]>;
   saveExamSessions(sessions: ExamSession[]): Promise<void>;
+  saveExamSession?(session: ExamSession, expectedUpdatedAt: string | null): Promise<void>;
   loadGeneratedExams(): Promise<GeneratedExam[]>;
   saveGeneratedExams(exams: GeneratedExam[]): Promise<void>;
   loadLibraryFolders(): Promise<LibraryFolder[]>;
@@ -119,10 +145,14 @@ const tauriBackend: StorageBackend = {
     await invoke("save_entries", { entries });
   },
   async loadEntriesSnapshot() { return invoke<EntriesSnapshot>("load_entries_snapshot"); },
+  patchEntries: (patches, expectedRevision) => invoke("patch_notebook_entries", { patches, expectedRevision }),
+  browseNotebookEntries: (entryKind, subject, offset, limit) => invoke("browse_notebook_entries", { entryKind, subject, offset, limit }),
+  previewNotebookEntry: (entryId) => invoke("preview_notebook_entry", { entryId }),
   loadSettings: () => invoke("load_settings"),
   saveSettings: (settings) => invoke("save_settings", { settings }),
   loadExamSessions: () => invoke("load_exam_sessions"),
   saveExamSessions: (sessions) => invoke("save_exam_sessions", { sessions }),
+  saveExamSession: (session, expectedUpdatedAt) => invoke("save_exam_session", { session, expectedUpdatedAt }),
   loadGeneratedExams: () => invoke("load_generated_exams"),
   saveGeneratedExams: (exams) => invoke("save_generated_exams", { exams }),
   loadLibraryFolders: () => invoke("load_library_folders"),

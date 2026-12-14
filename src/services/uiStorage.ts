@@ -1,6 +1,14 @@
 import { AppError } from "./appError";
 import { writeStorageJson } from "./storageJson";
 
+export function readUiStorageValue(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function writeUiStorageValue(key: string, value: string, onError?: (error: AppError) => void): boolean {
   try {
     localStorage.setItem(key, value);

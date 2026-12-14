@@ -22,7 +22,7 @@ function withTimestamp<T>(value: T, now: string): T & { createdAt: string; updat
 export type KnowledgeEntityUpdate = Partial<Pick<KnowledgeEntity, "name" | "type" | "subject" | "description" | "aliases">>
   | ((current: KnowledgeEntity) => Partial<Pick<KnowledgeEntity, "name" | "type" | "subject" | "description" | "aliases">>);
 
-export function useKnowledgeGraph() {
+export function useKnowledgeGraph(autoLoad = true) {
   const [graph, setGraph] = useState<KnowledgeGraphStore>({ entities: [], relations: [], questionLinks: [] });
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,9 +88,9 @@ export function useKnowledgeGraph() {
 
   useEffect(() => {
     mountedRef.current = true;
-    void reload();
+    if (autoLoad && !loadSucceededRef.current) void reload();
     return () => { mountedRef.current = false; };
-  }, [reload]);
+  }, [autoLoad, reload]);
 
   const persist = useCallback(async (recipe: (current: KnowledgeGraphStore) => KnowledgeGraphStore) => {
     if (maintenanceBlockedRef.current) throw new Error("백업 또는 복원이 진행 중입니다. 완료된 뒤 다시 시도해 주세요.");

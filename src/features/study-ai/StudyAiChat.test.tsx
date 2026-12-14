@@ -300,7 +300,9 @@ describe("study AI chat integration", () => {
       localStorage.setItem(AI_STUDY_STORAGE_KEY,JSON.stringify({version:1,conversations:[{id:"compose-chat",title:"구성 대화",contextId:"ctx",updatedAt:new Date().toISOString(),sharing:DEFAULT_AI_SHARING,materials,messages:[],proposal}],drafts:[{id:"conversation:compose-chat",materials,sharing:DEFAULT_AI_SHARING,config,proposal,excluded:[],template:"free"}]}));
       const onStart=vi.fn().mockResolvedValue(undefined);const onSave=vi.fn().mockResolvedValue(undefined);
       render(<StudyAiChat {...props} onStartExam={onStart} onSaveExam={onSave}/>);await open();await openMaterials();fireEvent.click(screen.getByRole("button",{name:"AI 구성안 만들기 · 초안 이어서"}));
-      await waitFor(()=>expect(screen.getByRole("button",{name:"저장하고 풀기"})).toBeEnabled());fireEvent.click(screen.getByRole("button",{name:"저장하고 풀기"}));
+      const startButton = await screen.findByRole("button", { name: "저장하고 풀기" }, { timeout: 10_000 });
+      await waitFor(() => expect(startButton).toBeEnabled());
+      fireEvent.click(startButton);
       await waitFor(()=>expect(onStart).toHaveBeenCalledTimes(1));expect(onSave).toHaveBeenCalledTimes(1);await waitFor(()=>expect(screen.queryByRole("dialog",{name:"AI 모의고사 구성"})).not.toBeInTheDocument());expect(screen.queryByRole("dialog",{name:"AI 학습 대화"})).not.toBeInTheDocument();
     });
 

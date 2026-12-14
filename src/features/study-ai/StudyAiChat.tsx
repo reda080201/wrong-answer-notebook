@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, History, MessageCircle, PenLine, Settings, Square, X } from "lucide-react";
+import { readUiStorageValue, writeUiStorageValue } from "../../services/uiStorage";
 import { createPortal } from "react-dom";
 import type { ExamSession, GeneratedExam, WrongAnswerEntry } from "../../types";
 import { useAppDialog } from "../../shared/ui/AppDialogProvider";
 import { normalizeQuestionNumber } from "../../utils/questionMeta";
 import AiMaterialPicker, { SHARING_LABELS } from "./AiMaterialPicker";
-import AiMessageContent from "./AiMessageContent";
-import AiExamComposer from "./AiExamComposer";
+import { deferDialog } from "../../shared/ui/deferDialog";
 import { AI_BACKUP_PREFERENCE_KEY, activeContextMessages, retryableUserMessage, retryContextMessages, buildAiContext, changeAiScope, DEFAULT_AI_SHARING, emptyAiStudyStore, entryAiMaterials, type AiConversation, type AiMaterial, type AiSharing, type AiStudyStore } from "./model";
 import { deleteAiConversation, discardPendingAiStudyWrites, flushAiStudyWrites, hasPendingAiStudyWrites, loadAiStudyStore, saveAiConversation } from "./storage";
 import { assertStudyAiSourcesAllowed, setStudyAiSession } from "./requestPolicy";
@@ -18,18 +18,22 @@ import { useChatPanelAccessibility } from "./useChatPanelAccessibility";
 import "./studyAi.css";
 import { listenForStudyAiOpen } from "./StudyAiButton";
 import { useRealExamProtection } from "../exam/services/realExamProtection";
+
+const AiMessageContent = lazy(() => import("./AiMessageContent"));
+const AiExamComposer = deferDialog(() => import("./AiExamComposer"), "모의고사 구성");
 function newConversation(): AiConversation { return { id: crypto.randomUUID(), title: "새 대화", updatedAt: new Date().toISOString(), messages: [], materials: [], sharing: { ...DEFAULT_AI_SHARING }, contextId: crypto.randomUUID() }; }
-export default function StudyAiChat({ entries, selectedEntryId, session, onSaveExam, onStartExam, onSettings, connection }: {
+export default function StudyAiChat({ entries, selectedEntryId, session, onSaveExam, onStartExam, onSettings, onOpen, connection }: {
     entries: WrongAnswerEntry[];
     selectedEntryId?: string | null;
     session: ExamSession | null;
     onSaveExam(exam: GeneratedExam): Promise<void> | void;
     onStartExam(exam: GeneratedExam): Promise<void> | void;
     onSettings(): void;
+    onOpen?(): void;
     connection?: { available: boolean; pending?: boolean; reason?: string; unsupported?: boolean };
 }) {
     const { confirm, prompt } = useAppDialog();
-    const [includeBackup, setIncludeBackup] = useState(() => localStorage.getItem(AI_BACKUP_PREFERENCE_KEY) === "true");
+    const [includeBackup, setIncludeBackup] = useState(() => readUiStorageValue(AI_BACKUP_PREFERENCE_KEY) === "true");
     const [open, setOpen] = useState(false);
     const [materialsOpen, setMaterialsOpen] = useState(false);
     const [store, setStore] = useState<AiStudyStore>(emptyAiStudyStore);
@@ -58,7 +62,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     useLayoutEffect(() => { connectionRef.current = connection; }, [connection]);
     const launcher = useRef<HTMLButtonElement>(null);
     const returnFocus = useRef<HTMLButtonElement>(null);
-    useEffect(() => listenForStudyAiOpen(opener => { returnFocus.current = opener; setOpen(true); }), []);
+    useEffect(() => listenForStudyAiOpen(opener => { returnFocus.current = opener; onOpen?.(); setOpen(true); }), [onOpen]);
     const panelRef = useRef<HTMLElement>(null);
     const compact = useChatPanelAccessibility(open, panelRef, returnFocus);
     const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -80,7 +84,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     }, [session, activeId, protection]);
     useEffect(() => () => setStudyAiSession(null), []);
     const blockedIds = protection.sourceIds;
-    const available = useMemo(() => protection.unavailable ? [] : entries.filter(e => !blockedIds.has(e.id)).flatMap(entryAiMaterials).filter(material => !blockedIds.has(material.source.sourceEntryId)), [entries, blockedIds, protection.unavailable]);
+    const available = useMemo(() => !open || protection.unavailable ? [] : entries.filter(e => !blockedIds.has(e.id)).flatMap(entryAiMaterials).filter(material => !blockedIds.has(material.source.sourceEntryId)), [open, entries, blockedIds, protection.unavailable]);
     const currentMaterials = useMemo(() => {
         if (session) {
             if ((session.mode === "real" && session.status === "in_progress") || protection.unavailable)
@@ -379,13 +383,12 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
                 } finally { if (epoch === generation.current) lock.current = false; }
             })())}>삭제</button></>}</div>
     <label><input type="checkbox" checked={includeBackup} disabled={busy || maintenance} onChange={e => {
-                try {
-                    localStorage.setItem(AI_BACKUP_PREFERENCE_KEY, String(e.target.checked));
-                    setIncludeBackup(e.target.checked);
-                }
-                catch {
+                const checked = e.target.checked;
+                const saved = writeUiStorageValue(AI_BACKUP_PREFERENCE_KEY, String(checked), () => {
+                    setErrorKind("action");
                     setError("백업 포함 설정을 저장하지 못했습니다.");
-                }
+                });
+                if (saved) setIncludeBackup(checked);
             }}/>수동 백업에 대화·첨부 자료 포함</label>
       <p>대화는 이 기기에 저장됩니다. API 사용 요금은 연결한 제공자 계정에 청구됩니다.</p>
     </details>}
@@ -410,7 +413,9 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         return <article key={m.id} className={`ai-message ai-message--${m.role}`}>
             <strong>{m.role === "user" ? "나" : "학습 AI"}</strong>
             {m.contextId !== active.contextId && <small>이전 문맥 · 재전송하지 않음</small>}
-            <AiMessageContent text={hiddenByExam ? "진행 중 실전 시험에 연결된 이전 대화는 제출 후 확인할 수 있습니다." : m.text || (responding ? "답변을 준비하고 있어요…" : "")} />
+            <Suspense fallback={hiddenByExam ? "진행 중 실전 시험에 연결된 이전 대화는 제출 후 확인할 수 있습니다." : m.text || (responding ? "답변을 준비하고 있어요…" : "")}>
+              <AiMessageContent text={hiddenByExam ? "진행 중 실전 시험에 연결된 이전 대화는 제출 후 확인할 수 있습니다." : m.text || (responding ? "답변을 준비하고 있어요…" : "")} />
+            </Suspense>
             {!responding && (m.status === "failed" || m.status === "stopped") &&
                 <small>{m.status === "failed" ? "실패" : "중지"} · 다음 요청에 포함하지 않음</small>}
         </article>;
@@ -442,5 +447,5 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
       </div>
     </form></footer>
   </aside>;
-    return <>{createPortal(<><button ref={launcher} type="button" className="study-ai-launcher" aria-label="AI 학습 대화 열기" aria-expanded={open} onClick={event => { returnFocus.current = event.currentTarget; setOpen(v => !v); }} title="AI 학습 대화 열기"><MessageCircle size={18} aria-hidden="true" /> AI 대화</button>{panel}</>, document.body)}{composer && active && <AiExamComposer draftId={`conversation:${active.id}`} entries={entries.filter(e => !blockedIds.has(e.id))} initialMaterials={active.materials} initialProposal={active.proposal} onProposal={async (exam) => { await updateConversation({ ...storeRef.current.conversations.find(c => c.id === active.id)!, proposal: exam }); }} onClose={() => { setComposer(false); setOpen(true); }} onSave={onSaveExam} onStart={async exam=>{await onStartExam(exam);setComposer(false);setOpen(false);}}/>}</>;
+    return <>{createPortal(<><button ref={launcher} type="button" className="study-ai-launcher" aria-label="AI 학습 대화 열기" aria-expanded={open} onClick={event => { returnFocus.current = event.currentTarget; if (!open) onOpen?.(); setOpen(v => !v); }} title="AI 학습 대화 열기"><MessageCircle size={18} aria-hidden="true" /> AI 대화</button>{panel}</>, document.body)}{composer && active && <AiExamComposer draftId={`conversation:${active.id}`} entries={entries.filter(e => !blockedIds.has(e.id))} initialMaterials={active.materials} initialProposal={active.proposal} onProposal={async (exam) => { await updateConversation({ ...storeRef.current.conversations.find(c => c.id === active.id)!, proposal: exam }); }} onClose={() => { setComposer(false); setOpen(true); }} onSave={onSaveExam} onStart={async exam=>{await onStartExam(exam);setComposer(false);setOpen(false);}}/>}</>;
 }

@@ -108,15 +108,15 @@ interface UseAppActionsOptions {
   removeMemoTemplate: (templateId: string) => Promise<void>;
   patchSettings: (patch: Partial<AppSettings>) => Promise<void>;
   refreshSettings: () => Promise<boolean>;
-  refreshExamSessions?: () => Promise<boolean>;
-  refreshReviewSessions?: () => Promise<boolean>;
+  refreshExamSessions: () => Promise<boolean>;
+  refreshReviewSessions: () => Promise<boolean>;
   setReviewSessionsRestoreReloadBlocked?: (blocked: boolean) => void;
   discardActiveSessionAfterRestore?: () => void;
   discardActiveReviewAfterRestore?: () => void;
-  refreshGeneratedExams?: () => Promise<boolean>;
-  refreshLibraryFolders?: () => Promise<boolean>;
-  refreshGptSolutionDrafts?: () => Promise<boolean>;
-  refreshKnowledgeGraph?: () => Promise<boolean | void>;
+  refreshGeneratedExams: () => Promise<boolean>;
+  refreshLibraryFolders: () => Promise<boolean>;
+  refreshGptSolutionDrafts: () => Promise<boolean>;
+  refreshKnowledgeGraph: () => Promise<boolean>;
   setKnowledgeGraphRestoreReloadBlocked?: (blocked: boolean) => void;
   runMaintenanceOperation?: <T>(task: () => Promise<T>) => Promise<T>;
   setActiveSection: (section: EntryKind) => void;
@@ -186,26 +186,24 @@ export function useAppActions({
   const [restoreReloadPending, setRestoreReloadPending] = useState(false);
 
   const reloadRestoredData = async () => {
-    const safeReload = async (reload?: () => Promise<boolean>): Promise<boolean> => {
-      if (!reload) return true;
+    const targets = [
+      { name: "노트", reload: refresh },
+      { name: "설정", reload: refreshSettings },
+      { name: "시험 세션", reload: refreshExamSessions },
+      { name: "생성 모의고사", reload: refreshGeneratedExams },
+      { name: "폴더", reload: refreshLibraryFolders },
+      { name: "GPT 해설 초안", reload: refreshGptSolutionDrafts },
+      { name: "지식 그래프", reload: refreshKnowledgeGraph },
+      { name: "복습 세션", reload: refreshReviewSessions },
+    ];
+    const results = await Promise.all(targets.map(async ({ name, reload }) => {
       try {
-        return (await reload()) === true;
+        return (await reload()) === true ? null : name;
       } catch {
-        return false;
+        return name;
       }
-    };
-    const reloads = await Promise.all([
-      safeReload(refresh),
-      safeReload(refreshSettings),
-      safeReload(refreshExamSessions),
-      safeReload(refreshGeneratedExams),
-      safeReload(refreshLibraryFolders),
-      safeReload(refreshGptSolutionDrafts),
-      safeReload(refreshKnowledgeGraph ? async () => (await refreshKnowledgeGraph()) === true : undefined),
-      safeReload(refreshReviewSessions),
-    ]);
-    const reloadNames = ["노트", "설정", "시험 세션", "생성 모의고사", "폴더", "GPT 해설 초안", "지식 그래프", "복습 세션"];
-    const failed = reloads.map((success, index) => success !== true ? reloadNames[index] : null).filter((name): name is string => name !== null);
+    }));
+    const failed = results.filter((name): name is string => name !== null);
     if (failed.length === 0) {
       setReviewSessionsRestoreReloadBlocked?.(false);
       setKnowledgeGraphRestoreReloadBlocked?.(false);

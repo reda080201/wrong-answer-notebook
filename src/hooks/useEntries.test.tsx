@@ -62,6 +62,17 @@ const form: EntryFormData = {
 };
 
 describe("useEntries", () => {
+  it("leaves the bulk snapshot unopened until the workspace is requested", async () => {
+    const { result, rerender } = renderHook(({ active }) => useEntries(active), {
+      initialProps: { active: false },
+    });
+    expect(loadEntries).not.toHaveBeenCalled();
+    expect(result.current.entries).toEqual([]);
+    rerender({ active: true });
+    await waitFor(() => expect(result.current.initialLoadStatus).toBe("ready"));
+    expect(loadEntries).toHaveBeenCalledTimes(1);
+  });
+
   it("retains the durable creation timestamp for fixed-ID imports", async () => {
     const { result } = renderHook(() => useEntries());
     await waitFor(() => expect(result.current.loading).toBe(false));

@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import type { QuestionBankPreferences, QuestionBankSort, WrongAnswerEntry } from "../../../types";
 import { buildQuestionBankItems } from "../utils/buildQuestionBankItems";
 import { filterQuestionBankItems } from "../utils/filterQuestionBankItems";
+import { useIndexedQuestionSearch } from "../utils/useIndexedQuestionSearch";
 import { filtersForPreferences, filtersFromPreferences, selectQuestionBankItems, sortQuestionBankItems } from "../utils/questionBankSelection";
 import { DEFAULT_QUESTION_BANK_FILTERS, QUESTION_BANK_SORT_LABELS, type QuestionBankFilters, type QuestionBankItem } from "../model/questionBankTypes";
 import QuestionBankCard from "./QuestionBankCard";
@@ -18,6 +19,8 @@ import SearchField from "../../../shared/ui/SearchField";
 
 interface QuestionBankViewProps {
   entries: WrongAnswerEntry[];
+  projectedItems?: QuestionBankItem[];
+  availabilityNotice?: string;
   onOpenImport?: () => void;
   onOpenQuestion: (item: QuestionBankItem) => void;
   preferences?: QuestionBankPreferences;
@@ -29,7 +32,7 @@ interface QuestionBankViewProps {
   subjectFilter?: string | null;
 }
 
-export default function QuestionBankView({ entries, onOpenImport, onOpenQuestion, preferences, onPreferencesChange, onRegisterPreferenceFlush, onPatchQuestionClassification, onRegisterScrollContainer, onStartReview, subjectFilter }: QuestionBankViewProps) {
+export default function QuestionBankView({ entries, projectedItems, availabilityNotice, onOpenImport, onOpenQuestion, preferences, onPreferencesChange, onRegisterPreferenceFlush, onPatchQuestionClassification, onRegisterScrollContainer, onStartReview, subjectFilter }: QuestionBankViewProps) {
   const [filters, setFilters] = useState<QuestionBankFilters>(() => filtersFromPreferences(preferences?.recentFilters));
   const [sort, setSort] = useState<QuestionBankSort>(preferences?.lastSort ?? "updated");
   const [viewMode, setViewMode] = useState<QuestionBankViewMode>(preferences?.lastViewMode ?? "unit");
@@ -81,13 +84,14 @@ export default function QuestionBankView({ entries, onOpenImport, onOpenQuestion
     maintenanceBlockedRef.current = blocked;
     setMaintenanceBlocked(blocked);
   }, []);
-  const items = useMemo(() => buildQuestionBankItems(entries), [entries]);
-  const filtered = useMemo(() => sortQuestionBankItems(filterQuestionBankItems(items, filters).filter((item) => !subjectFilter || item.subject === subjectFilter), sort), [items, filters, sort, subjectFilter]);
+  const items = useMemo(() => projectedItems ?? buildQuestionBankItems(entries), [entries, projectedItems]);
+  const { ids: indexedIds, pending: indexedSearchPending } = useIndexedQuestionSearch(items, filters.search);
+  const filtered = useMemo(() => sortQuestionBankItems(filterQuestionBankItems(items, filters, indexedIds).filter((item) => !subjectFilter || item.subject === subjectFilter), sort), [items, filters, indexedIds, sort, subjectFilter]);
   const visibleItems = useMemo(() => filtered.slice(0, visibleLimit), [filtered, visibleLimit]);
   const picked = useMemo(() => pickedIds.map((id) => items.find((item) => item.id === id)).filter((item): item is QuestionBankItem => Boolean(item)), [items, pickedIds]);
   const filteredIdsSnapshot = JSON.stringify(filtered.map((item) => item.id));
   const [previousFilteredIdsSnapshot, setPreviousFilteredIdsSnapshot] = useState("");
-  if (filteredIdsSnapshot !== previousFilteredIdsSnapshot) {
+  if (!indexedSearchPending && filteredIdsSnapshot !== previousFilteredIdsSnapshot) {
     setPreviousFilteredIdsSnapshot(filteredIdsSnapshot);
     if (!narrowViewport) {
       setSelectedItemId((current) => current && filtered.some((item) => item.id === current) ? current : (filtered[0]?.id ?? null));
@@ -182,7 +186,8 @@ export default function QuestionBankView({ entries, onOpenImport, onOpenQuestion
   };
   const activeFilterChips = questionBankFilterChips(filters);
   return <section className="question-bank-view" aria-label="문제 은행">
-    <header className="question-bank-view__header"><div><h2>문제 은행</h2><p>문제지의 문항과 단일 오답을 한곳에서 찾습니다.</p></div><strong>{filtered.length} / {items.length}</strong></header>
+    <header className="question-bank-view__header"><div><h2>문제 은행</h2><p>문제지의 문항과 단일 오답을 한곳에서 찾습니다.</p></div>{indexedSearchPending ? <span role="status">검색 중…</span> : <strong>{filtered.length} / {items.length}</strong>}</header>
+    {availabilityNotice && <p className="question-bank-availability" role="status">{availabilityNotice}</p>}
     <div className="question-bank-actions ui-filter-fields">
       <label className="question-bank-search">검색 <SearchField value={filters.search} onChange={(search) => { setVisibleLimit(30); patchFilters({ search }); }} placeholder="문제 본문·자료명 검색" ariaLabel="문제 은행 빠른 검색" /></label>
       <label>정렬 <select value={sort} disabled={maintenanceBlocked} onChange={(event) => applySelection(filters, event.target.value as QuestionBankSort)}>{Object.entries(QUESTION_BANK_SORT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -218,8 +223,8 @@ export default function QuestionBankView({ entries, onOpenImport, onOpenQuestion
           onClick={() => setFilterDraft({ filters: filtersFromPreferences(preset.filters), sort: preset.sort })}>{preset.name}</button>)}
       </details>
     </Dialog>}
-    {picked.length > 0 && <div className="question-bank-picked"><p role="status">추출된 문항 {picked.map((item) => `${item.entryTitle} ${item.questionNumber}번`).join(" · ")}</p><div role="group" aria-label="추출 문항 작업"><button type="button" className="btn-primary btn-sm" onClick={() => onStartReview?.(picked)}>이 {picked.length}개 복습 시작</button><button type="button" className="btn-secondary btn-sm" onClick={() => setPickedIds(selectQuestionBankItems(filtered, Math.min(10, filtered.length), `${Date.now()}-${Math.random()}`).map((item) => item.id))}>다시 추출</button><button type="button" className="btn-secondary btn-sm" onClick={() => setPickedIds([])}>선택 지우기</button></div></div>}
-    {filtered.length ? <div className={`question-bank-workspace${detailItem || narrowViewport ? "" : " question-bank-workspace--list-only"}`}><div className="question-bank-list" ref={(element) => onRegisterScrollContainer?.("question-bank-list", element)}>{groupedItems.map((group) => <section key={group.key} className="question-bank-group" aria-label={group.label}><h3>{group.label}<span>{group.items.length}</span></h3>{group.items.map((item) => <QuestionBankCard key={item.id} item={item} selected={item.id === selectedItemId} onOpen={onOpenQuestion} onInspect={(next) => setSelectedItemId(next.id)} />)}</section>)}</div>{!narrowViewport && detailItem && <QuestionBankDetail inline item={detailItem} onClose={() => setSelectedItemId(null)} onOpenQuestion={onOpenQuestion} onPatchClassification={onPatchQuestionClassification} />}</div> : <div className="detail-panel empty-state"><p>{items.length ? "조건에 맞는 문항이 없습니다." : "아직 등록된 문항이 없습니다."}</p>{!items.length && onOpenImport && <button type="button" className="btn-primary" onClick={onOpenImport}>시험지 가져오기</button>}{items.length > 0 && filters.search && <button type="button" className="btn-secondary" onClick={() => patchFilters({ search: "" })}>검색어 지우기</button>}{items.length > 0 && <button type="button" className="btn-secondary" onClick={() => applySelection(DEFAULT_QUESTION_BANK_FILTERS, sort)}>필터 초기화</button>}</div>}
+    {picked.length > 0 && <div className="question-bank-picked"><p role="status">추출된 문항 {picked.map((item) => `${item.entryTitle} ${item.questionNumber}번`).join(" · ")}</p><div role="group" aria-label="추출 문항 작업"><button type="button" className="btn-primary btn-sm" onClick={() => onStartReview?.(picked)}>이 {picked.length}개 복습 시작</button><button type="button" className="btn-secondary btn-sm" disabled={indexedSearchPending} onClick={() => setPickedIds(selectQuestionBankItems(filtered, Math.min(10, filtered.length), `${Date.now()}-${Math.random()}`).map((item) => item.id))}>다시 추출</button><button type="button" className="btn-secondary btn-sm" onClick={() => setPickedIds([])}>선택 지우기</button></div></div>}
+    {indexedSearchPending ? null : filtered.length ? <div className={`question-bank-workspace${detailItem || narrowViewport ? "" : " question-bank-workspace--list-only"}`}><div className="question-bank-list" ref={(element) => onRegisterScrollContainer?.("question-bank-list", element)}>{groupedItems.map((group) => <section key={group.key} className="question-bank-group" aria-label={group.label}><h3>{group.label}<span>{group.items.length}</span></h3>{group.items.map((item) => <QuestionBankCard key={item.id} item={item} selected={item.id === selectedItemId} onOpen={onOpenQuestion} onInspect={(next) => setSelectedItemId(next.id)} />)}</section>)}</div>{!narrowViewport && detailItem && <QuestionBankDetail inline item={detailItem} onClose={() => setSelectedItemId(null)} onOpenQuestion={onOpenQuestion} onPatchClassification={onPatchQuestionClassification} />}</div> : <div className="detail-panel empty-state"><p>{items.length ? "조건에 맞는 문항이 없습니다." : availabilityNotice ? "지금 볼 수 있는 문항이 없습니다." : "아직 등록된 문항이 없습니다."}</p>{!items.length && !availabilityNotice && onOpenImport && <button type="button" className="btn-primary" onClick={onOpenImport}>시험지 가져오기</button>}{items.length > 0 && filters.search && <button type="button" className="btn-secondary" onClick={() => patchFilters({ search: "" })}>검색어 지우기</button>}{items.length > 0 && <button type="button" className="btn-secondary" onClick={() => applySelection(DEFAULT_QUESTION_BANK_FILTERS, sort)}>필터 초기화</button>}</div>}
     {filtered.length > 0 && visibleLimit < filtered.length && <button type="button" className="btn-secondary question-bank-load-more" onClick={() => setVisibleLimit(limit => limit + 30)}>더 보기 ({visibleItems.length} / {filtered.length})</button>}
     {narrowViewport && <QuestionBankDetail item={detailItem} onClose={() => setSelectedItemId(null)} onOpenQuestion={onOpenQuestion} onPatchClassification={onPatchQuestionClassification} />}
   </section>;

@@ -26,11 +26,10 @@ pub(crate) fn data_schema_file(app: &tauri::AppHandle) -> Result<PathBuf, String
 
 pub(crate) fn load_entries_raw(app: &tauri::AppHandle) -> Result<String, String> {
     let path = data_file(app)?;
-    if path.exists() {
-        fs::read_to_string(path).map_err(|error| error.to_string())
-    } else {
-        Ok("[]".into())
-    }
+    crate::notebook_db::read_file(&path)?.map_or_else(
+        || Ok("[]".into()),
+        |bytes| String::from_utf8(bytes).map_err(|error| error.to_string()),
+    )
 }
 
 pub(crate) fn load_settings_raw(app: &tauri::AppHandle) -> Result<String, String> {

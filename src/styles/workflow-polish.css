@@ -85,5 +85,5 @@
 .command-shortcuts kbd { border: 1px solid var(--border-subtle, #d0d5dd); border-radius: 4px; padding: 4px 6px; text-align: center; background: var(--surface-secondary); color: var(--ink-primary); }
 
 /* Shared controls use one UI type scale; mathematical content keeps KaTeX metrics. */
-.btn-primary, .btn-secondary, .btn-danger, .ui-button, .ui-icon-button { font-family: var(--font-ui); font-size: 14px; line-height: 1.4; min-height: var(--control-height); border-radius: var(--radius-control); }
-.btn-primary.btn-sm, .btn-secondary.btn-sm, .btn-danger.btn-sm, .ui-button--compact { min-height: var(--control-height-compact); font-size: 13px; }
+.btn-primary, .btn-secondary, .btn-danger { font-family: var(--font-ui); font-size: 14px; line-height: 1.4; min-height: var(--control-height); border-radius: var(--radius-control); }
+.btn-primary.btn-sm, .btn-secondary.btn-sm, .btn-danger.btn-sm { min-height: var(--control-height-compact); font-size: 13px; }

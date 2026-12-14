@@ -2,6 +2,7 @@ import { collectOriginalDocuments, decodeOriginal, encodeOriginal, readOriginal,
 import { AI_STUDY_STORAGE_KEY, AI_BACKUP_PREFERENCE_KEY, isAiStudyStore, type AiStudyStore } from "../../features/study-ai/model";
 import { pickBrowserFiles } from "./browserFilePicker";
 import { backupFilename } from "./backupFilename";
+import { readUiStorageValue } from "../uiStorage";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { AppSettings, ExamSession, GeneratedExam, IntegrityReport, KnowledgeGraphStore, OrphanImagePreview, WrongAnswerEntry, ReviewSession } from "../../types";
@@ -84,13 +85,14 @@ async function readBrowserBackupSnapshot(
     null,
   );
   const browserImages = await listBrowserImages();
-  if (localStorage.getItem(AI_BACKUP_PREFERENCE_KEY) !== "true") {
+  const includeAiConversations = readUiStorageValue(AI_BACKUP_PREFERENCE_KEY) === "true";
+  if (!includeAiConversations) {
     const chat = collectBrowserImageReferences([], { onlyKeys: [AI_STUDY_STORAGE_KEY] });
     const others = collectBrowserImageReferences(entries, { excludeAiStudy: true });
     for (const filename of chat) if (!others.has(filename)) delete browserImages[`img_${filename}`];
   }
   return {
-    ...(localStorage.getItem(AI_BACKUP_PREFERENCE_KEY) === "true" ? { aiStudy: readBrowserValue(AI_STUDY_STORAGE_KEY, isAiStudyStore, "AI 대화", { version: 1 as const, conversations: [] }) } : {}),
+    ...(includeAiConversations ? { aiStudy: readBrowserValue(AI_STUDY_STORAGE_KEY, isAiStudyStore, "AI 대화", { version: 1 as const, conversations: [] }) } : {}),
     entries,
     settings: storedSettings === null ? fallbackSettings : normalizeSettings(storedSettings as AppSettings),
     browserImages,
@@ -364,7 +366,7 @@ export async function createBackupAtDestination(
   }
   if (isTauri()) {
     if (!backupPath) return "백업이 취소되었습니다.";
-    await invoke("create_backup_zip", { backupPath, includeAiConversations: localStorage.getItem(AI_BACKUP_PREFERENCE_KEY) === "true" });
+    await invoke("create_backup_zip", { backupPath, includeAiConversations: readUiStorageValue(AI_BACKUP_PREFERENCE_KEY) === "true" });
     return `백업을 저장했습니다: ${backupPath}`;
   }
   const snapshot = await readBrowserBackupSnapshot(entries, settings);

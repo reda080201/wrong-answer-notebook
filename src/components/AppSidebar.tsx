@@ -28,6 +28,7 @@ import type { AppNavigationControllerGroup } from "../hooks/useAppNavigationCont
 interface AppSidebarProps {
   navigationController: AppNavigationControllerGroup;
   activeSection: EntryKind;
+  catalogTotal?: number;
   entries: WrongAnswerEntry[];
   stats: {
     total: number;
@@ -63,6 +64,7 @@ export default function AppSidebar({
   activeSection,
   entries,
   stats,
+  catalogTotal,
   learningStats,
   subjects,
   questionBank,
@@ -115,6 +117,8 @@ export default function AppSidebar({
       ? [["전체 문항", questionBank?.total ?? 0]]
       : isLearningHub
         ? [["학습 항목", learningHub?.total ?? 0]]
+      : catalogTotal !== undefined
+        ? [["전체", catalogTotal]]
       : activeSection === "problem_sheet"
       ? [
           ["시험지", sectionEntries.length],
@@ -144,10 +148,11 @@ export default function AppSidebar({
               ["전체", stats.total],
               ["복습 필요", stats.pending],
               ["어려움", stats.difficult],
-          ], [activeSection, isQuestionBank, isLearningHub, questionBank, learningHub, sectionEntries, stats]);
+          ], [activeSection, catalogTotal, isQuestionBank, isLearningHub, questionBank, learningHub, sectionEntries, stats]);
   const handleSectionSelect = (section: EntryKind) => {
     navigateAndClose(() => navigationController.requestNavigation({ section, entryId: null }));
   };
+  const showCreateAction = destination.type === "section" && (destination.section !== "concept" || sectionEntryCount > 0);
   return (
     <>
     {overlay && <button type="button" className="app-sidebar-backdrop" aria-label="앱 사이드바 닫기" tabIndex={-1} onClick={closeOverlay} />}
@@ -185,7 +190,18 @@ export default function AppSidebar({
             {!collapsed && <span>{label}</span>}
           </button>
         ))}
-        <details className="sidebar-secondary-navigation" data-collapsed={collapsed || undefined} open={collapsed || destination.type !== "section" || destination.section === "lecture" ? true : undefined}><summary hidden={collapsed}>더 보기</summary>
+        <button
+          type="button"
+          className={`section-tab-btn ${destination.type === "question_bank" ? "active" : ""}`}
+          aria-current={destination.type === "question_bank" ? "page" : undefined}
+          aria-label="문제 은행"
+          title={collapsed ? "문제 은행" : undefined}
+          onClick={() => navigateAndClose(() => navigationController.openQuestionBank())}
+        >
+          <BookOpen size={18} aria-hidden="true" />
+          {!collapsed && <span>문제 은행</span>}
+        </button>
+        <details className="sidebar-secondary-navigation" data-collapsed={collapsed || undefined} open={collapsed || destination.type === "learning_hub" || destination.type === "library" || destinationSection === "lecture" ? true : undefined}><summary hidden={collapsed}>학습 도구</summary>
         <button type="button" className={`section-tab-btn ${destinationSection === "lecture" ? "active" : ""}`} aria-label="특강자료" title={collapsed ? "특강자료" : undefined} aria-current={destinationSection === "lecture" ? "page" : undefined} onClick={() => handleSectionSelect("lecture")}><GraduationCap size={18} aria-hidden="true" />{!collapsed && <span>특강자료</span>}</button>
         {(
           <button
@@ -198,19 +214,6 @@ export default function AppSidebar({
           >
             <Library size={18} aria-hidden="true" />
             {!collapsed && <span>학습 허브</span>}
-          </button>
-        )}
-        {(
-          <button
-            type="button"
-            className={`section-tab-btn ${destination.type === "question_bank" ? "active" : ""}`}
-            aria-current={destination.type === "question_bank" ? "page" : undefined}
-            aria-label="문제 은행"
-            title={collapsed ? "문제 은행" : undefined}
-          onClick={() => navigateAndClose(() => navigationController.openQuestionBank())}
-          >
-            <BookOpen size={18} aria-hidden="true" />
-            {!collapsed && <span>문제 은행</span>}
           </button>
         )}
         {(
@@ -266,7 +269,7 @@ export default function AppSidebar({
       </div>}
 
       <div className="sidebar-footer">
-        {collapsed && isSectionDestination && <button
+        {collapsed && showCreateAction && <button
           type="button"
           data-import-launcher={destinationSection === "problem_sheet" ? "true" : undefined}
           className="ui-icon-button sidebar-collapsed-create"
@@ -274,8 +277,8 @@ export default function AppSidebar({
           title={destinationSection === "problem_sheet" ? "시험지 가져오기" : destinationSection === "lecture" ? "특강 자료 가져오기" : newEntryLabel(destination.section)}
           onClick={destinationSection === "problem_sheet" ? openImport : destinationSection === "lecture" ? openLearningImport : openNew}
         ><Plus size={18} aria-hidden="true" /></button>}
-        {!collapsed && isSectionDestination && <button type="button" data-import-launcher={destinationSection === "problem_sheet" ? "true" : undefined} className="btn-new" onClick={destinationSection === "problem_sheet" ? openImport : destinationSection === "lecture" ? openLearningImport : openNew}>
-          + {destinationSection === "problem_sheet" ? "시험지 가져오기" : destinationSection === "lecture" ? "특강 자료 가져오기" : destination.type === "section" ? newEntryLabel(destination.section) : ""}
+        {!collapsed && showCreateAction && <button type="button" data-import-launcher={destinationSection === "problem_sheet" ? "true" : undefined} className="btn-new" onClick={destinationSection === "problem_sheet" ? openImport : destinationSection === "lecture" ? openLearningImport : openNew}>
+          + {destinationSection === "problem_sheet" ? "시험지 가져오기" : destinationSection === "lecture" ? "특강 자료 가져오기" : newEntryLabel(destination.section)}
         </button>}
         {(destinationSection === "problem_sheet" || destinationSection === "lecture") && (
           <Menu key={destinationSection} className="sidebar-create-menu" label={collapsed ? <Plus size={18} aria-hidden="true" /> : <>새로 만들기 <ChevronDown size={15} aria-hidden="true" /></>} triggerAriaLabel="새로 만들기" triggerTitle="새로 만들기">

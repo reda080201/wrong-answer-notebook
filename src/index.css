@@ -140,16 +140,6 @@ body {
   color: var(--ink-primary);
 }
 
-.ui-button,
-.ui-icon-button {
-  font: inherit;
-  font-family: var(--font-ui);
-  color: var(--text);
-  border: 1px solid var(--control-border);
-  background: var(--control-bg);
-  cursor: pointer;
-}
-
 input,
 textarea,
 select,
@@ -158,19 +148,8 @@ option {
   font-family: var(--font-ui);
 }
 
-.ui-button { min-height: 2.25rem; padding: 0.4rem 0.75rem; border-radius: var(--radius-control); }
-.ui-icon-button { width: 2.25rem; height: 2.25rem; border-radius: var(--radius-control); display: inline-grid; place-items: center; }
-.ui-button:hover, .ui-icon-button:hover { border-color: var(--accent); }
-
 #root {
   height: 100dvh;
-}
-
-dialog,
-[role="dialog"],
-.modal-card,
-.dialog-body {
-  font-family: var(--font-ui);
 }
 
 pre,

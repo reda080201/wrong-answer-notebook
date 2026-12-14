@@ -192,7 +192,16 @@ export default function RealExamSessionView({ session, onChange, onUpdateSession
           {answerSheetOpen && <div className={`real-exam-answer-grid real-exam-answer-grid--${answerSheetLayout}`}>{session.questions.map((question, index) => { const response = responses.get(question.questionNumber); const answered = Boolean(response?.response.trim()); const current = index === safeCurrentQuestionIndex; return <div key={question.id} className={`real-exam-answer-item ${answered ? "is-answered" : "is-unanswered"}${current ? " is-current" : ""}${response?.markedForReview ? " is-marked" : ""}`}><button type="button" className="real-exam-answer-jump" aria-current={current ? "step" : undefined} aria-label={`${question.questionNumber}번 ${answered ? "응답" : "미응답"}${response?.markedForReview ? ", 검토 표시" : ""}${current ? ", 현재 문항" : ""}`} onClick={() => navigateToQuestion(index)}><strong>{question.questionNumber}</strong><span className="real-exam-answer-status-dot" aria-hidden="true" /><span className="real-exam-answer-status-label">{answered ? "응답" : "미응답"}</span>{response?.markedForReview && <em>검토</em>}</button><ExamResponseEditor question={question} response={response} compact disabled={session.status === "submitted" || expired} onChange={(value) => changeResponse(question.questionNumber, { response: value })} /></div>; })}</div>}
         </aside>
       </div>
-      {session.status === "in_progress" && <nav className="real-exam-navigation" aria-label="실전 문항 이동"><button type="button" onClick={() => navigateToQuestion(safeCurrentQuestionIndex - 1)} disabled={safeCurrentQuestionIndex <= 0}>이전</button><span>{safeCurrentQuestionIndex + 1} / {session.questions.length}</span><button type="button" onClick={() => navigateToQuestion(safeCurrentQuestionIndex + 1)} disabled={safeCurrentQuestionIndex >= session.questions.length - 1}>다음</button></nav>}
+      {session.status === "in_progress" && (
+        <nav className="real-exam-navigation" aria-label="실전 문항 이동">
+          <button type="button" onClick={() => navigateToQuestion(safeCurrentQuestionIndex - 1)} disabled={safeCurrentQuestionIndex <= 0}>이전</button>
+          <span className="real-exam-progress">
+            <span aria-hidden="true">{session.questions.length} / {session.questions.length}</span>
+            <span>{safeCurrentQuestionIndex + 1} / {session.questions.length}</span>
+          </span>
+          <button type="button" onClick={() => navigateToQuestion(safeCurrentQuestionIndex + 1)} disabled={safeCurrentQuestionIndex >= session.questions.length - 1}>다음</button>
+        </nav>
+      )}
 
       <Dialog open={submitOpen} onClose={() => setSubmitOpen(false)} title="시험을 제출할까요?" closeDisabled={submitting} busy={submitting} footer={<div className="dialog-footer-actions"><button type="button" className="btn-secondary" onClick={() => setSubmitOpen(false)} disabled={submitting}>계속 풀기</button><button type="button" className="btn-primary" onClick={() => void submit()} disabled={submitting}>제출하고 채점</button></div>}><p>제출하면 답안이 확정되어 이 시험의 응답을 수정할 수 없습니다. 나중에 이어서 풀려면 계속 풀기를 누른 뒤 시험 닫기를 사용하세요.</p><p>전체 {session.questions.length}문항 · 응답 {session.questions.length - unanswered.length}문항 · 미응답 {unanswered.length}문항 · 검토 표시 {marked.length}문항</p>{unanswered.length > 0 && <p role="alert">미응답 {unanswered.length}문항이 있습니다: {unanswered.join(", ")}</p>}</Dialog>
     </section>

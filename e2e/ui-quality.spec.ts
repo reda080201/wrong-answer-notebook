@@ -346,3 +346,85 @@ test("AI chat remains reachable above the original paper focus view", async ({ p
   await expect(chat).toBeVisible();
   await chat.getByRole("textbox", { name: "메시지", exact: true }).click({ timeout: 5000 });
 });
+
+for (const [width, height] of [[800, 600], [1100, 750], [1440, 900]] as const) {
+  test(`settings and question navigation keep their geometry at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const questions = syntheticLifecycleEntry.structuredQuestions.map(question => question.questionNumber === "2" ? {
+      ...question,
+      contentSegments: [
+        ...question.contentSegments,
+        ...Array.from({ length: 30 }, (_, i) => ({ id: `paragraph-${i}`, type: "text", text: `긴 문항의 문단 ${i + 1}` })),
+      ],
+    } : question);
+    await seedBrowserStorage(page, [{
+      ...syntheticLifecycleEntry,
+      structuredQuestions: questions,
+      questionContentSegments: Object.fromEntries(questions.map(question => [question.questionNumber, question.contentSegments])),
+    }]);
+    await page.goto("/");
+    await page.getByRole("button", { name: "설정", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "설정", exact: true });
+    const tabs = settings.getByRole("navigation", { name: "설정 섹션" });
+    const panel = settings.locator(".settings-modal-panel");
+    await expect(tabs.getByRole("button", { name: "일반", exact: true })).toBeVisible();
+    const panelWidth = () => panel.evaluate(el => el.clientWidth);
+    const initialSettingsBox = await settings.boundingBox();
+    const initialPanelWidth = await panelWidth();
+    await expect(panel).toHaveCSS("scrollbar-gutter", "stable");
+    for (const name of ["보기", "AI & 연결", "일반"]) {
+      await tabs.getByRole("button", { name, exact: true }).click();
+      if (name === "AI & 연결") expect(await panel.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+      expect(await panelWidth()).toBe(initialPanelWidth);
+      expect(await settings.boundingBox()).toEqual(initialSettingsBox);
+    }
+    await settings.getByRole("button", { name: "닫기", exact: true }).click();
+
+    await openSyntheticSheet(page);
+    await page.getByRole("button", { name: "문항별", exact: true }).click();
+    await page.getByRole("button", { name: "1번 크게 보기", exact: true }).click();
+    const theater = page.getByRole("dialog", { name: "문제 크게 보기" });
+    const question = theater.locator(".question-theater-question-pane");
+    const solution = theater.locator(".question-theater-solution-pane");
+    const dock = theater.locator(".question-theater-dock");
+    const next = theater.getByRole("button", { name: "다음", exact: true });
+    await expect(question).toHaveCSS("scrollbar-gutter", "stable");
+    const initialQuestionBox = await question.boundingBox();
+    const initialQuestionWidth = await question.evaluate(el => el.clientWidth);
+    const initialDockBox = await dock.boundingBox();
+    await next.click();
+    await expect(theater.getByText("2 / 30", { exact: true })).toBeVisible();
+    expect(await question.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(500);
+    expect(await question.evaluate(el => el.clientWidth)).toBe(initialQuestionWidth);
+    expect(await question.boundingBox()).toEqual(initialQuestionBox);
+
+    await theater.getByRole("button", { name: "해설 보기", exact: true }).click();
+    await expect(solution).toHaveCSS("scrollbar-gutter", "stable");
+    const splitQuestionBox = await question.boundingBox();
+    const splitSolutionBox = await solution.boundingBox();
+    expect(splitSolutionBox).not.toBeNull();
+    await next.click();
+    await expect(theater.getByText("3 / 30", { exact: true })).toBeVisible();
+    expect(await question.boundingBox()).toEqual(splitQuestionBox);
+    expect(await solution.boundingBox()).toEqual(splitSolutionBox);
+    await theater.getByRole("button", { name: "해설 닫기", exact: true }).click();
+    await expect(solution).toHaveCount(0);
+    expect(await question.boundingBox()).toEqual(initialQuestionBox);
+    expect(await dock.boundingBox()).toEqual(initialDockBox);
+    await theater.getByRole("button", { name: "문제 크게 보기 닫기" }).click();
+
+    await page.getByRole("button", { name: "실전 모드", exact: true }).click();
+    await page.getByRole("button", { name: "실전 모드 시작", exact: true }).click();
+    const expandAnswerSheet = page.getByRole("button", { name: "답안지 펼치기", exact: true });
+    if (await expandAnswerSheet.isVisible()) await expandAnswerSheet.click();
+    await page.getByRole("button", { name: /^9번 미응답/ }).click();
+    const realNav = page.getByRole("navigation", { name: "실전 문항 이동" });
+    const previousReal = realNav.getByRole("button", { name: "이전", exact: true });
+    const nextReal = realNav.getByRole("button", { name: "다음", exact: true });
+    await expect(realNav.getByText("9 / 30", { exact: true })).toBeVisible();
+    const buttons = await Promise.all([previousReal.boundingBox(), nextReal.boundingBox()]);
+    await nextReal.click();
+    await expect(realNav.getByText("10 / 30", { exact: true })).toBeVisible();
+    expect(await Promise.all([previousReal.boundingBox(), nextReal.boundingBox()])).toEqual(buttons);
+  });
+}

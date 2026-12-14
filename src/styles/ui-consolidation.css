@@ -67,7 +67,7 @@
 .study-paper--exam .question-body { font-size: 16px; }
 
 @media (max-width: 1100px) {
-  .toolbar { flex-wrap: nowrap; overflow: hidden; }
+  .toolbar { flex-wrap: nowrap; }
   .toolbar .search-input { min-width: 180px; }
   .problem-sheet-primary-controls .detail-search-inline { max-width: 240px; }
   .export-chatgpt-share-panel .export-panel-footer { position: sticky; }
@@ -93,6 +93,7 @@
 
 /* Keep the primary workspace quiet: secondary choices live behind one filter action. */
 .toolbar { position: relative; flex-wrap: wrap; min-width: 0; background: var(--surface); }
+.toolbar .ui-search-field { box-sizing: border-box; height: var(--control-height); }
 .toolbar-filter-button {
   display: inline-flex;
   align-items: center;
@@ -116,8 +117,7 @@
   gap: var(--space-2);
   font: 600 var(--text-ui)/1.4 var(--font-ui);
 }
-.ui-filter-fields :is(input:not([type]), input[type="search"], input[type="number"], input[type="text"], select),
-.ui-filter-fields .ui-search-field {
+.ui-filter-fields :is(input:not([type]), input[type="search"], input[type="number"], input[type="text"], select):not(.ui-search-field input) {
   min-width: 0;
   min-height: var(--control-height);
   border: 1px solid var(--border);
@@ -126,23 +126,15 @@
   color: var(--text);
   font: 400 var(--text-ui)/1.4 var(--font-ui);
 }
-.ui-filter-fields :is(input:not([type]), input[type="search"], input[type="number"], input[type="text"], select) { padding: 0 var(--space-3); }
+.ui-filter-fields :is(input:not([type]), input[type="search"], input[type="number"], input[type="text"], select):not(.ui-search-field input) { padding: 0 var(--space-3); }
 .ui-filter-fields .ui-search-field { padding: 0; }
+.ui-filter-fields .ui-search-field input { padding: 0 var(--space-3); }
 .ui-filter-fields > :is(.btn-primary, .btn-secondary, .btn-ghost) {
   min-height: var(--control-height);
   padding-block: 0;
   font-size: var(--text-ui);
 }
-.ui-filter-fields .ui-search-field input {
-  min-height: 0;
-  align-self: stretch;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  outline: none;
-}
-.ui-filter-fields :is(input, select):not(.ui-search-field input):focus-visible,
-.ui-filter-fields .ui-search-field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-filter-fields :is(input, select):not(.ui-search-field input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .toolbar-filter-panel select { width: 100%; }
 .subject-list-heading { display: flex; align-items: center; justify-content: space-between; min-height: 32px; color: var(--text-muted); font-size: 12px; }
 .subject-drag-handle { visibility: hidden; width: 18px; color: var(--text-muted); }
@@ -180,6 +172,7 @@
 }
 
 .entry-list-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-3); }
+.catalog-question-preview { white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
 .entry-list-placeholder { min-height: 80px; margin-top: var(--space-3); background: var(--surface); border-radius: var(--radius-control); }
 .image-field-preview { min-width: 80px; min-height: 80px; display: grid; place-items: center; }
 .image-field-preview [role="status"] { font-size: 13px; padding: var(--space-2); }
