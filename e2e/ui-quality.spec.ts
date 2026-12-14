@@ -416,6 +416,8 @@ for (const [width, height] of [[800, 600], [1100, 750], [1440, 900]] as const) {
     await page.getByRole("button", { name: "실전 모드", exact: true }).click();
     await page.getByRole("button", { name: "실전 모드 시작", exact: true }).click();
     const expandAnswerSheet = page.getByRole("button", { name: "답안지 펼치기", exact: true });
+    const collapseAnswerSheet = page.getByRole("button", { name: "답안지 접기", exact: true });
+    await expect(expandAnswerSheet.or(collapseAnswerSheet)).toBeVisible();
     if (await expandAnswerSheet.isVisible()) await expandAnswerSheet.click();
     await page.getByRole("button", { name: /^9번 미응답/ }).click();
     const realNav = page.getByRole("navigation", { name: "실전 문항 이동" });
