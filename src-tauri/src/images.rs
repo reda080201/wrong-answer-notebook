@@ -373,6 +373,74 @@ pub(crate) fn get_image_file_path(
 }
 
 #[tauri::command]
+pub(crate) async fn read_image_thumbnail(
+    app: tauri::AppHandle,
+    filename: String,
+) -> Result<String, String> {
+    use base64::Engine;
+    static DECODER: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
+        std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(1)));
+    let path = image_path(&app, &filename)?;
+    let permit = Arc::clone(&DECODER)
+        .acquire_owned()
+        .await
+        .map_err(|err| err.to_string())?;
+    tokio::task::spawn_blocking(move || -> Result<String, String> {
+        let _permit = permit;
+        let root = path
+            .parent()
+            .ok_or("이미지 폴더를 찾을 수 없습니다.")?
+            .canonicalize()
+            .map_err(|err| err.to_string())?;
+        let file = path.canonicalize().map_err(|err| err.to_string())?;
+        if file.parent() != Some(root.as_path()) {
+            return Err("이미지 위치가 저장 폴더 밖입니다.".into());
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(file)
+            .map_err(|err| err.to_string())?
+            .take(MAX_IMPORT_IMAGE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|err| err.to_string())?;
+        if bytes.len() as u64 > MAX_IMPORT_IMAGE_BYTES {
+            return Err("미리보기용 이미지 용량 제한을 넘었습니다.".into());
+        }
+        let cursor = std::io::Cursor::new(bytes.as_slice());
+        let (width, height) = image::ImageReader::new(cursor.clone())
+            .with_guessed_format()
+            .map_err(|err| err.to_string())?
+            .into_dimensions()
+            .map_err(|err| err.to_string())?;
+        if u64::from(width) * u64::from(height) > MAX_IMAGE_PIXELS {
+            return Err("미리보기용 이미지 해상도 제한을 넘었습니다.".into());
+        }
+        let mut reader = image::ImageReader::new(cursor)
+            .with_guessed_format()
+            .map_err(|err| err.to_string())?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
+        limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
+        limits.max_alloc = Some(MAX_IMAGE_DECODED_BYTES);
+        reader.limits(limits);
+        let thumb = reader
+            .decode()
+            .map_err(|err| err.to_string())?
+            .thumbnail(240, 320)
+            .into_rgb8();
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 72)
+            .encode_image(&thumb)
+            .map_err(|err| err.to_string())?;
+        Ok(format!(
+            "data:image/jpeg;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(jpeg)
+        ))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
 pub(crate) fn delete_image(
     app: tauri::AppHandle,
     store: tauri::State<'_, Arc<NotebookStore>>,

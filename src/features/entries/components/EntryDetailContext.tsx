@@ -4,7 +4,7 @@ import type { ResolvedEntryQuestion } from "../../../utils/entryQuestions";
 
 export interface EntryDetailActionGroup {
   onEdit(): void;
-  onDelete(): void;
+  onDelete?(): void;
   onToggleMastered(): void | Promise<void>;
   onToggleDifficult(): void | Promise<void>;
 }

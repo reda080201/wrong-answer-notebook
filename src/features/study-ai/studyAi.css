@@ -135,7 +135,7 @@ body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer
 .ai-message--user .ai-message-content { border-radius: 12px 2px 12px 12px; background: var(--surface-selected); }
 .ai-message small { color: var(--ink-secondary); font-size: var(--text-helper); }
 .ai-message-content pre { font-family: var(--font-mono); }
-.ai-chat-welcome { padding: clamp(12px, 4vh, 38px) 4px 8px; }
+.ai-chat-welcome { padding: var(--space-2) var(--space-1); }
 .ai-chat-welcome h3 { margin: 0 0 6px; font: 650 var(--type-section); }
 .ai-chat-welcome p { max-width: 36ch; margin: 0 0 16px; color: var(--ink-secondary); word-break: keep-all; }
 .ai-prompt-options { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
@@ -169,6 +169,7 @@ body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer
     resize: none;
 }
 .ai-compose-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.study-ai-panel .ai-compose-actions button { min-height: var(--control-height); }
 .ai-compose-actions small { font: var(--type-meta); color: var(--ink-secondary); }
 .study-ai-panel .ai-compose-actions button[type=submit]:hover:not(:disabled) { background: var(--accent-primary-hover); }
 .study-ai-panel--materials .ai-messages, .study-ai-panel--materials .ai-chat-footer { display: none; }
@@ -182,6 +183,11 @@ body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer
 }
 .study-ai-panel--materials .ai-material-list, .study-ai-panel--materials .ai-selected-materials { max-height: none; overflow: visible; }
 .study-ai-panel--materials .ai-composition-card { margin-top: 12px; }
+@media (max-height: 660px) {
+    .ai-messages { padding-block: var(--space-2); }
+    .ai-chat-welcome p { margin-bottom: var(--space-2); }
+    .ai-prompt-options { flex-direction: row; flex-wrap: wrap; }
+}
 @media (max-width: 700px) {
     .study-ai-panel button, .ai-conversation-management summary, .study-ai-panel .ai-material-picker > summary { min-height: 40px; }
     .ai-chat-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }

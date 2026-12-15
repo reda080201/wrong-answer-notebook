@@ -116,7 +116,7 @@ function QuestionBankDetailFields({ item, onClose, onOpenQuestion, onPatchClassi
   ].filter((row): row is [string, string | number] => row !== null) : [];
 
   const content = item && <div className="question-bank-detail">
-      <div className="question-bank-card__chips"><span>{PROBLEM_SOURCE_LABELS[item.source.type]}</span><span>{item.subject}</span>{item.classification.unit && <span>{item.classification.unit}</span>}{item.classification.subunit && <span>{item.classification.subunit}</span>}</div>
+      <div className="question-bank-card__chips" tabIndex={inline ? undefined : -1} data-dialog-initial-focus={inline ? undefined : ""}><span>{PROBLEM_SOURCE_LABELS[item.source.type]}</span><span>{item.subject}</span>{item.classification.unit && <span>{item.classification.unit}</span>}{item.classification.subunit && <span>{item.classification.subunit}</span>}</div>
       {item.presentation?.passage && <section className="exam-passage"><QuestionContentView text={item.presentation.passage} figures={item.presentation.figures} appendUnreferencedFigures={false} /></section>}
       {item.presentation ? <QuestionContentView referencedPassage={item.presentation.passage} {...item.presentation} appendUnreferencedFigures={false} /> : <pre className="question-bank-detail__question"><MathText text={normalizeLegacyMathCommandsForDisplay(item.questionText)} /></pre>}
 
@@ -136,7 +136,7 @@ function QuestionBankDetailFields({ item, onClose, onOpenQuestion, onPatchClassi
         <button type="button" className="btn-secondary" onClick={() => void saveClassification()} disabled={saving}>{saving ? "저장 중..." : conflicts.length ? "내 편집값으로 저장" : "분류 저장"}</button>
         </div>}
       </section>}
-      <footer className="dialog-actions"><button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>닫기</button><button type="button" onClick={() => { onOpenQuestion(item); onClose(); }} disabled={saving}>문제 열기</button></footer>
+      <footer className="dialog-actions"><button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>닫기</button><button type="button" className="btn-primary" onClick={() => { onOpenQuestion(item); onClose(); }} disabled={saving}>문제 열기</button></footer>
     </div>;
   if (inline) return content ? <aside className="question-bank-inspector" aria-label="문항 검사기">{content}</aside> : null;
   return <Dialog open={Boolean(item)} onClose={onClose} title={item ? `${item.entryTitle} ${item.questionNumber}번` : "문항 상세"} ariaLabel="문제 은행 문항 상세" closeDisabled={saving} busy={saving}>{content}</Dialog>;

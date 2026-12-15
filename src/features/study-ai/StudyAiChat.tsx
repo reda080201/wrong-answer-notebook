@@ -68,6 +68,8 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const followLatest = useRef(true);
     const scroll = useRef<HTMLDivElement>(null);
+    const [transcriptWindow, setTranscriptWindow] = useState({ id: "", limit: 32 });
+    const transcriptAnchor = useRef<{ height: number; top: number } | null>(null);
     const active = store.conversations.find(c => c.id === activeId);
     const selection = useStudySelection();
     const protection = useRealExamProtection();
@@ -171,7 +173,22 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         if (open)
             inputRef.current?.focus();
     }, [open]);
-    useLayoutEffect(() => { followLatest.current = true; }, [activeId, open]);
+    const visibleMessageLimit = transcriptWindow.id === activeId ? transcriptWindow.limit : 32;
+    const revealEarlierMessages = () => {
+        const list = scroll.current;
+        if (list) transcriptAnchor.current = { height: list.scrollHeight, top: list.scrollTop };
+        followLatest.current = false;
+        setTranscriptWindow({ id: activeId, limit: visibleMessageLimit + 32 });
+    };
+    useLayoutEffect(() => { followLatest.current = true; transcriptAnchor.current = null; }, [activeId, open]);
+    useLayoutEffect(() => {
+        const list = scroll.current;
+        const anchor = transcriptAnchor.current;
+        if (list && anchor) {
+            list.scrollTop = anchor.top + list.scrollHeight - anchor.height;
+            transcriptAnchor.current = null;
+        }
+    }, [visibleMessageLimit]);
     useLayoutEffect(() => {
         if (open && !materialsOpen && followLatest.current && scroll.current)
             scroll.current.scrollTo({ top: scroll.current.scrollHeight });
@@ -405,7 +422,8 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         <button type="button" key={question} onClick={() => { setInput(question); inputRef.current?.focus(); }}>{question}</button>
       )}</div>}
     </div>}
-    {active?.messages.map(m => {
+    {active && active.messages.length > visibleMessageLimit && <button type="button" onClick={revealEarlierMessages}>이전 대화 더 보기</button>}
+    {active?.messages.slice(-visibleMessageLimit).map(m => {
         const responding = busy && m.role === "assistant" && m.id === active.messages.at(-1)?.id;
         const hiddenByExam = (protection.unavailable || blockedIds.size > 0) &&
             [...active.materials, ...(active.contexts?.find(ctx => ctx.id === m.contextId)?.materials ?? [])]

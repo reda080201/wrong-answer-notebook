@@ -1,3 +1,4 @@
+import NotebookCatalogRows from "./NotebookCatalogRows";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { writeUiStorageJson } from "../services/uiStorage";
 import QuickConceptPanel from "./QuickConceptPanel";
@@ -87,6 +88,8 @@ export default function EntryListPane({
   const [conceptCreateOpen, setConceptCreateOpen] = useState(false);
   const [favoriteSavingId, setFavoriteSavingId] = useState<string | null>(null);
   const [favoriteErrorId, setFavoriteErrorId] = useState<string | null>(null);
+  const activeResize = useRef<AbortController | null>(null);
+  useEffect(() => () => activeResize.current?.abort(), [collapsed]);
   const importantQuestions = useMemo(
     () =>
       entries
@@ -152,17 +155,20 @@ export default function EntryListPane({
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
+    activeResize.current?.abort();
+    const resize = new AbortController();
+    activeResize.current = resize;
     const startX = event.clientX;
     const startWidth = width;
     const move = (moveEvent: PointerEvent) => onWidthChange?.(startWidth + moveEvent.clientX - startX);
     const stop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
+      resize.abort();
+      activeResize.current = null;
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop, { once: true });
-    window.addEventListener("pointercancel", stop, { once: true });
+    window.addEventListener("pointermove", move, { signal: resize.signal });
+    window.addEventListener("pointerup", stop, { signal: resize.signal });
+    window.addEventListener("pointercancel", stop, { signal: resize.signal });
+    window.addEventListener("blur", stop, { signal: resize.signal });
   };
 
   if (collapsed) {
@@ -311,15 +317,7 @@ export default function EntryListPane({
             {catalog.error && <div className="list-empty" role="alert"><p>{catalog.error}</p><button type="button" onClick={catalog.retry}>다시 불러오기</button></div>}
             {!catalog.page && !catalog.error && <div className="list-empty" role="status">자료 목록을 불러오는 중…</div>}
             {catalog.page?.items.length === 0 && <div className="list-empty">표시할 자료가 없습니다.</div>}
-            {catalog.page?.items.map((item, index) => (
-              <article className={`entry-card${selectedId === item.id ? " selected" : ""}`} key={`${item.id}:${index}`}>
-                <button type="button" className="entry-card__main" onClick={() => setSelectedId(item.id)}
-                  aria-current={selectedId === item.id ? "page" : undefined}>
-                  <span className="entry-card-subject">{item.subject}</span>
-                  <p className="entry-card-question">{item.title}</p>
-                </button>
-              </article>
-            ))}
+            {catalog.page && <NotebookCatalogRows key={listKey} items={catalog.page.items} selectedId={selectedId} onSelect={selectEntry} />}
             {catalog.page && catalog.page.items.length < catalog.page.total && <div className="entry-list-pagination">
               <button type="button" className="btn-secondary" onClick={catalog.onMore} disabled={catalog.loadingMore}>
                 {catalog.loadingMore ? "불러오는 중…" : `더 보기 (${catalog.page.items.length} / ${catalog.page.total})`}

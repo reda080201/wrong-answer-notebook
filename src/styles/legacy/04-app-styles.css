@@ -53,7 +53,7 @@
 }
 
 .memo-toolbar-hint {
-  font-size: 0.72rem;
+  font-size: var(--text-caption);
   color: var(--text-muted);
   margin-left: auto;
 }
@@ -125,7 +125,7 @@
 
 /* Entry kind, difficult, multi-explanation form */
 .kind-badge {
-  font-size: 0.68rem;
+  font-size: var(--text-caption);
   font-weight: 700;
   padding: 0.2rem 0.45rem;
   border-radius: 6px;
@@ -153,7 +153,7 @@
 }
 
 .entry-mini-badge {
-  font-size: 0.65rem;
+  font-size: var(--text-caption);
   font-weight: 700;
   padding: 0.15rem 0.35rem;
   border-radius: 4px;
@@ -448,7 +448,7 @@
 }
 
 .difficulty-badge {
-  font-size: 0.68rem;
+  font-size: var(--text-caption);
   font-weight: 700;
   padding: 0.2rem 0.45rem;
   border-radius: 6px;

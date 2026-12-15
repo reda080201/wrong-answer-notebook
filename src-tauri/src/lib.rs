@@ -12,7 +12,9 @@ mod notebook_catalog;
 mod notebook_db;
 mod notebook_store;
 mod original_documents;
+mod question_catalog;
 mod question_search_index;
+mod scoped_notebook;
 mod storage;
 
 pub use dev_storage_bridge::run_dev_storage_bridge;
@@ -195,6 +197,111 @@ async fn preview_notebook_entry(
 ) -> Result<Option<notebook_catalog::EntryPreview>, String> {
     let store = Arc::clone(store.inner());
     tokio::task::spawn_blocking(move || notebook_catalog::entry_preview(&store, &entry_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn read_notebook_entry(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_id: String,
+) -> Result<Option<WrongAnswerEntry>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || question_catalog::entry(&store, &entry_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn browse_notebook_questions(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    groups: Vec<Vec<question_catalog::Term>>,
+    subject: Option<String>,
+    offset: usize,
+    limit: usize,
+    filters: Option<question_catalog::Filters>,
+) -> Result<question_catalog::QuestionPage, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || match filters {
+        Some(filters) => {
+            question_catalog::page_filtered(&store, groups, subject, offset, limit, filters)
+        }
+        None => question_catalog::page(&store, groups, subject, offset, limit),
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn read_entry_for_edit(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_id: String,
+) -> Result<scoped_notebook::EntryForEdit, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || scoped_notebook::edit_snapshot(&store, &entry_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn save_scoped_entry(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    revision: String,
+    patch: notebook_db::EntryPatch,
+) -> Result<Option<String>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        notebook_db::patch_entries_with_guard(&store, &revision, vec![patch], true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn read_entry_exam_sessions(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_id: String,
+) -> Result<Vec<serde_json::Value>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || scoped_notebook::read_sessions(&store, &entry_id, true))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn read_exam_history(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_id: String,
+    offset: usize,
+) -> Result<scoped_notebook::HistoryPage, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || scoped_notebook::exam_history(&store, &entry_id, offset))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn read_exam_result(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_id: String,
+    session_id: String,
+) -> Result<serde_json::Value, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        scoped_notebook::exam_result(&store, &entry_id, &session_id)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn submit_scoped_exam(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    input: exam_submission::ExamSubmissionTransactionInput,
+    expected: Option<String>,
+) -> Result<exam_submission::ExamSubmissionTransactionResult, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || scoped_notebook::submit(&store, input, expected))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1416,6 +1523,14 @@ pub fn run() {
             list_notebook_entries,
             browse_notebook_entries,
             preview_notebook_entry,
+            read_notebook_entry,
+            browse_notebook_questions,
+            read_entry_for_edit,
+            save_scoped_entry,
+            read_entry_exam_sessions,
+            read_exam_history,
+            read_exam_result,
+            submit_scoped_exam,
             load_notebook_entry,
             patch_notebook_entries,
             question_search_index::build_question_search_index,
@@ -1470,6 +1585,7 @@ pub fn run() {
             images::save_image_from_dialog,
             images::save_images_from_dialog,
             images::get_image_file_path,
+            images::read_image_thumbnail,
             images::delete_image,
             backup::create_backup_zip,
             backup::create_auto_backup,

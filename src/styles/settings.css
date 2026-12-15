@@ -140,7 +140,19 @@
   font-weight: 650;
 }
 
-.settings-modal-panel .theme-btn:disabled { color: var(--text-muted); }
+.settings-modal-panel .theme-btn:disabled { border-color: var(--border); background: var(--surface-muted); color: var(--text-muted); }
+.settings-modal-panel .theme-btn.active:disabled { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+
+.settings-modal-panel .form-hint { margin: 0 0 var(--space-3); font-size: var(--text-helper); }
+.settings-modal-panel .theme-options + .form-hint { margin-top: var(--space-2); }
+.settings-modal-panel .theme-options + .settings-label { margin-top: var(--space-4); }
+
+.settings-modal-panel :is(select, input:not([type="checkbox"], [type="radio"], [type="file"])) {
+  min-height: var(--control-height);
+  padding-block: var(--space-2);
+  border-radius: var(--radius-control);
+  font-size: var(--text-ui);
+}
 
 .template-edit-form {
   display: grid;

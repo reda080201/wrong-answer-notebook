@@ -60,9 +60,12 @@ impl QuestionSearchIndex {
         generation: String,
         fields: Vec<IndexedField>,
     ) -> Result<(), String> {
-        let mut conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
+        // An empty filename lets SQLite create and clean up a temporary database.
+        let mut conn = Connection::open("").map_err(|e| e.to_string())?;
         conn.execute_batch(
-            "CREATE VIRTUAL TABLE searchable USING fts5(
+            "PRAGMA cache_size = -2048;
+              PRAGMA temp_store = FILE;
+              CREATE VIRTUAL TABLE searchable USING fts5(
                 id UNINDEXED, field UNINDEXED, text, initials, tokenize='trigram'
             );",
         )

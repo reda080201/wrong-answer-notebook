@@ -346,7 +346,7 @@
 }
 
 .subject-badge {
-  font-size: 0.7rem;
+  font-size: var(--text-caption);
   font-weight: 600;
   padding: 0.2rem 0.5rem;
   border-radius: 6px;
@@ -355,7 +355,7 @@
 }
 
 .mastered-badge {
-  font-size: 0.65rem;
+  font-size: var(--text-caption);
   color: var(--success);
   font-weight: 600;
 }
@@ -436,8 +436,8 @@
   padding: 0.25rem 0.5rem;
   border-radius: 5px;
   color: var(--text-muted);
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: var(--text-caption);
+  font-weight: 650;
 }
 
 .sheet-layout-toggle button.active {

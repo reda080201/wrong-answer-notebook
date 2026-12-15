@@ -1,3 +1,4 @@
+.original-page-thumbnail-preview { display: block; min-height: 30px; }
 .original-page-reader { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; height: 100%; background: var(--surface); }
 .original-page-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .original-page-toolbar button { min-height: 34px; padding: 4px 8px; }

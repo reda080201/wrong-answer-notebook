@@ -1,7 +1,7 @@
 .question-bank-view { min-width: 0; flex: 1; padding: var(--space-6); overflow: auto; overflow-x: hidden; background: var(--bg); }
 .question-bank-view__header, .question-bank-filter-search, .question-bank-card__main > header, .question-bank-card__main > footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .question-bank-view__header { margin-bottom: var(--space-4); }
-.question-bank-view__header h2 { margin: 0; font-size: 22px; }
+.question-bank-view__header h2 { margin: 0; font: 650 var(--type-page); }
 .question-bank-view__header p { margin: var(--space-1) 0 0; color: var(--text-muted); }
 .question-bank-view__header > strong { font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .question-bank-availability { margin: 0 0 var(--space-4); color: var(--text-muted); font-size: var(--text-ui); }
@@ -31,9 +31,9 @@
 .question-bank-card__detail { position: absolute; right: 8px; top: 50%; display: grid; place-items: center; width: 40px; height: 40px; transform: translateY(-50%); border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--accent); cursor: pointer; white-space: nowrap; }
 .question-bank-card__detail:hover, .question-bank-card__detail:focus-visible { border-color: var(--border); background: var(--surface-hover); }
 .question-bank-card.is-selected { box-shadow: inset 3px 0 0 var(--accent); background: var(--surface-hover); }
-.question-bank-detail { display: grid; gap: var(--space-4); min-width: min(640px, 80vw); }
+.question-bank-detail { display: grid; gap: var(--space-4); min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 .question-bank-inspector { min-width: 0; max-height: calc(100dvh - 220px); overflow: auto; padding: var(--space-4); border-left: 1px solid var(--border); background: var(--surface); }
-.question-bank-inspector .question-bank-detail { min-width: 0; }
+.question-bank-detail > * { min-width: 0; }
 .question-bank-detail-mobile { display: none; }
 .question-bank-detail__question { margin: 0; padding: var(--space-3); white-space: pre-wrap; font: inherit; line-height: 1.6; background: var(--surface-soft); border: 1px solid var(--border); }
 .question-bank-classification-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: var(--control-height); padding: 0 var(--space-2); border: 1px solid var(--border); background: var(--surface); color: inherit; text-align: left; cursor: pointer; }

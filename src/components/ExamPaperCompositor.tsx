@@ -9,6 +9,7 @@ interface Props {
   navigation?: PaperNavigationMode; title?: string; subject?: string; minutes?: number;
   showHeader?: boolean; showPageNumbers?: boolean;
   measurementKey?: string;
+  windowHorizontalPages?: boolean;
   currentQuestionNumber?: string; onQuestionChange?(number: string): void;
 }
 const INTERACTIVE_PAPER_TARGETS = "button, a[href], input, textarea, select, summary, [contenteditable], [role='button'], [role='radio'], [role='checkbox'], [role='option'], [role='listbox'], [role='menu'], [role='dialog']";
@@ -20,17 +21,18 @@ export function isInteractivePaperTarget(target: EventTarget | null): boolean {
 export function ownsPresentationNavigation(paperPresentation?: "a4" | "two-question", paperNavigation?: PaperNavigationMode): boolean {
   return paperPresentation === "two-question" || paperNavigation === "horizontal-pages";
 }
-export default function ExamPaperCompositor({ enabled, children, items: suppliedItems, layout = "columns", navigation = "vertical-pages", title = "문제지", subject, minutes, showHeader = true, showPageNumbers = true, currentQuestionNumber, onQuestionChange, measurementKey }: Props) {
+export default function ExamPaperCompositor({ enabled, children, items: suppliedItems, layout = "columns", navigation = "vertical-pages", title = "문제지", subject, minutes, showHeader = true, showPageNumbers = true, currentQuestionNumber, onQuestionChange, measurementKey, windowHorizontalPages = false }: Props) {
   const items = useMemo<ExamPaperItem[]>(() => suppliedItems ?? Children.toArray(children).map((node, index) => ({ id: `item-${index}`, node })), [children, suppliedItems]);
   const root = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const [measurements, setMeasurements] = useState(() => ({ narrow: new Map<string, number>(), wide: new Map<string, number>() }));
+  const [measurements, setMeasurements] = useState(() => ({ key: "", narrow: new Map<string, number>(), wide: new Map<string, number>() }));
   const measurementSnapshot = useRef(measurements);
   const synchronizeObservedItems = useRef<(() => void) | null>(null);
   const lastNavigation = useRef<string | null>(null);
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const number = currentQuestionNumber ?? selected ?? items[0]?.questionNumber ?? items[0]?.id;
   const structuralMeasurementKey = measurementKey ?? items.map(item => `${item.id}:${item.questionNumber ?? ""}:${item.groupId ?? ""}`).join("|");
+  const measurementVersion = JSON.stringify([layout, structuralMeasurementKey]);
   const pages = useMemo(() => paginatePaper(items, measurements.narrow, measurements.wide, layout === "single" ? 1 : 2, showHeader ? 108 : 0), [items, measurements, layout, showHeader]);
   const pageIndex = Math.max(0, pages.findIndex(page => page.questionNumbers.includes(number ?? "")));
   useLayoutEffect(() => {
@@ -40,7 +42,7 @@ export default function ExamPaperCompositor({ enabled, children, items: supplied
     const markReady = (ready: boolean): void => {
       // Image intrinsic size can change before its load/ResizeObserver callback.
       // A committed model must cover the currently visible canonical boxes.
-      if (ready && [...container.querySelectorAll<HTMLElement>("[data-paper-item]")].some(item => !item.closest("[hidden]") && item.offsetHeight > Number(item.dataset.paperMeasuredHeight ?? 0) + 1)) {
+      if (ready && [...container.querySelectorAll<HTMLElement>("[data-paper-item]:not([data-paper-window-empty])")].some(item => !item.closest("[hidden]") && item.offsetHeight > Number(item.dataset.paperMeasuredHeight ?? 0) + 1)) {
         schedule();
         return;
       }
@@ -50,15 +52,20 @@ export default function ExamPaperCompositor({ enabled, children, items: supplied
     // DOM clones do not mount another React editor, image subscription, or target ID.
     const measure = () => {
       if (cancelled) return;
-      const next = { narrow: new Map<string, number>(), wide: new Map<string, number>() };
       const previous = measurementSnapshot.current;
+      const sameStructure = previous.key === measurementVersion;
+      const next = {
+        key: measurementVersion,
+        narrow: new Map(sameStructure ? previous.narrow : undefined),
+        wide: new Map(sameStructure ? previous.wide : undefined),
+      };
       const host = container.ownerDocument.createElement("div");
       host.className = "exam-paper-measure";
       host.inert = true;
       host.setAttribute("aria-hidden", "true");
       container.append(host);
       const samples: Array<{ id: string; item: HTMLElement; clone: HTMLElement; mediaPending: boolean }> = [];
-      for (const item of container.querySelectorAll<HTMLElement>("[data-paper-item]")) {
+      for (const item of container.querySelectorAll<HTMLElement>("[data-paper-item]:not([data-paper-window-empty])")) {
         const id = item.dataset.paperItem!;
         const clone = item.cloneNode(true) as HTMLElement;
         clone.removeAttribute("data-paper-item");
@@ -97,7 +104,7 @@ export default function ExamPaperCompositor({ enabled, children, items: supplied
       // events remeasure the current nodes rather than keeping the whole paper busy.
       const visiblePlaceholder = [...container.querySelectorAll('[data-paper-item] [data-image-loading="true"]')].some(element => !element.closest("[hidden]"));
       const ready = !visiblePlaceholder && container.ownerDocument.fonts?.status !== "loading" && [...container.querySelectorAll<HTMLImageElement>("[data-paper-item] img")].every(image => image.complete || image.loading === "lazy");
-      const unchanged = (["narrow", "wide"] as const).every(key => previous[key].size === next[key].size && [...next[key]].every(([id, height]) => previous[key].get(id) === height));
+      const unchanged = sameStructure && (["narrow", "wide"] as const).every(key => previous[key].size === next[key].size && [...next[key]].every(([id, height]) => previous[key].get(id) === height));
       measuredReady = ready;
       if (unchanged) markReady(ready);
       else {
@@ -117,7 +124,7 @@ export default function ExamPaperCompositor({ enabled, children, items: supplied
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
     let observed = new Set<Element>();
     const synchronize = () => {
-      const current = new Set(container.querySelectorAll<HTMLElement>("[data-paper-item]"));
+      const current = new Set(container.querySelectorAll<HTMLElement>("[data-paper-item]:not([data-paper-window-empty])"));
       if (current.size === observed.size && [...current].every(element => observed.has(element))) { markReady(measuredReady); return; }
       // Pagination can move React items to a different page/column, replacing
       // their DOM nodes. Watching the removed nodes misses later font/image growth.
@@ -151,7 +158,7 @@ export default function ExamPaperCompositor({ enabled, children, items: supplied
       fonts?.removeEventListener("loadingdone", schedule);
       fonts?.removeEventListener("loadingerror", schedule);
     };
-  }, [enabled, layout, structuralMeasurementKey]);
+  }, [enabled, layout, measurementVersion]);
   // Rebind after every React commit, including commits caused by new measurements.
   useLayoutEffect(() => { synchronizeObservedItems.current?.(); });
   useLayoutEffect(() => {
@@ -188,6 +195,8 @@ export default function ExamPaperCompositor({ enabled, children, items: supplied
   const controls = (position: string) => <nav className="exam-paper-pager__navigation" aria-label={`시험지 페이지 ${position} 이동`}><button type="button" onClick={() => go(pageIndex - 1)} disabled={pageIndex === 0}>이전 페이지</button><span aria-live="polite">{pageIndex + 1} / {pages.length}</span><button type="button" onClick={() => go(pageIndex + 1)} disabled={pageIndex === pages.length - 1}>다음 페이지</button></nav>;
   if (!enabled) return <>{items.map(item => <div key={item.id}>{item.node}</div>)}</>;
   const byId = new Map(items.map(item => [item.id, item]));
+  const windowed = windowHorizontalPages && navigation === "horizontal-pages" &&
+    measurements.key === measurementVersion && measurements.narrow.size === items.length;
   return <div ref={root} className={`exam-paper-reader exam-paper-reader--${navigation}`} data-layout={layout} data-paper-layout-state="pending"
     onKeyDown={event => {
       if (navigation !== "horizontal-pages" || event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || isInteractivePaperTarget(event.target)) return;
@@ -200,7 +209,7 @@ export default function ExamPaperCompositor({ enabled, children, items: supplied
       {pages.map((page, index) => <section key={page.id} className={`exam-paper-page${page.oversized ? " exam-paper-page--oversized" : ""}${page.fullWidth ? " exam-paper-page--full" : ""}`} data-paper-page={index + 1} hidden={navigation === "horizontal-pages" && index !== pageIndex} aria-label={`시험지 ${index + 1}페이지`}>
         {showHeader && index === 0 && <header className="exam-paper-title"><p>{subject || "시험"} 영역 · {items.length}문항{minutes ? ` · ${minutes}분` : ""}</p><h2>{title}</h2><div>성명 __________ 수험번호 __________</div></header>}
         <div className="exam-paper-page__columns" style={{ gridTemplateColumns: page.columns.length === 2 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)" }}>
-          {page.columns.map((column, columnIndex) => <div key={columnIndex} className="exam-paper-page__column">{column?.items.map(item => <div key={item.id} tabIndex={-1} data-paper-item={item.id} data-paper-number={item.questionNumber ?? item.id} aria-current={(item.questionNumber ?? item.id) === number ? "step" : undefined} className="exam-paper-page__item" data-paper-measured-height={(page.fullWidth ? measurements.wide : measurements.narrow).get(item.id)} onFocus={() => { setSelected(item.questionNumber ?? item.id); onQuestionChange?.(item.questionNumber ?? item.id); }}>{byId.get(item.id)?.node}</div>)}</div>)}
+          {page.columns.map((column, columnIndex) => <div key={columnIndex} className="exam-paper-page__column">{column?.items.map(item => <div key={item.id} tabIndex={-1} data-paper-window-empty={windowed && Math.abs(index - pageIndex) > 1 ? "" : undefined} data-paper-item={item.id} data-paper-number={item.questionNumber ?? item.id} aria-current={(item.questionNumber ?? item.id) === number ? "step" : undefined} className="exam-paper-page__item" data-paper-measured-height={(page.fullWidth ? measurements.wide : measurements.narrow).get(item.id)} onFocus={() => { setSelected(item.questionNumber ?? item.id); onQuestionChange?.(item.questionNumber ?? item.id); }}>{!windowed || Math.abs(index - pageIndex) <= 1 ? byId.get(item.id)?.node : null}</div>)}</div>)}
         </div>{showPageNumbers && <footer className="exam-paper-page__number">{index + 1} / {pages.length}</footer>}
       </section>)}
     </div>{navigation === "horizontal-pages" && controls("하단")}

@@ -5,6 +5,7 @@ import SearchField from "../../../shared/ui/SearchField";
 
 interface QuestionBankFilterBarProps {
   items: QuestionBankItem[];
+  facets?: Partial<Record<"subjects" | "units" | "subunits" | "concepts" | "years" | "tags", string[]>>;
   filters: QuestionBankFilters;
   onChange: (patch: Partial<QuestionBankFilters>) => void;
   disabled?: boolean;
@@ -22,13 +23,14 @@ function NumberFilter({ label, value, onChange, disabled = false }: { label: str
   return <label className="question-bank-filter question-bank-filter--number"><span>{label}</span><input type="number" min="1" max="100" disabled={disabled} value={value ?? ""} onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value ? Math.max(1, Math.min(100, Number(event.target.value))) : null)} placeholder="제한 없음" /></label>;
 }
 
-export default function QuestionBankFilterBar({ items, filters, onChange, disabled = false }: QuestionBankFilterBarProps) {
-  const subjects = values(items, (item) => item.subject);
-  const units = values(items, (item) => item.classification.unit);
-  const subunits = values(items, (item) => item.classification.subunit);
-  const concepts = [...new Set(items.flatMap((item) => item.classification.concepts ?? []))].sort((a, b) => a.localeCompare(b, "ko"));
-  const years = values(items, (item) => item.source.examYear ? String(item.source.examYear) : undefined);
-  const tags = [...new Set(items.flatMap((item) => item.classification.tags ?? []))].sort((a, b) => a.localeCompare(b, "ko"));
+export default function QuestionBankFilterBar({ items, facets, filters, onChange, disabled = false }: QuestionBankFilterBarProps) {
+  const withSelected = (options: string[], selected: string) => [...new Set([...options, ...(selected === "all" ? [] : [selected])])];
+  const subjects = withSelected(facets?.subjects ?? values(items, (item) => item.subject), filters.subject);
+  const units = withSelected(facets?.units ?? values(items, (item) => item.classification.unit), filters.unit);
+  const subunits = withSelected(facets?.subunits ?? values(items, (item) => item.classification.subunit), filters.subunit);
+  const concepts = withSelected(facets?.concepts ?? [...new Set(items.flatMap((item) => item.classification.concepts ?? []))].sort((a, b) => a.localeCompare(b, "ko")), filters.concept);
+  const years = withSelected(facets?.years ?? values(items, (item) => item.source.examYear ? String(item.source.examYear) : undefined), filters.year);
+  const tags = withSelected(facets?.tags ?? [...new Set(items.flatMap((item) => item.classification.tags ?? []))].sort((a, b) => a.localeCompare(b, "ko")), filters.tag);
 
   return <section className="question-bank-filters ui-filter-fields" aria-label="문제 은행 필터">
     <div className="question-bank-filter-search"><SearchField value={filters.search} onChange={(search) => onChange({ search })} placeholder="문제, 단원, 개념, 출처 검색" ariaLabel="문제 은행 검색" /></div>

@@ -251,7 +251,7 @@
 }
 
 .subject-hint {
-  font-size: 0.68rem;
+  font-size: var(--text-caption);
   color: var(--text-muted);
   margin-top: 0.5rem;
   line-height: 1.4;

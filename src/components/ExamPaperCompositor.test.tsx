@@ -13,6 +13,22 @@ function item(id: string): ExamPaperItem {
 }
 
 describe("ExamPaperCompositor", () => {
+  it("remounts distant horizontal pages as they approach without changing their composition", () => {
+    HTMLElement.prototype.getBoundingClientRect = vi.fn(() => ({ width: 339, height: 400, top: 0, left: 0, right: 339, bottom: 400, x: 0, y: 0, toJSON: () => ({}) }));
+    const items = Array.from({ length: 20 }, (_, i) => item(`문항 ${i + 1}`));
+    const { container } = render(<ExamPaperCompositor enabled items={items} navigation="horizontal-pages" windowHorizontalPages />);
+    const pages = container.querySelectorAll("[data-paper-page]");
+    expect(pages.length).toBeGreaterThan(3);
+    const numberOfItems = (page: Element) => page.querySelectorAll("[data-paper-item]").length;
+    const mountedItems = (page: Element) => page.querySelectorAll("[data-paper-item] > article").length;
+    expect(mountedItems(pages[2])).toBe(0);
+    const next = within(screen.getByRole("navigation", { name: "시험지 페이지 상단 이동" })).getByRole("button", { name: "다음 페이지" });
+    fireEvent.click(next);
+    expect(mountedItems(pages[2])).toBe(numberOfItems(pages[2]));
+    fireEvent.click(next);
+    expect(mountedItems(pages[0])).toBe(0);
+    expect(screen.getByLabelText("시험지 3페이지")).toBeVisible();
+  });
   it("turns actual pages and preserves their composition when switching direction", () => {
     HTMLElement.prototype.getBoundingClientRect = vi.fn(() => ({ width: 339, height: 400, top: 0, left: 0, right: 339, bottom: 400, x: 0, y: 0, toJSON: () => ({}) }));
     const items = Array.from({ length: 10 }, (_, index) => item(String(index + 1)));

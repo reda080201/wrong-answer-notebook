@@ -23,6 +23,24 @@ async function openMaterials() {
 }
 async function send(text: string) { fireEvent.change(screen.getByLabelText("메시지"), { target: { value: text } }); fireEvent.click(screen.getByRole("button", { name: "전송" })); await waitFor(() => expect(screen.getAllByText("AI 답변").length).toBeGreaterThan(0)); }
 describe("study AI chat integration", () => {
+    it("renders the recent portion of an existing conversation and reveals earlier messages on request", async () => {
+        const messages = Array.from({ length: 40 }, (_, i) => ({
+            id: `history-${i}`, role: i % 2 === 0 ? "user" : "assistant",
+            text: `보관 메시지 ${i + 1}`, contextId: "ctx", status: "complete",
+        }));
+        localStorage.setItem(AI_STUDY_STORAGE_KEY, JSON.stringify({ version: 1, conversations: [{
+            id: "history", title: "긴 대화", contextId: "ctx", updatedAt: "2026-01-01",
+            materials: [], sharing: DEFAULT_AI_SHARING, messages,
+        }] }));
+        render(<StudyAiChat {...props} />);
+        await open();
+        expect(screen.getByText("보관 메시지 40", { exact: true })).toBeInTheDocument();
+        expect(screen.queryByText("보관 메시지 1", { exact: true })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "이전 대화 더 보기" }));
+        expect(screen.getByText("보관 메시지 1", { exact: true })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "이전 대화 더 보기" })).not.toBeInTheDocument();
+        expect(JSON.parse(localStorage.getItem(AI_STUDY_STORAGE_KEY)!).conversations[0].messages).toHaveLength(40);
+    });
     it("lets the learner edit a suggested question and finish Korean composition before sending", async () => {
         render(<StudyAiChat {...props} />);
         await open();

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { WrongAnswerEntry } from "../../../types";
 import QuestionBankView from "./QuestionBankView";
@@ -33,7 +33,7 @@ describe("QuestionBankView", () => {
     expect(onOpenQuestion).toHaveBeenCalledWith(expect.objectContaining({ entryId: "sheet", questionNumber: "1" }));
   });
 
-  it("renders 30 questions at a time, appends another 30, and resets after search", () => {
+  it("renders 30 questions at a time, appends another 30, and resets after search", async () => {
     const manyQuestions: WrongAnswerEntry = {
       ...entry,
       id: "large-sheet",
@@ -51,7 +51,7 @@ describe("QuestionBankView", () => {
     expect(container.querySelector('.question-bank-card[aria-current="true"]')).toHaveTextContent("1번");
 
     fireEvent.change(screen.getByLabelText("문제 은행 빠른 검색"), { target: { value: "항목내용 65" } });
-    expect(screen.getAllByRole("button", { name: /문항 미리보기/ })).toHaveLength(1);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /문항 미리보기/ })).toHaveLength(1));
     expect(screen.queryByRole("button", { name: /더 보기/ })).not.toBeInTheDocument();
   });
 

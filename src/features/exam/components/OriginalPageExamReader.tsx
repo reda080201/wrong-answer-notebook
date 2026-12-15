@@ -1,3 +1,4 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { prefersCompactExamLayout } from "../services/examLayout";
 import type { QuestionSolutionHotspot } from "../../../types";
@@ -21,6 +22,24 @@ interface Props {
   onChangePage(filename: string): void;
 }
 
+function PageThumbnail({ filename, label }: { filename: string; label: string }) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [preview, setPreview] = useState("");
+  useEffect(() => {
+    const element = anchor.current;
+    if (!element) return;
+    let current = true;
+    const load = () => { void invoke<string>("read_image_thumbnail", { filename }).then(url => { if (current) setPreview(url); }).catch(() => undefined); };
+    if (typeof IntersectionObserver === "undefined") { load(); return () => { current = false; }; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); load(); }
+    }, { rootMargin: "48px" });
+    observer.observe(element);
+    return () => { current = false; observer.disconnect(); };
+  }, [filename]);
+  return <span ref={anchor} className="original-page-thumbnail-preview">{preview && <img src={preview} alt={label} />}</span>;
+}
+
 const clampZoom = (zoom: number) => Math.min(2.5, Math.max(0.2, zoom));
 
 type ZoomState = { mode: "width" | "page" | "manual"; value: number };
@@ -40,6 +59,8 @@ function initialZoomState(preferenceKey?: string): ZoomState {
 export default function OriginalPageExamReader({ preferenceKey, extraTools, filenames, selectedFilenames, currentFilename, emptyMessage, onSelectPages, onChangePage, hotspots = [], onOpenSolution, questionLabels = {} }: Props) {
   const toolsId = useId();
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [selectionOpen, setSelectionOpen] = useState(false);
+  const desktop = isTauri();
   const [overlapChoices, setOverlapChoices] = useState<QuestionSolutionHotspot[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [zoomState, setZoomState] = useState<ZoomState>(() => initialZoomState(preferenceKey));
@@ -53,6 +74,7 @@ export default function OriginalPageExamReader({ preferenceKey, extraTools, file
   const selectedSet = useMemo(() => new Set(selectedFilenames ?? filenames), [filenames, selectedFilenames]);
   const visiblePages = useMemo(() => filenames.filter((filename) => selectedSet.has(filename)), [filenames, selectedSet]);
   const activeFilename = currentFilename === "" ? undefined : visiblePages.includes(currentFilename ?? "") ? currentFilename! : visiblePages[0];
+  const requestedFiles = useMemo(() => desktop ? (activeFilename ? [activeFilename] : []) : filenames, [desktop, activeFilename, filenames]);
   const activeIndex = activeFilename === undefined ? -1 : visiblePages.indexOf(activeFilename);
   const fitWidth = Math.max(0, viewportSize.width);
   const fitHeight = Math.max(0, viewportSize.height);
@@ -82,20 +104,27 @@ export default function OriginalPageExamReader({ preferenceKey, extraTools, file
     const generation = { cancelled: false };
     loadGeneration.current = generation;
     retryingImages.current.clear();
-    Promise.allSettled(filenames.map(async (filename) => [filename, await getImageUrl(filename)] as const))
-      .then((results) => {
+    const loadPages = async () => {
+      const nextUrls: Record<string, string> = {};
+      const nextFailures = new Set<string>();
+      // Avoid starting hundreds of filesystem or blob reads together.
+      const batchSize = 4;
+      for (let offset = 0; offset < requestedFiles.length; offset += batchSize) {
+        const batch = requestedFiles.slice(offset, offset + batchSize);
+        const results = await Promise.allSettled(batch.map(filename => getImageUrl(filename)));
         if (generation.cancelled) return;
-        const nextUrls: Record<string, string> = {};
-        const nextFailures = new Set<string>();
         results.forEach((result, index) => {
-          if (result.status === "fulfilled" && result.value[1]?.trim()) nextUrls[result.value[0]] = result.value[1];
-          else if (filenames[index]) nextFailures.add(filenames[index]);
+          const filename = batch[index];
+          if (result.status === "fulfilled" && result.value?.trim()) nextUrls[filename] = result.value;
+          else nextFailures.add(filename);
         });
-        setUrls(nextUrls);
-        setFailedImages(nextFailures);
-      });
+      }
+      setUrls(nextUrls);
+      setFailedImages(nextFailures);
+    };
+    void loadPages();
     return () => { generation.cancelled = true; };
-  }, [filenames]);
+  }, [requestedFiles]);
 
   const retryImage = async (filename: string) => {
     if (retryingImages.current.has(filename)) return;
@@ -186,7 +215,7 @@ export default function OriginalPageExamReader({ preferenceKey, extraTools, file
         <button type="button" onClick={fitPage} aria-pressed={zoomState.mode === "page"}>전체 맞춤</button>
         {extraTools}
       </div>
-    <details className="original-page-selection">
+    <details className="original-page-selection" onToggle={event => setSelectionOpen(event.currentTarget.open)}>
       <summary>문제 페이지 선택 <span>{visiblePages.length} / {filenames.length}</span></summary>
       <p>문제지와 해설 페이지가 함께 들어 있다면 풀이에 사용할 문제 페이지만 선택하세요.</p>
       <div className="original-page-selection-actions"><button type="button" onClick={() => onSelectPages([...filenames])}>모두 선택</button><button type="button" onClick={() => onSelectPages([])}>모두 해제</button></div>
@@ -198,7 +227,8 @@ export default function OriginalPageExamReader({ preferenceKey, extraTools, file
             onSelectPages(filenames.filter((page) => next.has(page)));
           }} />
           <span>페이지 {index + 1}</span>
-          {urls[filename] && <img src={urls[filename]} alt={`페이지 ${index + 1} 미리보기`} loading="lazy" />}
+          {desktop ? toolsOpen && selectionOpen && <PageThumbnail filename={filename} label={`페이지 ${index + 1} 미리보기`} />
+            : urls[filename] && <img src={urls[filename]} alt={`페이지 ${index + 1} 미리보기`} loading="lazy" />}
         </label>)}
       </div>
     </details>
