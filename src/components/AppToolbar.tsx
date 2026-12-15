@@ -36,6 +36,7 @@ interface AppToolbarProps {
   listFilter: ListFilter;
   setListFilter: (value: ListFilter) => void;
   todayReviewCount: number | null;
+  onOpenReviewMenu?: () => void;
   startReview: (mode: "today" | "random" | "difficult" | "important") => void;
   onOpenSettings?: () => void;
   examHistoryCount?: number;
@@ -53,6 +54,7 @@ export default function AppToolbar({
   listFilter,
   setListFilter,
   todayReviewCount,
+  onOpenReviewMenu,
   startReview,
   onOpenSettings,
   examHistoryCount = 0,
@@ -103,7 +105,7 @@ export default function AppToolbar({
         <SlidersHorizontal size={16} aria-hidden="true" />
         필터{activeChips.length ? ` ${activeChips.length}` : ""}
       </button>
-      {showReviewLauncher && <Menu label={<>복습 {todayReviewCount !== null && <span className="review-today-count">오늘 {todayReviewCount}개</span>}<span aria-hidden="true">▾</span></>} triggerAriaLabel="복습 메뉴" className="review-launcher">
+      {showReviewLauncher && <Menu label={<>복습 {todayReviewCount !== null && <span className="review-today-count">오늘 {todayReviewCount}개</span>}<span aria-hidden="true">▾</span></>} triggerAriaLabel="복습 메뉴" onOpen={onOpenReviewMenu} className="review-launcher">
         <button type="button" onClick={() => startReview("today")}>오늘 복습{todayReviewCount !== null && ` (${todayReviewCount}개)`}</button>
         <button type="button" onClick={() => startReview(activeSection === "problem_sheet" ? "important" : "random")}>
           {activeSection === "problem_sheet" ? "중요 문제 복습" : "랜덤 복습"}

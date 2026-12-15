@@ -40,7 +40,7 @@
 
 .learning-content-head span {
   color: var(--accent);
-  font-size: 0.72rem;
+  font-size: var(--text-caption);
   font-weight: 900;
   letter-spacing: 0.04em;
 }

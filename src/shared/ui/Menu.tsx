@@ -6,11 +6,12 @@ interface MenuProps {
   className?: string;
   triggerAriaLabel?: string;
   triggerTitle?: string;
+  onOpen?: () => void;
   stopPropagation?: boolean;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 }
 
-export default function Menu({ label, children, className = "", triggerAriaLabel, triggerTitle, stopPropagation = false, triggerRef: externalTriggerRef }: MenuProps) {
+export default function Menu({ label, children, className = "", triggerAriaLabel, triggerTitle, onOpen, stopPropagation = false, triggerRef: externalTriggerRef }: MenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const localTriggerRef = useRef<HTMLButtonElement>(null);
@@ -115,6 +116,7 @@ export default function Menu({ label, children, className = "", triggerAriaLabel
               ? document.activeElement
               : null;
             setOpen(true);
+            onOpen?.();
           }
         }}
       >{label}</button>

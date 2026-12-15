@@ -5,6 +5,8 @@ import { useGeneratedExamController } from "./useGeneratedExamController";
 
 interface UseExamWorkspaceControllerOptions {
   autoLoad?: boolean;
+  loadSessions?: Parameters<typeof useExamSessionController>[0]["loadSessions"];
+  sessionScope?: string;
   existingEntries: WrongAnswerEntry[];
   commitExamSubmission: Parameters<typeof useExamSessionController>[0]["commitExamSubmission"];
   examPrintPreferences: ExamPrintPreferences;
@@ -12,7 +14,9 @@ interface UseExamWorkspaceControllerOptions {
 
 export function useExamWorkspaceController(options: UseExamWorkspaceControllerOptions) {
   const exam = useExamSessionController({
-    autoLoad: options.autoLoad,
+    autoLoad: (options.autoLoad ?? true) || Boolean(options.sessionScope),
+    loadSessions: options.loadSessions,
+    sessionScope: options.sessionScope,
     existingEntries: options.existingEntries,
     commitExamSubmission: options.commitExamSubmission,
   });

@@ -178,7 +178,7 @@ pub(crate) fn revision(connection: &Connection, document: Document) -> Result<St
         .map_err(error)
 }
 
-fn bump(connection: &Connection, document: Document) -> Result<String, String> {
+pub(crate) fn bump(connection: &Connection, document: Document) -> Result<String, String> {
     let revision = uuid::Uuid::new_v4().to_string();
     connection
         .execute(
@@ -226,10 +226,22 @@ pub(crate) fn patch_entries(
     expected: &str,
     patches: Vec<EntryPatch>,
 ) -> Result<Option<String>, String> {
+    patch_entries_with_guard(store, expected, patches, false)
+}
+
+pub(crate) fn patch_entries_with_guard(
+    store: &NotebookStore,
+    expected: &str,
+    patches: Vec<EntryPatch>,
+    guarded: bool,
+) -> Result<Option<String>, String> {
     store.with_write_lock(|| {
         if !active(store.root()?) { return Ok(None); }
         let mut connection = open(store.root()?)?;
         let tx = connection.transaction().map_err(error)?;
+        if guarded && crate::notebook_catalog::reading_protected(store.root()?, &tx)? {
+            return Err("실전 시험이 진행 중에는 자료 편집과 복습 기록 저장이 제한됩니다.".into());
+        }
         if revision(&tx, Document::Entries)? != expected {
             return Err("다른 실행 창에서 노트가 변경되었습니다. 최신 내용을 다시 불러온 뒤 저장해 주세요.".into());
         }
@@ -292,10 +304,19 @@ pub(crate) fn save_session(
     session: &Value,
     expected: Option<&str>,
 ) -> Result<(), String> {
-    exam_submission::validate_sessions_value(&json!([session]))?;
-    let id = session["id"].as_str().expect("validated session id");
     let mut connection = open(root)?;
     let tx = connection.transaction().map_err(error)?;
+    write_session(&tx, session, expected)?;
+    tx.commit().map_err(error)
+}
+
+pub(crate) fn write_session(
+    tx: &Transaction<'_>,
+    session: &Value,
+    expected: Option<&str>,
+) -> Result<(), String> {
+    exam_submission::validate_sessions_value(&json!([session]))?;
+    let id = session["id"].as_str().expect("validated session id");
     let name = Document::Sessions.filename();
     let count: usize = tx
         .query_row(
@@ -339,8 +360,8 @@ pub(crate) fn save_session(
          VALUES(?1,(SELECT coalesce(max(ordinal)+1,0) FROM records WHERE document=?1),?2,?3,'',?4,?5,?6)",
         params![name, id, subject.to_lowercase(), summary.to_string(), session.to_string(), title.to_lowercase()],
     ).map_err(error)?;
-    bump(&tx, Document::Sessions)?;
-    tx.commit().map_err(error)
+    bump(tx, Document::Sessions)?;
+    Ok(())
 }
 
 #[cfg(test)]

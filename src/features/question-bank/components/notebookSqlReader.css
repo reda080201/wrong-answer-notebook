@@ -1,0 +1,8 @@
+.notebook-sql-reader { overflow: auto; min-width: 0; padding: var(--space-5); }
+.notebook-sql-heading, .notebook-sql-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.notebook-sql-heading { justify-content: space-between; margin-bottom: var(--space-4); }
+.notebook-sql-heading h2 { font: 650 var(--type-page); overflow-wrap: anywhere; }
+.notebook-sql-heading p { font-size: var(--text-helper); color: var(--text-muted); }
+.notebook-sql-question { padding: var(--space-4) 0; border-bottom: 1px solid var(--border); }
+.notebook-sql-actions { margin-block: var(--space-4); }
+.notebook-sql-plain { white-space: pre-wrap; overflow-wrap: anywhere; }

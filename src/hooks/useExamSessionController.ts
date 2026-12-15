@@ -38,9 +38,12 @@ interface UseExamSessionControllerOptions {
   chatGptPreferences?: ChatGptMcpPreferences;
   existingEntries?: WrongAnswerEntry[];
   autoLoad?: boolean;
+  loadSessions?: () => Promise<ExamSession[]>;
+  sessionScope?: string;
   commitExamSubmission: (
     submittedSession: ExamSession,
     data: EntryFormData[],
+    expectedUpdatedAt?: string | null,
   ) => Promise<ExamSubmissionTransactionResult>;
 }
 
@@ -61,6 +64,8 @@ export type ExamSessionRecipe = (current: ExamSession) => ExamSession;
 
 export function useExamSessionController({
   autoLoad = true,
+  loadSessions = loadExamSessions,
+  sessionScope,
   existingEntries = EMPTY_ENTRIES,
   commitExamSubmission,
 }: UseExamSessionControllerOptions) {
@@ -129,7 +134,7 @@ export function useExamSessionController({
     loadInFlightRef.current = true;
     const request = ++loadRequestRef.current;
     try {
-      const items = await loadExamSessions();
+      const items = await loadSessions();
       if (!Array.isArray(items)) throw new Error("모의고사 세션 저장 형식이 올바르지 않습니다. 배열이어야 합니다.");
       return { request, ok: true as const, sessions: items };
     } catch (error) {
@@ -137,7 +142,7 @@ export function useExamSessionController({
     } finally {
       if (request === loadRequestRef.current) loadInFlightRef.current = false;
     }
-  }, []);
+  }, [loadSessions]);
 
   const applyHydratedSessions = useCallback((result: Awaited<ReturnType<typeof hydrateSessions>>) => {
     if (!result || result.request !== loadRequestRef.current) return false;
@@ -164,16 +169,25 @@ export function useExamSessionController({
     return hydrateSessions().then(applyHydratedSessions);
   }, [applyHydratedSessions, hydrateSessions]);
 
+  const invalidateSessionLoad = useCallback(() => {
+    loadRequestRef.current += 1;
+    loadInFlightRef.current = false;
+    loadedRef.current = false;
+  }, []);
+
   useEffect(() => {
-    if (!autoLoad || loadedRef.current) return;
-    void hydrateSessions().then(applyHydratedSessions);
-  }, [autoLoad, applyHydratedSessions, hydrateSessions]);
+    if (!autoLoad) return;
+    loadedRef.current = false;
+    void reload();
+    return invalidateSessionLoad;
+  }, [autoLoad, reload, invalidateSessionLoad, sessionScope]);
 
   const flush = useCallback(async (next: ExamSession, updateUi = true): Promise<boolean> => {
     if (!loadedRef.current) {
       if (updateUi) setSaveError(loadError ?? "시험 기록을 불러오는 중이어서 저장할 수 없습니다.");
       return false;
     }
+    if (next.status === "submitted") return true;
     const sequence = ++saveSequenceRef.current;
     const optimisticSessions = mergeExamSession(savedSessionsRef.current, next);
     savedSessionsRef.current = optimisticSessions;
@@ -389,21 +403,27 @@ export function useExamSessionController({
       saveTimerRef.current = null;
     }
     await saveQueueRef.current.drain();
-    const result = await saveQueueRef.current.enqueue(() => commitExamSubmission(submitted, wrongForms));
-    persistedSessionsRef.current = result.sessions;
-    savedSessionsRef.current = result.sessions;
-    setSavedSessions(result.sessions);
+    const result = await saveQueueRef.current.enqueue(() => commitExamSubmission(
+      submitted, wrongForms, persistedSessionsRef.current.find(item => item.id === submitted.id)?.updatedAt ?? null,
+    ));
+    const sessions = sessionScope
+      ? result.sessions.reduce(mergeExamSession, persistedSessionsRef.current)
+      : result.sessions;
+    persistedSessionsRef.current = sessions;
+    savedSessionsRef.current = sessions;
+    setSavedSessions(sessions);
     generatedEntryKeysRef.current = new Set(
       result.entries
         .filter((entry) => entry.generatedFromExamSessionId && entry.generatedFromQuestionNumber)
         .map((entry) => `${entry.generatedFromExamSessionId}:${normalizeExamQuestionNumber(entry.generatedFromQuestionNumber)}`),
     );
-    sessionRef.current = submitted;
-    setSession(submitted);
+    const stored = result.sessions.find(item => item.id === submitted.id) ?? submitted;
+    sessionRef.current = stored;
+    setSession(stored);
     } finally {
       submissionInFlightRef.current = false;
     }
-  }, [commitExamSubmission, loadError, existingEntries]);
+  }, [commitExamSubmission, loadError, existingEntries, sessionScope]);
 
   useEffect(() => {
     if (!session) {

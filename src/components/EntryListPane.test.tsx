@@ -309,7 +309,7 @@ describe("EntryListPane", () => {
   });
 
   it("cleans up a pointer resize when the pointer is cancelled", () => {
-    const removeListener = vi.spyOn(window, "removeEventListener");
+    const addListener = vi.spyOn(window, "addEventListener");
     render(
       <EntryListPane
         activeSection="wrong_answer"
@@ -326,10 +326,16 @@ describe("EntryListPane", () => {
     );
 
     fireEvent.pointerDown(screen.getByRole("separator", { name: "항목 목록 너비 조절" }), { clientX: 300 });
+    const resizeOptions = addListener.mock.calls
+      .filter(([type]) => type === "pointermove" || type === "pointercancel")
+      .map(([, , options]) => options)
+      .filter((options): options is AddEventListenerOptions => typeof options === "object" && options !== null);
+
+    expect(resizeOptions).toHaveLength(2);
+    expect(resizeOptions.every(options => options.signal?.aborted === false)).toBe(true);
     fireEvent.pointerCancel(window);
 
-    expect(removeListener).toHaveBeenCalledWith("pointermove", expect.any(Function));
-    expect(removeListener).toHaveBeenCalledWith("pointercancel", expect.any(Function));
+    expect(resizeOptions.every(options => options.signal?.aborted === true)).toBe(true);
   });
 });
 

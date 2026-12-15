@@ -5,53 +5,60 @@ import { initials, parseSearchQuery } from "../../../utils/search";
 import type { QuestionBankItem } from "../model/questionBankTypes";
 import { questionBankSearchCandidate } from "./filterQuestionBankItems";
 
-interface IndexedItems {
-  items: QuestionBankItem[];
-  generation: string;
+// The native backend keeps one index. The weak reference lets an obsolete dataset be collected.
+let currentIndex: { items: WeakRef<QuestionBankItem[]>; generation: Promise<string> } | undefined;
+
+function ensureIndex(items: QuestionBankItem[]) {
+  if (currentIndex?.items.deref() === items) return currentIndex.generation;
+  const generation = uuidv4();
+  const fields = items.flatMap(item =>
+    Object.entries(questionBankSearchCandidate(item).fields).flatMap(([field, values]) =>
+      (typeof values === "string" ? [values] : values ?? []).filter(Boolean).map(value => ({
+        id: item.id, field, text: value.toLocaleLowerCase("ko-KR"), initials: initials(value).toLocaleLowerCase("ko-KR"),
+      })),
+    ),
+  );
+  const build = invoke("build_question_search_index", { generation, fields }).then(() => generation);
+  currentIndex = { items: new WeakRef(items), generation: build };
+  void build.catch(() => {
+    if (currentIndex?.generation === build) currentIndex = undefined;
+  });
+  return build;
 }
 
-const noMatches: ReadonlySet<string> = new Set();
+interface SearchResult {
+  items: WeakRef<QuestionBankItem[]>;
+  search: string;
+  ids?: Set<string>;
+}
 
 export function useIndexedQuestionSearch(items: QuestionBankItem[], search: string) {
-  const [index, setIndex] = useState<IndexedItems>();
-  const [result, setResult] = useState<{ index: IndexedItems; search: string; ids: Set<string> | null }>();
+  const [result, setResult] = useState<SearchResult>();
+  const query = search.trim();
   useEffect(() => {
-    if (!isTauri() || items.length === 0) return;
+    if (!query) return;
     let cancelled = false;
-    const generation = uuidv4();
-    const timer = window.setTimeout(() => {
-      const fields = items.flatMap(item => {
-        const candidate = questionBankSearchCandidate(item);
-        return Object.entries(candidate.fields).flatMap(([field, values]) =>
-          (typeof values === "string" ? [values] : values ?? []).filter(Boolean).map(value => ({
-            id: item.id, field, text: value.toLocaleLowerCase("ko-KR"), initials: initials(value).toLocaleLowerCase("ko-KR"),
-          })),
-        );
-      });
-      void invoke("build_question_search_index", { generation, fields }).then(
-        () => { if (!cancelled) setIndex({ items, generation }); },
-        () => { /* The browser search remains available. */ },
-      );
-    }, 100);
+    const timer = window.setTimeout(async () => {
+      let ids: string[] | null = null;
+      if (items.length && isTauri()) {
+        const groups = parseSearchQuery(query).groups.map(group => group.map(({ value, field }) => ({
+          field, value: value.toLocaleLowerCase("ko-KR"),
+        })));
+        if (groups.length) {
+          try {
+            const generation = await ensureIndex(items);
+            if (cancelled) return;
+            ids = await invoke<string[] | null>("query_question_search_index", { generation, groups });
+          } catch {
+            // If the index is unavailable, apply the same query locally.
+          }
+        }
+      }
+      if (!cancelled) setResult({ items: new WeakRef(items), search: query, ids: ids ? new Set(ids) : undefined });
+    }, 200);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [items]);
+  }, [items, query]);
 
-  useEffect(() => {
-    if (!index || index.items !== items || !search.trim()) return;
-    const groups = parseSearchQuery(search).groups.map(group => group.map(({ value, field }) => ({
-      field, value: value.toLocaleLowerCase("ko-KR"),
-    })));
-    if (!groups.length) return;
-    let cancelled = false;
-    void invoke<string[] | null>("query_question_search_index", { generation: index.generation, groups }).then(
-      ids => { if (!cancelled) setResult({ index, search, ids: ids ? new Set(ids) : null }); },
-      () => { if (!cancelled) setResult({ index, search, ids: null }); },
-    );
-    return () => { cancelled = true; };
-  }, [index, items, search]);
-  const canUseIndex = index?.items === items && parseSearchQuery(search).groups.length > 0;
-  const current = result?.index === index && result?.search === search;
-  if (!canUseIndex) return { ids: undefined, pending: false };
-  if (current) return { ids: result?.ids ?? undefined, pending: false };
-  return { ids: noMatches, pending: true };
+  const last = query && result?.items.deref() === items ? result : undefined;
+  return { search: last?.search ?? "", ids: last?.ids, pending: Boolean(query && last?.search !== query) };
 }

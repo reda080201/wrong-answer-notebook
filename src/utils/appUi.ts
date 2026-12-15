@@ -194,13 +194,6 @@ export function entryKindWithParticle(kind: EntryKind, particle: "subject" | "ob
   return `${name}${hasFinalConsonant ? "을" : "를"}`;
 }
 
-export function entryKindIcon(kind: EntryKind): string {
-  if (kind === "concept") return "💡";
-  if (kind === "problem_sheet") return "📄";
-  if (kind === "lecture") return "🎓";
-  return "📓";
-}
-
 export function isDifficultyFilter(value: string): value is DifficultyFilter {
   return (
     value === "all" ||

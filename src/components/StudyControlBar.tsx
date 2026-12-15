@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReviewResult } from "../types";
 
 type DetailViewMode = "paper" | "solution" | "learning" | "analysis";
@@ -71,6 +71,22 @@ export default function StudyControlBar({
   const canGoNext = canMove && questionIndex < questionCount - 1;
   const showSecondaryGood = !isConcept;
   const [toolsOpen, setToolsOpen] = useState(false);
+  const dockRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const dock = dockRef.current;
+    const panel = dock?.closest<HTMLElement>(".detail-panel");
+    if (!dock || !panel || typeof ResizeObserver === "undefined") return;
+
+    const updateHeight = () => panel.style.setProperty("--study-dock-height", dock.offsetHeight + "px");
+    const observer = new ResizeObserver(updateHeight);
+    updateHeight();
+    observer.observe(dock);
+    return () => {
+      observer.disconnect();
+      panel.style.removeProperty("--study-dock-height");
+    };
+  }, []);
 
   const renderQuickMemo = () =>
     quickMemoOpen ? (
@@ -241,7 +257,7 @@ export default function StudyControlBar({
   );
 
   return (
-    <div className={`study-control-bar ${compact ? "study-control-bar--compact" : ""} ${toolsOpen || quickMemoOpen ? "study-control-bar--open" : ""}`} aria-label="학습 빠른 조작">
+    <div ref={dockRef} className={`study-control-bar ${compact ? "study-control-bar--compact" : ""} ${toolsOpen || quickMemoOpen ? "study-control-bar--open" : ""}`} aria-label="학습 빠른 조작">
       {renderQuickMemo()}
       {renderPrimaryRow()}
       {toolsOpen && renderSecondaryRow(compact)}

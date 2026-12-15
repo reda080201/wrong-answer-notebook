@@ -17,11 +17,15 @@ import { createPreUpdateBackup, deleteImage, saveImageFiles } from "./api";
 import { clearMcpSharedContexts, syncMcpBridgeActiveExamContext, syncMcpBridgeExportContext } from "./api";
 import { useAppActions } from "./hooks/useAppActions";
 import { useAppNavigationState } from "./hooks/useAppNavigationState";
-import { useEntries } from "./hooks/useEntries";
+import { useEntries, type EntryPatch } from "./hooks/useEntries";
+import { useScopedExamHistory, readScopedExamResult } from "./hooks/useScopedExamHistory";
+import { countTodayScopedReview, loadEntryExamSessions, loadScopedReview, readScopedEntry, useScopedNotebookWork } from "./hooks/useScopedNotebookWork";
+import type { EntryFormData, ReviewItem } from "./types";
 import { useSubjectOrder } from "./hooks/useSubjectOrder";
 import type { ChatGptMcpPreferences, EntryKind, LearningBlock, McpExportContext } from "./types";
 import type { SettingsTab } from "./components/SettingsModal";
-import { entryKindIcon, newEntryLabel, entryKindWithParticle } from "./utils/appUi";
+import { BookOpen, FileText, GraduationCap, NotebookPen } from "lucide-react";
+import { newEntryLabel, entryKindWithParticle } from "./utils/appUi";
 import { collectAllImageReferences } from "./utils/entry";
 import { useAppUpdater } from "./features/updater/hooks/useAppUpdater";
 import { useAppDialog } from "./shared/ui/AppDialogProvider";
@@ -68,6 +72,8 @@ const SettingsModal = deferDialog(() => import("./components/SettingsModal"), "�
 const ExamSessionOverlay = lazy(() => import("./components/ExamSessionOverlay"));
 const GeneratedExamsDialog = deferDialog(() => import("./features/exam-builder/components/GeneratedExamsDialog"), "생성한 모의고사");
 const NotebookKnowledgeWorkspace = lazy(() => import("./components/NotebookKnowledgeWorkspace"));
+const NotebookSqlQuestionBank = lazy(() => import("./features/question-bank/components/NotebookSqlReader"));
+const NotebookEntryReader = lazy(() => import("./features/question-bank/components/NotebookSqlReader").then(module => ({ default: module.NotebookEntryReader })));
 const EntryDetail = lazy(() => import("./features/entries/components/EntryDetail"));
 const ExamBuilderWizard = deferDialog(() => import("./features/exam-builder/components/ExamBuilderWizard"), "문제 모음 구성");
 
@@ -88,6 +94,12 @@ function AppContent() {
   const showQuestionBank = destination === "question_bank";
   const showLibraryExplorer = destination === "library";
   const storageBackendKind = getStorageBackendKind();
+  const [scopedReviewRequested, setScopedReviewRequested] = useState(false);
+  const [resumeScopeId, setResumeScopeId] = useState<string | null>(null);
+  const scopedWork = useScopedNotebookWork();
+  const [sqlQuestionCounts, setSqlQuestionCounts] = useState<Record<string, number>>({});
+  const [readerEntryId, setReaderEntryId] = useState<string | null>(null);
+  const sqlQuestionBank = showQuestionBank && storageBackendKind === "tauri";
   const [workspaceRequested, setWorkspaceRequested] = useState(storageBackendKind !== "tauri");
   const [examDataRequested, setExamDataRequested] = useState(storageBackendKind !== "tauri");
   const [workspaceIntent, setWorkspaceIntent] = useState<WorkspaceIntent | null>(null);
@@ -97,15 +109,20 @@ function AppContent() {
     setExamDataRequested(true);
   }, [activateWorkspace]);
   const changeDestination: typeof setDestination = useCallback((next) => {
-    if (typeof next !== "string" || next !== "section") activateWorkspace();
-    if (next === "question_bank" || next === "learning_hub") setExamDataRequested(true);
+    if (next === "question_bank" && storageBackendKind === "tauri") {
+      // The SQL bank owns its filters and bounded review selection.
+    } else {
+      if (typeof next !== "string" || next !== "section") activateWorkspace();
+      if (next === "question_bank" || next === "learning_hub") setExamDataRequested(true);
+    }
+    if (next !== "section") setReaderEntryId(null);
     setDestination(next);
-  }, [activateWorkspace]);
+  }, [activateWorkspace, storageBackendKind]);
   const browsing = !workspaceRequested && destination === "section";
   const knowledgeGraph = useKnowledgeGraph(workspaceRequested);
   const { confirm, prompt } = useAppDialog();
   const {
-    entries,
+    entries: bulkEntries,
     loading,
     initialLoadStatus: entriesInitialLoadStatus,
     error,
@@ -114,19 +131,33 @@ function AppContent() {
     addEntry,
     addEntries,
     cancelUncommittedImport,
-    commitExamSubmission,
+    commitExamSubmission: commitBulkExamSubmission,
     addEntriesWithImportAssetSession,
-    updateEntry,
+    updateEntry: updateBulkEntry,
     deleteEntry,
     deleteEntryWithUndo,
     restorePendingDeletion,
-    toggleMastered,
-    toggleDifficult,
-    patchEntry,
+    toggleMastered: toggleBulkMastered,
+    toggleDifficult: toggleBulkDifficult,
+    patchEntry: patchBulkEntry,
     patchEntryWithImportAssetSession,
-    flushEntries,
-    setEntriesMaintenanceBlocked,
+    flushEntries: flushBulkEntries,
+    setEntriesMaintenanceBlocked: blockBulkEntries,
   } = useEntries(workspaceRequested);
+  const entries = workspaceRequested ? bulkEntries : scopedWork.entries;
+  const scopedId = workspaceRequested ? null : scopedWork.entry?.id ?? null;
+  const sessionScope = workspaceRequested ? null : scopedId ?? resumeScopeId;
+  const loadScopedSessions = useCallback(() => sessionScope ? loadEntryExamSessions(sessionScope) : Promise.resolve([]), [sessionScope]);
+  const patchEntry = (id: string, patch: EntryPatch) => workspaceRequested ? patchBulkEntry(id, patch) : scopedWork.patch(id, patch);
+  const updateEntry = (id: string, form: EntryFormData, removedImages: string[]) => workspaceRequested ? updateBulkEntry(id, form, removedImages) : scopedWork.patch(id, form);
+  const toggleDifficult = (id: string) => workspaceRequested ? toggleBulkDifficult(id) : scopedWork.patch(id, entry => ({ difficulty: entry.difficult ? "none" : "high", difficult: !entry.difficult }));
+  const toggleMastered = (id: string) => workspaceRequested ? toggleBulkMastered(id) : scopedWork.patch(id, entry => ({
+    mastered: !entry.mastered,
+    review: { intervalDays: 0, streak: 0, history: [], ...entry.review, phase: entry.mastered ? "learning" : "archived", dueAt: entry.mastered ? new Date().toISOString() : null },
+  }));
+  const { flush: flushScopedEntries, setMaintenanceBlocked: blockScopedEntries } = scopedWork;
+  const flushEntries = useCallback(async () => { await flushScopedEntries(); await flushBulkEntries(); }, [flushBulkEntries, flushScopedEntries]);
+  const setEntriesMaintenanceBlocked = useCallback((blocked: boolean) => { blockScopedEntries(blocked); blockBulkEntries(blocked); }, [blockBulkEntries, blockScopedEntries]);
   const refresh = useCallback(() => { activateWorkspace(); return refreshEntries(); }, [activateWorkspace, refreshEntries]);
   const settingsCtx = useSettingsContext();
   const {
@@ -194,8 +225,10 @@ function AppContent() {
   } = useAppWriteRegistrations();
   const examWorkspace = useExamWorkspaceController({
     autoLoad: examDataRequested,
+    sessionScope: sessionScope ?? undefined,
+    loadSessions: sessionScope ? loadScopedSessions : undefined,
     existingEntries: entries,
-    commitExamSubmission,
+    commitExamSubmission: workspaceRequested ? commitBulkExamSubmission : scopedWork.submit,
     examPrintPreferences: settings.examPrintPreferences,
   });
   const {
@@ -240,7 +273,7 @@ function AppContent() {
   } = generatedExamController;
   const library = useLibraryFolders(workspaceRequested);
   const gptSolutionDrafts = useGptSolutionRoundtripDrafts(workspaceRequested);
-  const reviewSessions = useReviewSessions(workspaceRequested);
+  const reviewSessions = useReviewSessions(workspaceRequested || scopedReviewRequested);
   const reviewSessionGenerationRef = useRef(0);
   const reviewCallbackGeneration = reviewSessionGenerationRef.current;
   const saveReviewSession = (session: import("./types").ReviewSession) => {
@@ -287,11 +320,11 @@ function AppContent() {
   const { runMaintenanceOperation } = persistence;
   const protectionRecovery = useSavedRealExamProtection({
     sessions: savedExamSessions,
-    sessionLoading: examSessionsLoading,
-    sessionLoadError: examSessionsLoadError,
+    sessionLoading: Boolean(examDataRequested || sessionScope) && examSessionsLoading,
+    sessionLoadError: examDataRequested || sessionScope ? examSessionsLoadError : null,
     entries,
     exams: generatedExamController.exams,
-    generatedLoading: generatedExamController.loading,
+    generatedLoading: examDataRequested && generatedExamController.loading,
     generatedLoadError: generatedExamController.loadError,
     reloadSessions: reloadExamSessions,
     reloadGenerated: reloadGeneratedExams,
@@ -323,18 +356,19 @@ function AppContent() {
     linkableTargets,
     sectionEntryCount,
   } = navigation;
+  const [sqlReviewCount, setSqlReviewCount] = useState<{ subject: string | null; version: number; count: number | null }>();
   const browse = useNotebookBrowse(browsing, activeSection, subjectFilter, selectedId);
   const catalogCount = Object.values(browse.page?.counts ?? {}).reduce((sum, count) => sum + count, 0);
   const selectWorkspaceEntry: typeof setSelectedId = useCallback((next) => {
-    if (next !== null) setExamDataRequested(true);
+    if (next !== null && workspaceRequested) setExamDataRequested(true);
     setSelectedId(next);
-  }, [setSelectedId]);
+  }, [setSelectedId, workspaceRequested]);
   const activateForFilter = () => {
     if (selectedId) activateExamWorkspace();
     else activateWorkspace();
   };
   const selectedIsVisible = selected ? filtered.some((entry) => entry.id === selected.id) : false;
-  const showKnowledgeWorkspace = showQuestionBank || showLearningHub;
+  const showKnowledgeWorkspace = (showQuestionBank && !sqlQuestionBank) || showLearningHub;
   const {
     studyEntries, accessibleStudyEntries, studySelected, notebookQuestionItems,
     workspaceQuestionItems, studyQuestionItems, studyExamSession,
@@ -342,6 +376,7 @@ function AppContent() {
     entries, savedExamSessions, examSession, selectedId: selected?.id ?? null,
     showEntryWorkspace: destination === "section",
     showKnowledgeWorkspace,
+    needsNotebookQuestionItems: knowledgeGraph.graph.questionLinks.length > 0 || (showQuestionBank && !sqlQuestionBank && realProtection.sourceIds.size > 0),
     protection: realProtection,
   });
   const hasActiveSectionEntries = entries.some((entry) => entry.entryKind === activeSection);
@@ -429,13 +464,13 @@ function AppContent() {
   useEffect(() => {
     if (!examSession) return;
     const entry = entries.find((item) => item.id === examSession.entryId);
-    if (examSession.entryId.startsWith("generated:")) return;
+    if (examSession.entryId.startsWith("generated:") || (resumeScopeId === selectedId && examSession.entryId === resumeScopeId)) return;
     const overlayIsStale =
       !selected ||
       selected.id !== examSession.entryId ||
       !entry;
     if (overlayIsStale) void closeExamSession();
-  }, [examSession, selected, activeSection, entries, closeExamSession]);
+  }, [examSession, selected, selectedId, resumeScopeId, activeSection, entries, closeExamSession]);
 
   useEffect(() => {
     if (!questionTarget) return;
@@ -486,6 +521,21 @@ function AppContent() {
     setActiveSection,
     setSelectedId: selectWorkspaceEntry,
   });
+  const startScopedReview = useCallback(async (rows: { entryId: string; number: string }[]) => {
+    if (!rows.length) {
+      await confirm({ title: "복습할 문항이 없습니다", message: "선택한 조건에 맞는 복습 문항이 없습니다." });
+      return;
+    }
+    setScopedReviewRequested(true);
+    const sources = await Promise.all([...new Set(rows.map(row => row.entryId))].map(async id => [id, await readScopedEntry(id)] as const));
+    const byId = new Map(sources);
+    if (sources.some(([, entry]) => !entry)) throw new Error("복습할 자료가 변경되었습니다. 목록을 다시 확인해 주세요.");
+    actions.startSelectionReview(rows.flatMap<ReviewItem>(row => {
+      const entry = byId.get(row.entryId);
+      if (!entry) return [];
+      return entry.entryKind === "problem_sheet" ? [{ kind: "sheet-question", entry, questionNumber: row.number }] : [{ kind: "entry", entry }];
+    }));
+  }, [actions, confirm]);
   const runWorkspaceIntent = useCallback((intent: WorkspaceIntent) => {
     if (typeof intent !== "string") actions.startReview(intent.review);
     else if (intent === "new") actions.openNew();
@@ -495,6 +545,11 @@ function AppContent() {
     else setShowGeneratedExams(true);
   }, [actions, setShowExamBuilder, setShowGeneratedExams]);
   const requestWorkspaceIntent = useCallback((intent: WorkspaceIntent) => {
+    if (!workspaceRequested && storageBackendKind === "tauri" && typeof intent !== "string") {
+      void loadScopedReview(intent.review, subjectFilter).then(startScopedReview).catch(error =>
+        confirm({ title: "복습을 열지 못했습니다", message: String(error) }));
+      return;
+    }
     if (selectedId || intent === "builder" || intent === "generated" || typeof intent !== "string") setExamDataRequested(true);
     if (workspaceRequested && entriesInitialLoadStatus === "ready") {
       runWorkspaceIntent(intent);
@@ -502,7 +557,7 @@ function AppContent() {
     }
     setWorkspaceIntent(intent);
     activateWorkspace();
-  }, [activateWorkspace, entriesInitialLoadStatus, runWorkspaceIntent, selectedId, workspaceRequested]);
+  }, [activateWorkspace, confirm, entriesInitialLoadStatus, runWorkspaceIntent, selectedId, startScopedReview, storageBackendKind, subjectFilter, workspaceRequested]);
   useEffect(() => {
     if (!workspaceIntent || entriesInitialLoadStatus !== "ready") return;
     const timer = window.setTimeout(() => {
@@ -621,6 +676,10 @@ function AppContent() {
     if (found) selectEntry(entryId, found.entryKind);
   };
 
+  const [openingExamResult, setOpeningExamResult] = useState(false);
+  const examHistoryRequest = useRef<AbortController | null>(null);
+  const [examHistoryError, setExamHistoryError] = useState("");
+  const scopedExamHistory = useScopedExamHistory(scopedId && selected?.id === scopedId ? scopedId : null, scopedWork.writeRevision);
   const selectedExamHistory = selected
     ? savedExamSessions
       .filter((item) => item.entryId === selected.id && item.status === "submitted")
@@ -751,7 +810,7 @@ function AppContent() {
         catalogTotal={browsing ? catalogCount : undefined}
         learningStats={learningStats}
         subjects={{ order: subjectOrder, filter: subjectFilter, counts: browsing ? browse.page?.counts ?? {} : subjectCounts, sectionEntryCount: browsing ? catalogCount : sectionEntryCount, move: moveSubject, select: setSubjectFilter }}
-        questionBank={{ active: showQuestionBank, total: questionBankSidebar.total, subjectCounts: questionBankSidebar.counts }}
+        questionBank={{ active: showQuestionBank, total: sqlQuestionBank ? Object.values(sqlQuestionCounts).reduce((sum, count) => sum + count, 0) : questionBankSidebar.total, subjectCounts: sqlQuestionBank ? sqlQuestionCounts : questionBankSidebar.counts }}
         learningHub={{ active: showLearningHub, total: learningHubSidebar.total, subjectCounts: learningHubSidebar.counts }}
         actions={{ openNew: () => requestWorkspaceIntent("new"), openImport: () => requestWorkspaceIntent("import"), openLearningImport: () => requestWorkspaceIntent("lecture"), openExamBuilder: () => requestWorkspaceIntent("builder"), openSettings: () => openSettings() }}
         destination={sidebarDestination}
@@ -792,9 +851,13 @@ function AppContent() {
           setDifficultyScoreFilter={(value) => { if (value !== "all") activateForFilter(); setDifficultyScoreFilter(value); }}
           listFilter={listFilter}
           setListFilter={(value) => { if (value !== "all") activateForFilter(); setListFilter(value); }}
-          todayReviewCount={browsing ? null : todayReviewCount}
+          todayReviewCount={browsing ? (sqlReviewCount?.subject === subjectFilter && sqlReviewCount.version === scopedWork.writeRevision ? sqlReviewCount.count : null) : todayReviewCount}
+          onOpenReviewMenu={browsing ? () => {
+            const version = scopedWork.writeRevision;
+            void countTodayScopedReview(subjectFilter).then(count => setSqlReviewCount({ subject: subjectFilter, version, count })).catch(() => undefined);
+          } : undefined}
           startReview={(review) => requestWorkspaceIntent({ review })}
-          examHistoryCount={selectedIsVisible && selected?.entryKind === "problem_sheet" && !examSession ? selectedExamHistory.length : 0}
+          examHistoryCount={selectedIsVisible && selected?.entryKind === "problem_sheet" && !examSession ? (scopedId ? scopedExamHistory.page?.total ?? 0 : selectedExamHistory.length) : 0}
           onOpenExamHistory={() => setExamHistoryOpen(true)}
         />}
 
@@ -806,7 +869,17 @@ function AppContent() {
         )}
 
         <div id="app-content" tabIndex={-1} className="content" ref={navigationHistory.scrollRef("main")}>
-          {destination !== "section" && loading ? (
+          {sqlQuestionBank ? (
+            <Suspense fallback={<div className="detail-panel empty-state" role="status">문제 은행을 여는 중…</div>}>
+              <NotebookSqlQuestionBank key={subjectFilter ?? ""} subject={subjectFilter} hideAnswers={settings.viewPreferences.hideAnswers} onCounts={setSqlQuestionCounts} writeRevision={scopedWork.writeRevision} preferences={settings.questionBankPreferences} onPreferencesChange={patchQuestionBankPreferences}
+                onReview={startScopedReview}
+                onOpenWorkspace={(entry, number) => {
+                  setResumeScopeId(null);
+                  scopedWork.setEntry(entry);
+                  void requestNavigation({ section: entry.entryKind, entryId: entry.id, question: { entryId: entry.id, questionNumber: number } });
+                }} />
+            </Suspense>
+          ) : destination !== "section" && loading ? (
             <div className="detail-panel empty-state" role="status">학습 자료를 불러오는 중…</div>
           ) : showLibraryExplorer ? (
             <LibraryExplorer
@@ -856,7 +929,7 @@ function AppContent() {
             />
             </Suspense>
           ) : <>
-          {(loading || hasActiveSectionEntries || activeSection === "concept") && <EntryListPane
+          {(browsing || loading || hasActiveSectionEntries || activeSection === "concept") && <EntryListPane
             activeSection={activeSection}
             loading={loading}
             catalog={browsing ? { page: browse.page, error: browse.error, loadingMore: browse.loadingMore, onMore: () => void browse.loadMore(), retry: browse.retry } : undefined}
@@ -907,7 +980,7 @@ function AppContent() {
               onSubmittingChange={setExamSubmitting}
               onSubmit={handleExamSubmit}
               onClose={closeExamSession}
-              onStartReview={(questionNumbers) => selected && actions.startSelectionReview(questionNumbers.map((questionNumber) => ({ kind: "sheet-question" as const, entry: selected, questionNumber })))}
+              onStartReview={(questionNumbers) => { if (selected) { setScopedReviewRequested(true); actions.startSelectionReview(questionNumbers.map((questionNumber) => ({ kind: "sheet-question" as const, entry: selected, questionNumber }))); } }}
               submitting={examSubmitting}
               saving={examSaving}
               saveError={examSaveError}
@@ -917,15 +990,35 @@ function AppContent() {
               }}
             />
             </Suspense>
-          ) : browsing ? (
-            <section className="detail-panel empty-state">
+          ) : browsing && selectedId && readerEntryId === selectedId && scopedId !== selectedId ? (
+            <Suspense fallback={<div className="detail-panel empty-state" role="status">자료를 여는 중…</div>}>
+              <NotebookEntryReader key={selectedId} entryId={selectedId} hideAnswers={settings.viewPreferences.hideAnswers} onOpenWorkspace={entry => { if (entry) { setResumeScopeId(null); scopedWork.setEntry(entry); } }} />
+            </Suspense>
+          ) : browsing && selectedId && resumeScopeId === selectedId ? (
+            <section className="detail-panel empty-state" aria-label="실전 시험 기록">
+              {examSessionsLoading ? <p role="status">이 시험지의 풀이 기록을 불러오는 중…</p> : examSessionsLoadError ? <p role="alert">{examSessionsLoadError}</p> : (
+                savedExamSessions.find(item => item.entryId === selectedId && item.mode === "real" && item.status === "in_progress")
+                  ? <button type="button" className="btn-primary" onClick={() => {
+                    const session = savedExamSessions.find(item => item.entryId === selectedId && item.mode === "real" && item.status === "in_progress");
+                    if (session) setExamSession(session);
+                  }}>실전 이어서</button>
+                  : <p role="status">이 시험지에 이어 풀 실전 시험이 없습니다.</p>
+              )}
+              <button type="button" className="btn-secondary" onClick={() => setResumeScopeId(null)}>자료 미리보기로 돌아가기</button>
+            </section>
+          ) : browsing && (!selectedId || scopedId !== selectedId) ? (
+            <section className="detail-panel empty-state catalog-preview">
               {browse.preview && <h2>{browse.preview.title}</h2>}
               {browse.preview?.question != null
                 ? <p className="catalog-question-preview">{browse.preview.question}</p>
-                : <p>{browse.preview ? "실전 시험이 진행 중입니다. 자세히 열어 이어 풀 수 있습니다."
-                  : selectedId && browse.preview === undefined ? "선택한 자료를 불러오는 중…"
+                : <p>{browse.preview ? "실전 시험이 진행 중인 동안에는 문제 미리보기가 제한됩니다. 자료를 열어 이용 가능 여부를 확인할 수 있습니다."
+                  : selectedId ? (browse.preview === undefined ? "선택한 자료를 불러오는 중…" : "미리보기를 불러오지 못했습니다. 자세히 열어 자료를 확인하세요.")
                   : catalogCount ? "왼쪽 목록에서 자료를 선택하세요." : "목록에 자료가 표시됩니다."}</p>}
-              {(selectedId || browse.error) && <button type="button" className="btn-primary" onClick={activateExamWorkspace}>자세히 열기</button>}
+              {(selectedId || browse.error) && <button type="button" className="btn-primary" onClick={() => {
+                if (selectedId && browse.preview?.question != null) setReaderEntryId(selectedId);
+                else if (selectedId) { scopedWork.setEntry(null); setResumeScopeId(selectedId); }
+                else browse.retry();
+              }}>자세히 열기</button>}
               {!selectedId && !browse.error && browse.page?.total === 0 && (catalogCount > 0
                 ? <button type="button" className="btn-secondary" onClick={() => setSubjectFilter(null)}>전체 과목 보기</button>
                 : <button type="button" className="btn-primary" onClick={() => requestWorkspaceIntent(
@@ -934,7 +1027,39 @@ function AppContent() {
             </section>
           ) : selected && selectedIsVisible ? (
             <>
-              {examHistoryOpen && <Dialog open size="md" ariaLabel="모의고사 결과 이력" onClose={() => setExamHistoryOpen(false)}><header className="modal-head"><h2>모의고사 결과 이력</h2></header><div className="exam-session-history-list">{selectedExamHistory.map((item) => <button type="button" key={item.id} onClick={() => { setExamHistoryOpen(false); setExamSession(item); }}><span>{new Date(item.submittedAt ?? item.updatedAt).toLocaleDateString("ko-KR")}</span><strong>{item.score?.percentCorrect ?? 0}%</strong><small>{item.score?.correctCount ?? 0} / {item.score?.totalQuestions ?? item.questions.length}</small></button>)}</div></Dialog>}
+              {examHistoryOpen && <Dialog open size="md" ariaLabel="모의고사 결과 이력" onClose={() => {
+                examHistoryRequest.current?.abort();
+                setOpeningExamResult(false);
+                setExamHistoryOpen(false);
+                setExamHistoryError("");
+              }}>
+                <header className="modal-head"><h2>모의고사 결과 이력</h2></header>
+                {scopedId ? <>
+                  {(examHistoryError || scopedExamHistory.error) && <p role="alert">{examHistoryError || scopedExamHistory.error}</p>}
+                  {!scopedExamHistory.page && !scopedExamHistory.error && <p role="status">결과 목록을 불러오는 중…</p>}
+                  <div className="exam-session-history-list">{scopedExamHistory.page?.items.map(item => <button type="button" key={item.id} disabled={openingExamResult} onClick={async () => {
+                    const request = new AbortController();
+                    examHistoryRequest.current = request;
+                    setOpeningExamResult(true);
+                    setExamHistoryError("");
+                    try {
+                      const result = await readScopedExamResult(scopedId, item.id);
+                      if (request.signal.aborted) return;
+                      setExamHistoryOpen(false);
+                      setExamSession(result);
+                    } catch (cause) {
+                      if (!request.signal.aborted) setExamHistoryError(String(cause));
+                    } finally {
+                      if (!request.signal.aborted) setOpeningExamResult(false);
+                      if (examHistoryRequest.current === request) examHistoryRequest.current = null;
+                    }
+                  }}><span>{item.updatedAt ? new Date(item.updatedAt).toLocaleDateString("ko-KR") : "날짜 없음"}</span><strong>{item.percentCorrect ?? 0}%</strong><small>{item.correctCount ?? 0} / {item.totalQuestions ?? 0}</small></button>)}</div>
+                  {Boolean(scopedExamHistory.page?.total && scopedExamHistory.page.total > 20) && <div className="dialog-actions">
+                    <button type="button" className="btn-secondary" disabled={openingExamResult || !scopedExamHistory.offset} onClick={() => scopedExamHistory.move(scopedExamHistory.offset - 20)}>이전 기록</button>
+                    <button type="button" className="btn-secondary" disabled={openingExamResult || scopedExamHistory.offset + 20 >= (scopedExamHistory.page?.total ?? 0)} onClick={() => scopedExamHistory.move(scopedExamHistory.offset + 20)}>다음 기록</button>
+                  </div>}
+                </> : <div className="exam-session-history-list">{selectedExamHistory.map((item) => <button type="button" key={item.id} onClick={() => { setExamHistoryOpen(false); setExamSession(item); }}><span>{new Date(item.submittedAt ?? item.updatedAt).toLocaleDateString("ko-KR")}</span><strong>{item.score?.percentCorrect ?? 0}%</strong><small>{item.score?.correctCount ?? 0} / {item.score?.totalQuestions ?? item.questions.length}</small></button>)}</div>}
+              </Dialog>}
               {realProtection.unavailable || realProtection.sourceIds.has(selected.id) ? <section className="empty-state" role="status">
                 <h2>{selected.title}</h2>
                 <p>{realProtection.unavailable ? "시험 기록 또는 원본 출처를 확인하지 못해 학습·해설·공유를 잠시 차단했습니다. 다시 불러온 뒤에도 안내가 남으면 미제출 실전 시험의 원본 연결을 확인해 주세요." : "진행 중 실전 시험의 자료입니다. 제출 후 학습·해설·공유를 사용할 수 있습니다. 시험을 닫아도 보호는 유지됩니다."}</p>
@@ -953,7 +1078,7 @@ function AppContent() {
               onStartRealExam={selected.entryKind === "problem_sheet" ? () => {
                 openNewRealExamDialog();
               } : undefined}
-              onStartReview={() => actions.startSelectionReview([{ kind: "entry", entry: selected }])}
+              onStartReview={() => { setScopedReviewRequested(true); actions.startSelectionReview([{ kind: "entry", entry: selected }]); }}
               startExamLabel={selectedPracticeSession ? "이어서 풀기" : "문제 풀기"}
               startRealExamLabel={selectedRealSession ? "실전 이어서" : "실전 모드"}
               onEdit={actions.openEdit}
@@ -962,7 +1087,7 @@ function AppContent() {
                   ? actions.openQuickGptSolution
                   : undefined
               }
-              onDelete={actions.handleDelete}
+              onDelete={workspaceRequested ? actions.handleDelete : undefined}
               onToggleMastered={() => toggleMastered(selected.id)}
               onToggleDifficult={() => toggleDifficult(selected.id)}
               onAnnotationsChange={(annotations) =>
@@ -1089,7 +1214,10 @@ function AppContent() {
             </>
           ) : (
             <div className="detail-panel empty-state">
-              <span className="icon">{entryKindIcon(activeSection)}</span>
+              <span className="icon" aria-hidden="true">
+                {activeSection === "concept" ? <BookOpen /> : activeSection === "problem_sheet" ? <FileText />
+                  : activeSection === "lecture" ? <GraduationCap /> : <NotebookPen />}
+              </span>
               <p>
                 {selected
                   ? "선택한 항목이 현재 검색 또는 필터에 포함되지 않습니다. 검색어나 필터를 조정하면 다시 표시됩니다."

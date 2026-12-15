@@ -11,7 +11,10 @@ import { validateImportImage } from "../../features/import/services/validateImpo
 import { pickBrowserFiles } from "./browserFilePicker";
 
 export const IMAGE_URL_CACHE_LIMIT = 128;
-const imageUrlCache = new Map<string, string>();
+const MAX_CACHED_BLOB_BYTES = 32 * 1024 * 1024;
+const imageUrlCache = new Map<string, { url: string; bytes: number }>();
+const imageRequests = new Map<string, Promise<string>>();
+let cachedBlobBytes = 0;
 /** Per-file cap for browser/Tauri image import (aligned with `IMPORT_LIMITS.MAX_IMAGE_BYTES`). */
 export const MAX_IMPORT_IMAGE_BYTES = IMPORT_LIMITS.MAX_IMAGE_BYTES;
 
@@ -117,7 +120,7 @@ async function pickImagesBrowser(): Promise<string[]> {
   return files.length ? saveImageFiles(files) : [];
 }
 
-function fileToDataUrl(file: File): Promise<string> {
+function fileToDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
@@ -131,9 +134,17 @@ export async function getImageUrl(filename: string): Promise<string> {
   if (cached) {
     imageUrlCache.delete(filename);
     imageUrlCache.set(filename, cached);
-    return cached;
+    return cached.url;
   }
+  const pending = imageRequests.get(filename);
+  if (pending) return pending;
+  const request = resolveImageUrl(filename, () => imageRequests.get(filename) === request);
+  imageRequests.set(filename, request);
+  try { return await request; }
+  finally { if (imageRequests.get(filename) === request) imageRequests.delete(filename); }
+}
 
+async function resolveImageUrl(filename: string, isCurrent: () => boolean): Promise<string> {
   const backendKind = getStorageBackendKind();
   if (backendKind === "isolated-browser") {
     return await getBrowserImage(filename) ?? "";
@@ -143,8 +154,15 @@ export async function getImageUrl(filename: string): Promise<string> {
       headers: { Authorization: `Bearer ${import.meta.env.VITE_DESKTOP_STORAGE_BRIDGE_TOKEN}` },
     });
     if (!response.ok) throw new Error((await response.text()) || "이미지를 불러오지 못했습니다.");
-    const url = URL.createObjectURL(await response.blob());
-    cacheImageUrl(filename, url);
+    const blob = await response.blob();
+    if (!isCurrent()) throw new Error("이미지 요청이 취소되었습니다.");
+    if (blob.size > MAX_CACHED_BLOB_BYTES) {
+      const url = await fileToDataUrl(blob);
+      if (!isCurrent()) throw new Error("이미지 요청이 취소되었습니다.");
+      return url;
+    }
+    const url = URL.createObjectURL(blob);
+    cacheImageUrl(filename, url, blob.size);
     return url;
   }
   if (!isTauri()) {
@@ -154,6 +172,7 @@ export async function getImageUrl(filename: string): Promise<string> {
   try {
     const path = await invoke<string>("get_image_file_path", { filename });
     const url = convertFileSrc(path);
+    if (!isCurrent()) throw new Error("이미지 요청이 취소되었습니다.");
     cacheImageUrl(filename, url);
     return url;
   } catch (error) {
@@ -163,31 +182,32 @@ export async function getImageUrl(filename: string): Promise<string> {
   }
 }
 
-function cacheImageUrl(filename: string, url: string): void {
-  const revokeIfOwned = (value: string | undefined) => {
-    if (value?.startsWith("blob:") && value !== url) URL.revokeObjectURL(value);
-  };
-  revokeIfOwned(imageUrlCache.get(filename));
+function forgetImageUrl(filename: string) {
+  const stored = imageUrlCache.get(filename);
+  if (!stored) return;
+  if (stored.url.startsWith("blob:")) URL.revokeObjectURL(stored.url);
+  cachedBlobBytes -= stored.bytes;
   imageUrlCache.delete(filename);
-  imageUrlCache.set(filename, url);
-  while (imageUrlCache.size > IMAGE_URL_CACHE_LIMIT) {
+}
+
+function cacheImageUrl(filename: string, url: string, bytes = 0): void {
+  forgetImageUrl(filename);
+  imageUrlCache.set(filename, { url, bytes });
+  cachedBlobBytes += bytes;
+  while (imageUrlCache.size > IMAGE_URL_CACHE_LIMIT || cachedBlobBytes > MAX_CACHED_BLOB_BYTES) {
     const oldest = imageUrlCache.keys().next().value;
     if (oldest === undefined) return;
-    revokeIfOwned(imageUrlCache.get(oldest));
-    imageUrlCache.delete(oldest);
+    forgetImageUrl(oldest);
   }
 }
 
 export function clearImageUrlCache(filename?: string): void {
-  const revoke = (value: string | undefined) => {
-    if (value?.startsWith("blob:")) URL.revokeObjectURL(value);
-  };
   if (filename) {
-    revoke(imageUrlCache.get(filename));
-    imageUrlCache.delete(filename);
+    imageRequests.delete(filename);
+    forgetImageUrl(filename);
   } else {
-    imageUrlCache.forEach(revoke);
-    imageUrlCache.clear();
+    imageRequests.clear();
+    for (const name of imageUrlCache.keys()) forgetImageUrl(name);
   }
 }
 

@@ -86,7 +86,7 @@ interface EntryDetailProps {
   presentationEntry?: WrongAnswerEntry;
   onSaveSolutionHotspots?: (hotspots: NonNullable<WrongAnswerEntry["questionSolutionHotspots"]>) => Promise<void>;
   onEdit: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   onToggleMastered: () => Promise<void>;
   onToggleDifficult: () => Promise<void>;
   onAnnotationsChange: (annotations: Annotation[]) => Promise<void>;
@@ -1519,7 +1519,7 @@ export default function EntryDetail({
                   <button type="button" className={`btn-icon ${entry.difficult ? "active-difficult" : ""}`} onClick={handleToggleDifficultWithToast}>어려움 표시</button>
                   <button type="button" className={`btn-icon ${entry.mastered ? "success" : ""}`} onClick={onToggleMastered}>{entry.mastered ? "완료 해제" : "복습 완료"}</button>
                   <hr role="separator" className="detail-menu-separator" />
-                  <button type="button" className="btn-icon danger" onClick={onDelete}>삭제</button>
+                  {onDelete && <button type="button" className="btn-icon danger" onClick={onDelete}>삭제</button>}
                 </Menu>
                 {quickViewSettingsOpen && <QuickViewSettingsMenu
                   externalTriggerRef={problemSheetMoreRef}
@@ -1628,9 +1628,9 @@ export default function EntryDetail({
               >
                 {entry.mastered ? "완료 해제" : "복습 완료"}
               </button>
-              <button type="button" className="btn-icon danger" onClick={onDelete}>
+              {onDelete && <button type="button" className="btn-icon danger" onClick={onDelete}>
                 삭제
-              </button>
+              </button>}
           </Menu>
         </div>
         </>

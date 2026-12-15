@@ -145,27 +145,42 @@ pub(crate) struct EntryPreview {
     question: Option<String>,
 }
 
+pub(crate) fn reading_protected(root: &Path, conn: &Connection) -> Result<bool, String> {
+    exam_submission::ensure_no_pending_exam_submission_journal(
+        &root.join(exam_submission::EXAM_SUBMISSION_JOURNAL_FILE),
+    )?;
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM records WHERE document='exam-sessions.json'
+         AND json_extract(summary,'$.status')='in_progress' AND json_extract(payload,'$.mode')='real')",
+        [], |row| row.get(0),
+    ).map_err(err)
+}
+
 pub(crate) fn entry_preview(
     store: &NotebookStore,
     id: &str,
 ) -> Result<Option<EntryPreview>, String> {
     store.with_write_lock(|| {
         let root = store.root()?;
-        exam_submission::ensure_no_pending_exam_submission_journal(&root.join(exam_submission::EXAM_SUBMISSION_JOURNAL_FILE))?;
         let conn = crate::notebook_db::open(root)?;
         // Source provenance for generated real exams is resolved by the full
         // workspace. Until then, show metadata only while any real exam runs.
-        let protected: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM records WHERE document='exam-sessions.json'
-             AND json_extract(summary,'$.status')='in_progress' AND json_extract(payload,'$.mode')='real')",
-            [], |row| row.get(0),
-        ).map_err(err)?;
+        let protected = reading_protected(&root, &conn)?;
         conn.query_row(
             "SELECT id, json_extract(summary,'$.title'),
                     CASE WHEN ?2 THEN NULL ELSE json_extract(payload,'$.question') END
              FROM records WHERE document='entries.json' AND id=?1 ORDER BY ordinal LIMIT 1",
-            params![id, protected], |row| Ok(EntryPreview { id: row.get(0)?, title: row.get(1)?, question: row.get(2)? }),
-        ).optional().map_err(err)
+            params![id, protected],
+            |row| {
+                Ok(EntryPreview {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    question: row.get(2)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(err)
     })
 }
 
@@ -177,6 +192,36 @@ pub(crate) fn insert_document(
     tx: &Transaction<'_>,
     document: Document,
     raw: &[u8],
+) -> Result<(), String> {
+    insert_document_at(tx, document, raw, 0, true)
+}
+
+pub(crate) fn append_entries(
+    tx: &Transaction<'_>,
+    entries: &[WrongAnswerEntry],
+) -> Result<(), String> {
+    let start: usize = tx
+        .query_row(
+            "SELECT coalesce(max(ordinal)+1,0) FROM records WHERE document='entries.json'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(err)?;
+    insert_document_at(
+        tx,
+        Document::Entries,
+        &serde_json::to_vec(entries).map_err(err)?,
+        start,
+        false,
+    )
+}
+
+fn insert_document_at(
+    tx: &Transaction<'_>,
+    document: Document,
+    raw: &[u8],
+    start: usize,
+    replace: bool,
 ) -> Result<(), String> {
     let name = document.filename();
     let (values, entries) = match document {
@@ -235,7 +280,7 @@ pub(crate) fn insert_document(
         insert
             .execute(params![
                 name,
-                ordinal,
+                start + ordinal,
                 id,
                 subject.to_lowercase(),
                 entry_kind,
@@ -245,11 +290,13 @@ pub(crate) fn insert_document(
             ])
             .map_err(err)?;
     }
-    tx.execute(
-        "DELETE FROM records WHERE document=?1 AND ordinal>=?2",
-        params![name, values.len()],
-    )
-    .map_err(err)?;
+    if replace {
+        tx.execute(
+            "DELETE FROM records WHERE document=?1 AND ordinal>=?2",
+            params![name, start + values.len()],
+        )
+        .map_err(err)?;
+    }
     Ok(())
 }
 

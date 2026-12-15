@@ -137,7 +137,7 @@ function LearningBlockCard({ item, onOpenSource, onUpdateBlock, onDuplicateBlock
       throw saved.error;
     }} onCancel={() => setEditing(false)} /> : <>
       {block.content && <div className="learning-hub-content learning-hub-content--preview"><MathText text={block.content} /></div>}
-      <button type="button" className="learning-hub-disclosure" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? "간단히" : "자세히"}</button>
+      <button type="button" className="btn-secondary btn-sm learning-hub-disclosure" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? "간단히" : "자세히"}</button>
       {expanded && <div className="learning-hub-card-details">
         <SubjectLearningDetails block={block} />
         {block.commonTraps?.length ? <section className="learning-hub-warning"><h4>함정 또는 오개념</h4><ul>{block.commonTraps.map((trap) => <li key={trap}>{trap}</li>)}</ul></section> : null}
@@ -145,7 +145,7 @@ function LearningBlockCard({ item, onOpenSource, onUpdateBlock, onDuplicateBlock
         {block.passageExamples?.map((example) => <section className="learning-hub-example" key={example.id}><h4>{example.isSynthetic ? "합성 지문 예시" : "지문 예시"}</h4><p>{example.text}</p>{example.explanation && <small>{example.explanation}</small>}</section>)}
         {block.choiceExamples?.map((example) => <section className="learning-hub-example" key={example.id}><h4>{example.isSynthetic ? "합성 선지 예시" : "선지 예시"}{example.verdict ? ` · ${example.verdict === "correct" ? "옳음" : example.verdict === "incorrect" ? "틀림" : "조건부"}` : ""}</h4><p>{example.text}</p>{example.reason && <small>{example.reason}</small>}</section>)}
       </div>}
-      <footer><button type="button" onClick={() => onOpenSource(item.sourceEntryId, sourceQuestion)}>연결 문제 열기</button><span>{item.sourceEntryTitle}</span></footer>
+      <footer><button type="button" className="btn-secondary btn-sm" onClick={() => onOpenSource(item.sourceEntryId, sourceQuestion)}>연결 문제 열기</button><span>{item.sourceEntryTitle}</span></footer>
       <SimilarQuestionLinksPanel sourceEntry={item.sourceEntry} block={block} links={block.similarQuestionLinks ?? []} items={questionBankItems} onOpen={onOpenSource} onChange={(links) => onUpdateBlock(item.sourceEntryId, block.id, { similarQuestionLinks: links })} label="이 학습 카드의 관련 문제" aiProviderStatus={aiProviderStatus} onOpenAiSettings={onOpenAiSettings} />
     </>}
   </article>;
