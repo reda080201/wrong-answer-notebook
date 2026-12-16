@@ -91,7 +91,9 @@ fn prepare_database<'a>(
     for (document, bytes) in sources {
         replace(&tx, document, bytes)?;
     }
-    if let Some(bytes) = ai_study { crate::ai_study_db::replace(&tx, bytes)?; }
+    if let Some(bytes) = ai_study {
+        crate::ai_study_db::replace(&tx, bytes)?;
+    }
     tx.pragma_update(None, "user_version", 1).map_err(error)?;
     tx.commit().map_err(error)?;
     let check: String = connection
@@ -109,7 +111,11 @@ pub(crate) fn restore(root: &Path, sources: [(Document, &[u8]); 3]) -> Result<()
     restore_with_ai(root, sources, None)
 }
 
-pub(crate) fn restore_with_ai(root: &Path, sources: [(Document, &[u8]); 3], ai_study: Option<&[u8]>) -> Result<(), String> {
+pub(crate) fn restore_with_ai(
+    root: &Path,
+    sources: [(Document, &[u8]); 3],
+    ai_study: Option<&[u8]>,
+) -> Result<(), String> {
     let path = root.join(FILE);
     match fs::metadata(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -155,7 +161,9 @@ pub(crate) fn restore_with_ai(root: &Path, sources: [(Document, &[u8]); 3], ai_s
     for (document, bytes) in sources {
         replace(&tx, document, bytes)?;
     }
-    if let Some(bytes) = ai_study { crate::ai_study_db::replace(&tx, bytes)?; }
+    if let Some(bytes) = ai_study {
+        crate::ai_study_db::replace(&tx, bytes)?;
+    }
     tx.commit().map_err(error)
 }
 
@@ -291,7 +299,9 @@ pub(crate) fn document_json(root: &Path, document: Document) -> Result<Value, St
 pub(crate) fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
     if let Some(root) = path.parent().filter(|root| active(root)) {
         if path.file_name().and_then(|name| name.to_str()) == Some(crate::ai_study_db::FILE) {
-            return serde_json::to_vec(&crate::ai_study_db::export(root)?).map(Some).map_err(error);
+            return serde_json::to_vec(&crate::ai_study_db::export(root)?)
+                .map(Some)
+                .map_err(error);
         }
     }
     if let (Some(root), Some(document)) = (

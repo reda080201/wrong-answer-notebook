@@ -13,7 +13,10 @@ pub(crate) struct BuilderPage {
 }
 
 pub(crate) fn builder_sources(
-    store: &NotebookStore, subject: Option<String>, ids: Option<Vec<String>>, offset: usize,
+    store: &NotebookStore,
+    subject: Option<String>,
+    ids: Option<Vec<String>>,
+    offset: usize,
 ) -> Result<BuilderPage, String> {
     store.with_write_lock(|| {
         let root = store.root()?;
@@ -160,7 +163,10 @@ pub(crate) fn exam_result(
 }
 
 pub(crate) fn save_generated(store: &NotebookStore, exam: Value) -> Result<(), String> {
-    let id = exam["id"].as_str().filter(|id| !id.trim().is_empty()).ok_or("모의고사 ID가 없습니다.")?;
+    let id = exam["id"]
+        .as_str()
+        .filter(|id| !id.trim().is_empty())
+        .ok_or("모의고사 ID가 없습니다.")?;
     store.with_write_lock(|| {
         let root = store.root()?;
         let mut conn = notebook_db::open(root)?;
@@ -168,10 +174,14 @@ pub(crate) fn save_generated(store: &NotebookStore, exam: Value) -> Result<(), S
             return Err("실전 시험을 마친 뒤 모의고사를 저장하세요.".into());
         }
         let tx = conn.transaction().map_err(error)?;
-        let ordinal: usize = tx.query_row(
-            "SELECT coalesce(min(CASE WHEN id=?1 THEN ordinal END),max(ordinal)+1,0)
-             FROM records WHERE document='generated-exams.json'", [id], |row| row.get(0)
-        ).map_err(error)?;
+        let ordinal: usize = tx
+            .query_row(
+                "SELECT coalesce(min(CASE WHEN id=?1 THEN ordinal END),max(ordinal)+1,0)
+             FROM records WHERE document='generated-exams.json'",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(error)?;
         let bytes = serde_json::to_vec(&[&exam]).map_err(error)?;
         notebook_catalog::insert_document_at(&tx, Document::Generated, &bytes, ordinal, false)?;
         notebook_db::bump(&tx, Document::Generated)?;
@@ -267,10 +277,16 @@ mod tests {
             .unwrap().query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(stored, ["updated", "other"]);
         let session = |entry| json!({"entryId":entry,"id":"scoped", "status":"submitted","mode":"practice","startedAt":"a","updatedAt":"b","questions":[],"responses":[]});
-        let input = |entry| exam_submission::ExamSubmissionTransactionInput { submitted_session: session(entry), derived_entries: vec![] };
+        let input = |entry| exam_submission::ExamSubmissionTransactionInput {
+            submitted_session: session(entry),
+            derived_entries: vec![],
+        };
         assert!(submit(&store, input("generated:missing"), None).is_err());
         assert!(submit(&store, input("generated:a"), None).is_ok());
-        assert_eq!(exam_result(&store, "generated:a", "scoped").unwrap(), session("generated:a"));
+        assert_eq!(
+            exam_result(&store, "generated:a", "scoped").unwrap(),
+            session("generated:a")
+        );
     }
 
     #[test]

@@ -288,8 +288,13 @@ mod tests {
         let page = crate::scoped_notebook::builder_sources(&store, None, None, 0).unwrap();
         let projected = serde_json::to_value(page).unwrap();
         assert_eq!(projected["items"][0]["id"], "sheet");
-        assert_eq!(projected["items"][0]["structuredQuestions"][1]["questionNumber"], "2");
-        assert!(projected["items"][0]["structuredQuestions"][0].get("figureIds").is_none());
+        assert_eq!(
+            projected["items"][0]["structuredQuestions"][1]["questionNumber"],
+            "2"
+        );
+        assert!(projected["items"][0]["structuredQuestions"][0]
+            .get("figureIds")
+            .is_none());
         assert!(projected["items"][0].get("learningBlocks").is_none());
     }
 }

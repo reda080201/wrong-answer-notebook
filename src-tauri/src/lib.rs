@@ -1,4 +1,5 @@
 mod ai;
+mod ai_study_db;
 mod backup;
 mod dev_storage_bridge;
 mod exam_submission;
@@ -6,11 +7,10 @@ mod image_references;
 mod images;
 mod import_assets;
 mod integrity;
+mod learning_catalog;
 mod mcp_bridge;
 mod mcp_bridge_contract;
 mod notebook_catalog;
-mod learning_catalog;
-mod ai_study_db;
 mod notebook_db;
 mod notebook_store;
 mod original_documents;
@@ -143,8 +143,8 @@ fn set_webview_idle(webview: tauri::Webview, idle: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
-            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-            ICoreWebView2_19,
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
         };
         use windows_core::Interface;
 
@@ -255,7 +255,8 @@ async fn browse_learning_cards(
 ) -> Result<learning_catalog::LearningPage, String> {
     let store = Arc::clone(store.inner());
     tokio::task::spawn_blocking(move || learning_catalog::cards(&store, request))
-        .await.map_err(|error| error.to_string())?
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -266,8 +267,11 @@ async fn browse_learning_candidates(
     offset: usize,
 ) -> Result<Vec<serde_json::Value>, String> {
     let store = Arc::clone(store.inner());
-    tokio::task::spawn_blocking(move || learning_catalog::candidates(&store, subject, query, offset))
-        .await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || {
+        learning_catalog::candidates(&store, subject, query, offset)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -277,7 +281,8 @@ async fn browse_learning_graph(
 ) -> Result<Vec<serde_json::Value>, String> {
     let store = Arc::clone(store.inner());
     tokio::task::spawn_blocking(move || learning_catalog::graph_rows(&store, offset))
-        .await.map_err(|error| error.to_string())?
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -603,8 +608,11 @@ async fn browse_exam_builder_sources(
     offset: usize,
 ) -> Result<scoped_notebook::BuilderPage, String> {
     let store = Arc::clone(store.inner());
-    tokio::task::spawn_blocking(move || scoped_notebook::builder_sources(&store, subject, ids, offset))
-        .await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || {
+        scoped_notebook::builder_sources(&store, subject, ids, offset)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

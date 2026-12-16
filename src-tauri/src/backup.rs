@@ -765,7 +765,10 @@ fn restore_backup_zip_locked(
             write_json_atomic(&settings_file(&app)?, &settings_json)?;
         }
         for (name, bytes) in &optional_files {
-            if sqlite && (name == "ai-study.json" || crate::notebook_catalog::Document::for_filename(name).is_some()) {
+            if sqlite
+                && (name == "ai-study.json"
+                    || crate::notebook_catalog::Document::for_filename(name).is_some())
+            {
                 continue;
             }
             write_bytes_atomic(&app_dir.join(name), bytes)?;
@@ -796,7 +799,10 @@ fn restore_backup_zip_locked(
                     (Document::Sessions, optional(Document::Sessions)),
                     (Document::Generated, optional(Document::Generated)),
                 ],
-                optional_files.iter().find(|(name, _)| name == "ai-study.json").map(|(_, bytes)| bytes.as_slice()),
+                optional_files
+                    .iter()
+                    .find(|(name, _)| name == "ai-study.json")
+                    .map(|(_, bytes)| bytes.as_slice()),
             )?;
         }
         Ok(())

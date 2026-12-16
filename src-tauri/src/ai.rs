@@ -1689,21 +1689,33 @@ pub(crate) fn save_ai_study_store(
 
 #[tauri::command]
 pub(crate) async fn read_ai_study_record(
-    app: tauri::AppHandle, kind: String, id: Option<String>, limit: Option<usize>, offset: Option<usize>,
+    app: tauri::AppHandle,
+    kind: String,
+    id: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
 ) -> Result<serde_json::Value, String> {
     let root = app_dir(&app)?;
-    tokio::task::spawn_blocking(move || crate::ai_study_db::read(&root, &kind, id.as_deref(), limit, offset.unwrap_or(0)))
-        .await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || {
+        crate::ai_study_db::read(&root, &kind, id.as_deref(), limit, offset.unwrap_or(0))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 pub(crate) async fn mutate_ai_study_record(
-    app: tauri::AppHandle, mutation: crate::ai_study_db::Mutation,
+    app: tauri::AppHandle,
+    mutation: crate::ai_study_db::Mutation,
 ) -> Result<(), String> {
     let root = app_dir(&app)?;
-    tokio::task::spawn_blocking(move || crate::notebook_store::with_shared_storage_lock(&root, || {
-        crate::ai_study_db::mutate(&root, mutation)
-    })).await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || {
+        crate::notebook_store::with_shared_storage_lock(&root, || {
+            crate::ai_study_db::mutate(&root, mutation)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]
