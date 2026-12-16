@@ -216,7 +216,7 @@ pub(crate) fn append_entries(
     )
 }
 
-fn insert_document_at(
+pub(crate) fn insert_document_at(
     tx: &Transaction<'_>,
     document: Document,
     raw: &[u8],

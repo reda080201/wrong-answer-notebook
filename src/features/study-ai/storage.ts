@@ -5,7 +5,13 @@ let queue: Promise<void> = Promise.resolve();
 let blocked = false;
 let lastWrite: Promise<void> = queue;
 let revision = 0;
-const pending = new Map<string, { conversation: AiConversation; create: boolean; revision: number }>();
+interface ConversationWrite {
+    conversation: AiConversation;
+    create: boolean;
+    revision: number;
+    expectedUpdatedAt?: string;
+}
+const pending = new Map<string, ConversationWrite>();
 const createdHere = new Set<string>();
 const deletedHere = new Set<string>();
 export function setAiStudyMaintenanceBlocked(value: boolean) {
@@ -39,6 +45,21 @@ async function readStore(): Promise<AiStudyStore> {
     return value;
 }
 export async function loadAiStudyStore(): Promise<AiStudyStore> { await queue; return readStore(); }
+export async function listAiConversations(): Promise<Pick<AiConversation, "id" | "title">[]> {
+    await queue;
+    return invoke("read_ai_study_record", { kind: "list" });
+}
+export async function loadAiConversation(id: string, limit?: number, offset = 0) {
+    await queue;
+    const page = await invoke<{ record: AiConversation | null; total: number }>("read_ai_study_record", { kind: "conversation", id, limit, offset });
+    if (page.record) assertUsableStore({ version: 1, conversations: [page.record] });
+    return page;
+}
+export async function loadAiExamDraft(id: string): Promise<AiExamDraft | undefined> {
+    if (!isTauri()) return (await loadAiStudyStore()).drafts?.find(draft => draft.id === id);
+    await queue;
+    return (await invoke<AiExamDraft | null>("read_ai_study_record", { kind: "draft", id })) ?? undefined;
+}
 async function writeStore(store: AiStudyStore): Promise<void> {
     assertUsableStore(store);
     if (new TextEncoder().encode(JSON.stringify(store)).length > 16 * 1024 * 1024)
@@ -51,9 +72,12 @@ async function writeStore(store: AiStudyStore): Promise<void> {
         localStorage.setItem(AI_STUDY_STORAGE_KEY, JSON.stringify(store));
 }
 function enqueue(update: (current: AiStudyStore) => AiStudyStore, recovery = false, hasUnsavedPayload = true): Promise<void> {
+    return enqueueWrite(async () => writeStore(update(await readStore())), recovery, hasUnsavedPayload);
+}
+function enqueueWrite(write: () => Promise<void>, recovery = false, hasUnsavedPayload = true): Promise<void> {
     if (blocked && !recovery)
         return Promise.reject(new Error("백업·복원 중에는 AI 기록 저장을 기다려 주세요."));
-    const task = queue.then(async () => writeStore(update(await readStore())));
+    const task = queue.then(write);
     // A rejected deletion leaves the stored document intact and has no unsaved
     // payload to flush. Its caller still receives the failure, while recovery
     // remains available for a corrupt document.
@@ -61,9 +85,15 @@ function enqueue(update: (current: AiStudyStore) => AiStudyStore, recovery = fal
     queue = task.catch(() => undefined);
     return task;
 }
-async function persistConversation(operation: { conversation: AiConversation; create: boolean; revision: number }, recovery = false): Promise<void> {
+async function persistConversation(operation: ConversationWrite, recovery = false): Promise<void> {
     const { conversation, create } = operation;
-    await enqueue(current => {
+    if (isTauri()) await enqueueWrite(() => {
+        if (deletedHere.has(conversation.id)) throw new Error("삭제된 대화는 다시 저장할 수 없습니다. 기록을 다시 불러오세요.");
+        assertUsableStore({ version: 1, conversations: [conversation] });
+        return invoke("mutate_ai_study_record", { mutation: { kind: "save_conversation", record: conversation,
+            create: create && !createdHere.has(conversation.id), expectedUpdatedAt: operation.expectedUpdatedAt } });
+    }, recovery);
+    else await enqueue(current => {
         const existing = current.conversations.find(c => c.id === conversation.id);
         if (deletedHere.has(conversation.id)) throw new Error("삭제된 대화는 다시 저장할 수 없습니다. 기록을 다시 불러오세요.");
         if (!existing && !create) throw new Error("삭제된 대화는 다시 저장할 수 없습니다. 기록을 다시 불러오세요.");
@@ -74,20 +104,24 @@ async function persistConversation(operation: { conversation: AiConversation; cr
     if (pending.get(conversation.id)?.revision === operation.revision) pending.delete(conversation.id);
 }
 /** Failed writes remain recoverable in memory; flushing them is part of maintenance. */
-export function saveAiConversation(conversation: AiConversation, create = false): Promise<void> {
+export function saveAiConversation(conversation: AiConversation, create = false, expectedUpdatedAt?: string): Promise<void> {
     if (blocked) return Promise.reject(new Error("백업·복원 중에는 AI 기록 저장을 기다려 주세요."));
     if (deletedHere.has(conversation.id)) return Promise.reject(new Error("삭제된 대화는 다시 저장할 수 없습니다. 기록을 다시 불러오세요."));
     const previous = pending.get(conversation.id);
-    const operation = { conversation: structuredClone(conversation), create: previous?.create ?? create, revision: ++revision };
+    const operation = { conversation: structuredClone(conversation), create: previous?.create ?? create,
+        revision: ++revision, expectedUpdatedAt: previous?.expectedUpdatedAt ?? expectedUpdatedAt };
     pending.set(conversation.id, operation);
     return persistConversation(operation);
 }
 export function deleteAiConversation(id: string): Promise<void> {
     if (pending.size) return Promise.reject(new Error("미저장 대화를 먼저 저장한 뒤 삭제하세요."));
-    return enqueue(current => ({ ...current,
+    const task = isTauri()
+        ? enqueueWrite(() => invoke("mutate_ai_study_record", { mutation: { kind: "delete_conversation", id } }), false, false)
+        : enqueue(current => ({ ...current,
         conversations: current.conversations.filter(c => c.id !== id),
         drafts: (current.drafts ?? []).filter(d => d.id !== `conversation:${id}`),
-    }), false, false).then(() => { deletedHere.add(id); createdHere.delete(id); });
+    }), false, false);
+    return task.then(() => { deletedHere.add(id); createdHere.delete(id); });
 }
 /** Chat and composer writes merge under the same queue so neither drops the other's records. */
 export function saveAiStudyStore(store: AiStudyStore): Promise<void> {
@@ -98,9 +132,16 @@ export function saveAiStudyStore(store: AiStudyStore): Promise<void> {
 }
 export function saveAiExamDraft(draft: AiExamDraft): Promise<void> {
     const snapshot = structuredClone(draft);
+    if (isTauri()) return enqueueWrite(() => {
+        assertUsableStore({ version: 1, conversations: [], drafts: [snapshot] });
+        return invoke("mutate_ai_study_record", { mutation: { kind: "save_draft", record: snapshot } });
+    });
     return enqueue(current => {
         if (snapshot.id.startsWith("conversation:") && !current.conversations.some(c => `conversation:${c.id}` === snapshot.id)) throw new Error("삭제된 대화의 구성 초안은 저장할 수 없습니다.");
         return { ...current, drafts: [snapshot, ...(current.drafts ?? []).filter(d => d.id !== snapshot.id)] };
     });
 }
-export function clearAiExamDraft(id: string): Promise<void> { return enqueue(current => ({ ...current, drafts: (current.drafts ?? []).filter(d => d.id !== id) }), false, false); }
+export function clearAiExamDraft(id: string): Promise<void> {
+    if (isTauri()) return enqueueWrite(() => invoke("mutate_ai_study_record", { mutation: { kind: "delete_draft", id } }), false, false);
+    return enqueue(current => ({ ...current, drafts: (current.drafts ?? []).filter(d => d.id !== id) }), false, false);
+}

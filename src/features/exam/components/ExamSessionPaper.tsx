@@ -190,7 +190,7 @@ export default function ExamSessionPaper({ session, preferences, disabled, pract
       onNavigateQuestion={number => {
       const index = session.questions.findIndex(question => question.questionNumber === number);
       if (index >= 0 && index !== session.currentQuestionIndex) onNavigate(index);
-    }} /> : <ExamPaperCompositor enabled windowHorizontalPages items={items} title={session.title} subject={session.subject} minutes={session.timeLimitMinutes}
+    }} /> : <ExamPaperCompositor enabled windowHorizontalPages windowVerticalPages items={items} title={session.title} subject={session.subject} minutes={session.timeLimitMinutes}
     navigation={preferences?.paperNavigation ?? "vertical-pages"}
     currentQuestionNumber={session.questions[session.currentQuestionIndex]?.questionNumber}
     measurementKey={measurementKey}

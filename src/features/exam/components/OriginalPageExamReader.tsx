@@ -29,13 +29,35 @@ function PageThumbnail({ filename, label }: { filename: string; label: string })
     const element = anchor.current;
     if (!element) return;
     let current = true;
-    const load = () => { void invoke<string>("read_image_thumbnail", { filename }).then(url => { if (current) setPreview(url); }).catch(() => undefined); };
-    if (typeof IntersectionObserver === "undefined") { load(); return () => { current = false; }; }
+    let nearby = false;
+    let pending = false;
+    let retained = false;
+    let expiry: number | undefined;
+    const load = () => {
+      if (pending || retained) return;
+      pending = true;
+      void invoke<string>("read_image_thumbnail", { filename }).then(url => {
+        if (!current || !nearby) return;
+        retained = Boolean(url);
+        setPreview(url);
+      }).catch(() => undefined).finally(() => { pending = false; });
+    };
+    if (typeof IntersectionObserver === "undefined") {
+      nearby = true;
+      load();
+      return () => { current = false; };
+    }
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); load(); }
+      nearby = entries.some(entry => entry.isIntersecting);
+      window.clearTimeout(expiry);
+      if (nearby) load();
+      else if (retained) expiry = window.setTimeout(() => {
+        retained = false;
+        setPreview("");
+      }, 15_000);
     }, { rootMargin: "48px" });
     observer.observe(element);
-    return () => { current = false; observer.disconnect(); };
+    return () => { current = false; window.clearTimeout(expiry); observer.disconnect(); };
   }, [filename]);
   return <span ref={anchor} className="original-page-thumbnail-preview">{preview && <img src={preview} alt={label} />}</span>;
 }

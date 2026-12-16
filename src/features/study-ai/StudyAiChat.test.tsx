@@ -9,6 +9,11 @@ import { requestStudyAi } from "./api";
 import { AI_STUDY_STORAGE_KEY } from "./model";
 import { StrictMode } from "react";
 import { discardPendingAiStudyWrites, flushAiStudyWrites } from "./storage";
+import { invoke } from "@tauri-apps/api/core";
+vi.mock("@tauri-apps/api/core", async importOriginal => ({
+    ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+    invoke: vi.fn(),
+}));
 vi.mock("./api", () => ({ requestStudyAi: vi.fn(async () => "AI 답변") }));
 const dialogs=vi.hoisted(()=>({confirm:vi.fn(async()=>true),prompt:vi.fn(async()=>"바뀐 이름")}));
 vi.mock("../../shared/ui/AppDialogProvider", () => ({ useAppDialog: () => dialogs }));
@@ -23,6 +28,34 @@ async function openMaterials() {
 }
 async function send(text: string) { fireEvent.change(screen.getByLabelText("메시지"), { target: { value: text } }); fireEvent.click(screen.getByRole("button", { name: "전송" })); await waitFor(() => expect(screen.getAllByText("AI 답변").length).toBeGreaterThan(0)); }
 describe("study AI chat integration", () => {
+    it("reads an attachment page and its selected source without a bulk notebook load", async () => {
+        vi.mocked(invoke).mockImplementation(async command => {
+            if (command === "read_notebook_protection") return false;
+            if (command === "browse_notebook_questions") {
+                return { items: [{ entryId: entry.id, title: entry.title, number: "1", excerpt: "문제 본문" }], total: 40, protected: false };
+            }
+            if (command === "read_notebook_entry") return entry;
+            throw new Error(`Unexpected command ${command}`);
+        });
+        render(<StudyAiChat {...props} entries={[]} selectedEntryId={null} scopedCatalog />);
+        await open();
+        await screen.findByRole("textbox", { name: "메시지" });
+        expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(["read_notebook_protection"]);
+        await openMaterials();
+        fireEvent.click(await screen.findByRole("button", { name: "다음" }));
+        fireEvent.click(await screen.findByRole("button", { name: "원본 시험지 1번 첨부" }));
+        await screen.findByRole("button", { name: "원본 시험지 1번 첨부 제거" });
+        expect(invoke).toHaveBeenCalledWith("browse_notebook_questions", expect.objectContaining({ offset: 20, limit: 20 }));
+        expect(invoke).toHaveBeenCalledWith("read_notebook_entry", { entryId: entry.id });
+    });
+    it("keeps native conversation content behind the saved real exam check", async () => {
+        vi.mocked(invoke).mockResolvedValueOnce(true);
+        render(<StudyAiChat {...props} scopedCatalog />);
+        await open();
+        await screen.findByText("실전 시험을 마친 뒤 대화를 열 수 있습니다.");
+        expect(screen.queryByRole("textbox", { name: "메시지" })).not.toBeInTheDocument();
+        expect(invoke).toHaveBeenCalledTimes(1);
+    });
     it("renders the recent portion of an existing conversation and reveals earlier messages on request", async () => {
         const messages = Array.from({ length: 40 }, (_, i) => ({
             id: `history-${i}`, role: i % 2 === 0 ? "user" : "assistant",

@@ -182,6 +182,10 @@ body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer
     padding: 10px 16px;
 }
 .study-ai-panel--materials .ai-material-list, .study-ai-panel--materials .ai-selected-materials { max-height: none; overflow: visible; }
+.ai-notebook-search-results { display: grid; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
+.ai-notebook-search-results li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ai-notebook-search-results span { min-width: 0; overflow-wrap: anywhere; }
+.ai-notebook-search-results button { flex-shrink: 0; }
 .study-ai-panel--materials .ai-composition-card { margin-top: 12px; }
 @media (max-height: 660px) {
     .ai-messages { padding-block: var(--space-2); }

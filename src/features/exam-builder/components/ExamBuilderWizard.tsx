@@ -2,13 +2,15 @@ import AiExamComposer from "../../study-ai/AiExamComposer";
 import { entryAiMaterials } from "../../study-ai/model";
 import SourceReference from "./SourceReference";
 import ExamSourcePreview from "./ExamSourcePreview";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { GeneratedExam, GeneratedExamPreset, QuestionSourceReference, WrongAnswerEntry } from "../../../types";
 import { defaultBlueprintForPreset } from "../model/examBlueprint";
 import { generateExam, type ExamBuilderFilters } from "../services/generateExam";
 import { sourceStatusLabel } from "../services/questionSource";
 import Dialog from "../../../shared/ui/Dialog";
 import { assertRealExamSourcesAllowed, useRealExamProtection } from "../../exam/services/realExamProtection";
+import { generateScopedExam } from "../services/generateScopedExam";
+import { readScopedEntry } from "../../../hooks/useScopedNotebookWork";
 
 const PRESETS: Array<{ id: GeneratedExamPreset; title: string; description: string }> = [
   { id: "real_exam", title: "실전형 모의고사", description: "여러 시험지에서 난이도 곡선과 출처 균형을 적용합니다." },
@@ -24,6 +26,8 @@ const PRESETS: Array<{ id: GeneratedExamPreset; title: string; description: stri
 interface Props {
   entries: WrongAnswerEntry[];
   selectedEntryIds?: string[];
+  scopedCatalog?: boolean;
+  catalogSubjects?: string[];
   onSave: (exam: GeneratedExam) => Promise<void> | void;
   onStart: (exam: GeneratedExam) => Promise<void> | void;
   onClose: () => void;
@@ -31,7 +35,7 @@ interface Props {
 
 const seed = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-export default function ExamBuilderWizard({ entries: sourceEntries, selectedEntryIds = [], onSave, onStart, onClose }: Props) {
+export default function ExamBuilderWizard({ entries: sourceEntries, selectedEntryIds = [], scopedCatalog = false, catalogSubjects, onSave, onStart, onClose }: Props) {
   const protection = useRealExamProtection();
   const entries = useMemo(() => protection.unavailable ? [] : sourceEntries.filter(entry => !protection.sourceIds.has(entry.id)), [sourceEntries, protection]);
   const [previewSource, setPreviewSource] = useState<QuestionSourceReference | null>(null);
@@ -44,12 +48,29 @@ export default function ExamBuilderWizard({ entries: sourceEntries, selectedEntr
   const [filters, setFilters] = useState<ExamBuilderFilters>(() => selectedEntryIds.length ? { entryIds: selectedEntryIds } : {});
   const [generated, setGenerated] = useState<GeneratedExam | null>(null);
   const [busy, setBusy] = useState(false);
+  const assembling = useRef<AbortController | null>(null);
+  useEffect(() => () => assembling.current?.abort(), []);
   const [actionError, setActionError] = useState<string | null>(null);
-  const subjects = useMemo(() => [...new Set(entries.filter((entry) => entry.entryKind === "problem_sheet").map((entry) => entry.subject))], [entries]);
-  const assemble = (nextSeed = seed(), locked = generated?.questions.filter((question) => question.locked)) => {
+  const subjects = useMemo(() => catalogSubjects ?? [...new Set(entries.filter((entry) => entry.entryKind === "problem_sheet").map((entry) => entry.subject))], [entries, catalogSubjects]);
+  const assemble = async (nextSeed = seed(), locked = generated?.questions.filter((question) => question.locked)) => {
+    if (busy || assembling.current) return;
     const blueprint = defaultBlueprintForPreset(preset, count);
-    const next = generateExam({ entries, title, preset, blueprint, seed: nextSeed, filters: { ...filters, subject: subject || undefined, wrongOnly: preset === "wrong_retry" || filters.wrongOnly, importantOnly: preset === "important" || filters.importantOnly }, lockedQuestions: locked });
-    setGenerated(next); setStep("review");
+    const input = { title, preset, blueprint, seed: nextSeed, filters: { ...filters, subject: subject || undefined, wrongOnly: preset === "wrong_retry" || filters.wrongOnly, importantOnly: preset === "important" || filters.importantOnly }, lockedQuestions: locked };
+    const request = new AbortController();
+    assembling.current = request;
+    setActionError(null);
+    setBusy(true);
+    try {
+      const next = scopedCatalog ? await generateScopedExam(input, request.signal) : generateExam({ ...input, entries });
+      if (!request.signal.aborted) { setGenerated(next); setStep("review"); }
+    } catch (error) {
+      if (!request.signal.aborted) setActionError(String(error));
+    } finally {
+      if (assembling.current === request) {
+        assembling.current = null;
+        if (!request.signal.aborted) setBusy(false);
+      }
+    }
   };
   const toggleLocked = (position: number) => setGenerated((current) => current && ({ ...current, questions: current.questions.map((question) => question.position === position ? { ...question, locked: !question.locked } : question) }));
   const exclude = (position: number) => setGenerated((current) => current && ({ ...current, questions: current.questions.filter((question) => question.position !== position).map((question, index) => ({ ...question, position: index + 1 })) }));
@@ -82,7 +103,7 @@ export default function ExamBuilderWizard({ entries: sourceEntries, selectedEntr
   const footer = step === "setup" ? (
     <div className="exam-builder-actions">
       <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
-      <button type="button" className="btn-primary" onClick={() => assemble()}>자동 조립</button>
+      <button type="button" className="btn-primary" disabled={busy} onClick={() => void assemble()}>{busy ? "시험지를 확인하는 중…" : "자동 조립"}</button>
     </div>
   ) : (
     <div className="exam-builder-actions">
@@ -93,11 +114,11 @@ export default function ExamBuilderWizard({ entries: sourceEntries, selectedEntr
     </div>
   );
   if (generated && (protection.unavailable || generated.questions.some(question => protection.sourceIds.has(question.source.sourceEntryId)))) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">진행 중 실전 시험과 연결된 구성은 제출 후 확인·저장할 수 있습니다. 현재 구성은 보존됩니다.</p><button type="button" onClick={onClose}>닫기</button></Dialog>;
-  if (mode === "ai") return <AiExamComposer entries={entries} initialMaterials={entries.filter(e => selectedEntryIds.includes(e.id)).flatMap(entryAiMaterials)} onSave={onSave} onStart={onStart} onClose={onClose} onBack={() => setMode("direct")} />;
+  if (mode === "ai") return <AiExamComposer entries={entries} scopedCatalog={scopedCatalog} catalogSubjects={subjects} initialMaterials={entries.filter(e => selectedEntryIds.includes(e.id)).flatMap(entryAiMaterials)} onSave={onSave} onStart={onStart} onClose={onClose} onBack={() => setMode("direct")} />;
   return <Dialog open onClose={onClose} className="exam-builder-modal" header={header} footer={footer} ariaLabel="모의고사 만들기" closeDisabled={busy} busy={busy}>
     <div className="ai-inline-actions exam-mode-switch" role="group" aria-label="구성 방식"><button type="button" disabled aria-pressed={true}>직접 구성</button><button type="button" aria-pressed={false} onClick={() => setMode("ai")}>AI 구성</button></div>
     {actionError && <p className="form-error" role="alert">{actionError}</p>}
     {step === "setup" ? <div className="exam-builder-body"><section><h3>1. 만들 유형</h3><div className="exam-builder-presets">{PRESETS.map((item) => <button type="button" className={preset === item.id ? "is-selected" : ""} key={item.id} onClick={() => setPreset(item.id)}><strong>{item.title}</strong><small>{item.description}</small></button>)}</div></section><section className="exam-builder-grid"><label>시험 제목<input value={title} onChange={(event) => setTitle(event.target.value)} /></label><label>문제 수<select value={count} onChange={(event) => setCount(Number(event.target.value))}>{[5, 10, 15, 20, 30].map((value) => <option key={value} value={value}>{value}문항</option>)}</select></label><label>과목<select value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">전체 과목</option>{subjects.map((value) => <option key={value}>{value}</option>)}</select></label></section><details className="exam-builder-filters"><summary>세부 필터</summary><label><input type="checkbox" checked={Boolean(filters.excludeNeedsReview)} onChange={(event) => setFilters((value) => ({ ...value, excludeNeedsReview: event.target.checked }))} /> 검수 필요 문항 제외</label><label><input type="checkbox" checked={Boolean(filters.requireAnswers)} onChange={(event) => setFilters((value) => ({ ...value, requireAnswers: event.target.checked }))} /> 정답 연결 문항만</label><label><input type="checkbox" checked={Boolean(filters.requireExplanations)} onChange={(event) => setFilters((value) => ({ ...value, requireExplanations: event.target.checked }))} /> 해설 연결 문항만</label><label>출처당 최대 문항<input type="number" min="1" max={count} value={filters.maxPerSource ?? Math.max(1, Math.ceil(count * .3))} onChange={(event) => setFilters((value) => ({ ...value, maxPerSource: Number(event.target.value) || undefined }))} /></label></details></div> : <div className="exam-builder-body"><label><input type="checkbox" checked={generated?.showSourceReferences !== false} onChange={e => setGenerated(c => c && ({ ...c, showSourceReferences: e.target.checked }))} />문제 위 출처 표시</label><section className="exam-builder-report"><strong>{generated?.questions.length} / {count}문항</strong><span>후보 {generated?.generationReport.candidateCount}개</span>{generated?.generationReport.warnings.map((warning) => <p key={warning} className="form-error">{warning}</p>)}{generated?.generationReport.relaxedConstraints.map((message) => <p key={message}>{message}</p>)}</section>{generated?.questions.some(question => ["gpt_estimate", "conflict"].includes(question.snapshot.solutionAnswer?.answerProvenance?.kind ?? "")) && <p className="form-hint" role="note">AI 예상 정답이 포함되어 있습니다. 저장한 뒤 내 모의고사에서 문항별로 정답을 확인할 수 있습니다.</p>}<ol className="exam-builder-question-list">{generated?.questions.map((question) => <li key={`${question.source.sourceEntryId}-${question.source.sourceQuestionNumber}`}><div><strong>{question.position}. {question.snapshot.questionNumber}번</strong><SourceReference source={question.source} onPreview={setPreviewSource} /><small>{sourceStatusLabel(question.source.sourceStatus ?? "unknown")}</small><p>{question.snapshot.question.slice(0, 110)}</p><small>{question.selectionReasons.join(" · ")}</small></div><div><button type="button" className={question.locked ? "is-selected" : ""} onClick={() => toggleLocked(question.position)}>{question.locked ? "고정됨" : "문항 고정"}</button><button type="button" onClick={() => exclude(question.position)}>제외</button></div></li>)}</ol></div>}
-    {previewSource && <ExamSourcePreview source={previewSource} entries={entries} onClose={() => setPreviewSource(null)} />}
+    {previewSource && <ExamSourcePreview source={previewSource} entries={entries} readEntry={scopedCatalog ? readScopedEntry : undefined} onClose={() => setPreviewSource(null)} />}
   </Dialog>;
 }

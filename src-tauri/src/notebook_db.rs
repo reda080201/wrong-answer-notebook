@@ -70,6 +70,7 @@ fn migrate_locked(store: &NotebookStore) -> Result<(), String> {
         sources
             .iter()
             .map(|(document, bytes)| (*document, bytes.as_slice())),
+        None,
     )?;
     temp.persist_noclobber(root.join(FILE)).map_err(error)?;
     crate::write_bytes_atomic(&root.join(MARKER), b"1")?;
@@ -79,6 +80,7 @@ fn migrate_locked(store: &NotebookStore) -> Result<(), String> {
 fn prepare_database<'a>(
     root: &Path,
     sources: impl IntoIterator<Item = (Document, &'a [u8])>,
+    ai_study: Option<&[u8]>,
 ) -> Result<tempfile::TempPath, String> {
     let temp = tempfile::NamedTempFile::new_in(root)
         .map_err(error)?
@@ -89,6 +91,7 @@ fn prepare_database<'a>(
     for (document, bytes) in sources {
         replace(&tx, document, bytes)?;
     }
+    if let Some(bytes) = ai_study { crate::ai_study_db::replace(&tx, bytes)?; }
     tx.pragma_update(None, "user_version", 1).map_err(error)?;
     tx.commit().map_err(error)?;
     let check: String = connection
@@ -101,13 +104,18 @@ fn prepare_database<'a>(
     Ok(temp)
 }
 
+#[cfg(test)]
 pub(crate) fn restore(root: &Path, sources: [(Document, &[u8]); 3]) -> Result<(), String> {
+    restore_with_ai(root, sources, None)
+}
+
+pub(crate) fn restore_with_ai(root: &Path, sources: [(Document, &[u8]); 3], ai_study: Option<&[u8]>) -> Result<(), String> {
     let path = root.join(FILE);
     match fs::metadata(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             // A portable ZIP is sufficient to recover even when the database
             // is missing. The migration marker is kept to block stale JSON.
-            let temp = prepare_database(root, sources)?;
+            let temp = prepare_database(root, sources, ai_study)?;
             temp.persist_noclobber(path).map_err(error)?;
             return Ok(());
         }
@@ -130,7 +138,7 @@ pub(crate) fn restore(root: &Path, sources: [(Document, &[u8]); 3]) -> Result<()
             {
                 return Err(original_error);
             }
-            let temp = prepare_database(root, sources)?;
+            let temp = prepare_database(root, sources, ai_study)?;
             let archived = root.join(format!("notebook-damaged-{}.sqlite3", uuid::Uuid::new_v4()));
             fs::copy(&path, &archived).map_err(error)?;
             fs::OpenOptions::new()
@@ -147,6 +155,7 @@ pub(crate) fn restore(root: &Path, sources: [(Document, &[u8]); 3]) -> Result<()
     for (document, bytes) in sources {
         replace(&tx, document, bytes)?;
     }
+    if let Some(bytes) = ai_study { crate::ai_study_db::replace(&tx, bytes)?; }
     tx.commit().map_err(error)
 }
 
@@ -280,6 +289,11 @@ pub(crate) fn document_json(root: &Path, document: Document) -> Result<Value, St
 /// Reads the current representation of a managed data file. Other files and
 /// profiles not yet migrated continue to use their ordinary disk contents.
 pub(crate) fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    if let Some(root) = path.parent().filter(|root| active(root)) {
+        if path.file_name().and_then(|name| name.to_str()) == Some(crate::ai_study_db::FILE) {
+            return serde_json::to_vec(&crate::ai_study_db::export(root)?).map(Some).map_err(error);
+        }
+    }
     if let (Some(root), Some(document)) = (
         path.parent(),
         path.file_name()

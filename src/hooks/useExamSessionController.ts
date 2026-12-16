@@ -144,8 +144,10 @@ export function useExamSessionController({
     }
   }, [loadSessions]);
 
+  const [sessionLoadScope, setSessionLoadScope] = useState<string | undefined>();
   const applyHydratedSessions = useCallback((result: Awaited<ReturnType<typeof hydrateSessions>>) => {
     if (!result || result.request !== loadRequestRef.current) return false;
+    setSessionLoadScope(sessionScope);
     if (!result.ok) {
       loadedRef.current = false;
       setLoadError(result.error instanceof Error && result.error.message ? result.error.message : "시험 기록을 불러오지 못했습니다.");
@@ -160,7 +162,7 @@ export function useExamSessionController({
     loadedRef.current = true;
     setLoading(false);
     return true;
-  }, []);
+  }, [sessionScope]);
 
   const reload = useCallback(async (): Promise<boolean> => {
     if (loadInFlightRef.current) return false;
@@ -481,6 +483,7 @@ export function useExamSessionController({
     savedSessions,
     activeGeneratedExam,
     loading,
+    sessionLoadScope,
     loadError,
     reload,
     open,

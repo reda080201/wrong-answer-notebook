@@ -9,6 +9,8 @@ mod integrity;
 mod mcp_bridge;
 mod mcp_bridge_contract;
 mod notebook_catalog;
+mod learning_catalog;
+mod ai_study_db;
 mod notebook_db;
 mod notebook_store;
 mod original_documents;
@@ -136,6 +138,40 @@ fn report_frontend_ready() -> Result<(), String> {
     write_bytes_atomic(&path, unix_time_string().as_bytes())
 }
 
+#[tauri::command]
+fn set_webview_idle(webview: tauri::Webview, idle: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+            ICoreWebView2_19,
+        };
+        use windows_core::Interface;
+
+        webview
+            .with_webview(move |platform| unsafe {
+                let Ok(core) = platform.controller().CoreWebView2() else {
+                    return;
+                };
+                let Ok(core) = core.cast::<ICoreWebView2_19>() else {
+                    return;
+                };
+                let level = if idle {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                } else {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                };
+                let _ = core.SetMemoryUsageTargetLevel(level);
+            })
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (webview, idle);
+        Ok(())
+    }
+}
+
 /// MCP active-exam sharing consent parsed from active-exam-context.json.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -210,6 +246,54 @@ async fn read_notebook_entry(
     tokio::task::spawn_blocking(move || question_catalog::entry(&store, &entry_id))
         .await
         .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn browse_learning_cards(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    request: learning_catalog::LearningQuery,
+) -> Result<learning_catalog::LearningPage, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || learning_catalog::cards(&store, request))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn browse_learning_candidates(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    subject: Option<String>,
+    query: String,
+    offset: usize,
+) -> Result<Vec<serde_json::Value>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || learning_catalog::candidates(&store, subject, query, offset))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn browse_learning_graph(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    offset: usize,
+) -> Result<Vec<serde_json::Value>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || learning_catalog::graph_rows(&store, offset))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn read_notebook_protection(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+) -> Result<bool, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        store.with_write_lock(|| {
+            let root = store.root()?;
+            let conn = notebook_db::open(root)?;
+            notebook_catalog::reading_protected(root, &conn)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -509,6 +593,29 @@ fn load_generated_exams(app: tauri::AppHandle) -> Result<serde_json::Value, Stri
     )?;
     validate_persistent_store_value("generated-exams.json", &value)?;
     Ok(value)
+}
+
+#[tauri::command]
+async fn browse_exam_builder_sources(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    subject: Option<String>,
+    ids: Option<Vec<String>>,
+    offset: usize,
+) -> Result<scoped_notebook::BuilderPage, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || scoped_notebook::builder_sources(&store, subject, ids, offset))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn save_scoped_generated_exam(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    exam: serde_json::Value,
+) -> Result<(), String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || scoped_notebook::save_generated(&store, exam))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -1524,6 +1631,10 @@ pub fn run() {
             browse_notebook_entries,
             preview_notebook_entry,
             read_notebook_entry,
+            read_notebook_protection,
+            browse_learning_cards,
+            browse_learning_candidates,
+            browse_learning_graph,
             browse_notebook_questions,
             read_entry_for_edit,
             save_scoped_entry,
@@ -1544,6 +1655,8 @@ pub fn run() {
             submit_exam_transaction,
             load_generated_exams,
             save_generated_exams,
+            save_scoped_generated_exam,
+            browse_exam_builder_sources,
             load_gpt_solution_roundtrip_drafts,
             save_gpt_solution_roundtrip_drafts,
             load_review_sessions,
@@ -1568,6 +1681,8 @@ pub fn run() {
             ai::cancel_study_ai,
             ai::load_ai_study_store,
             ai::save_ai_study_store,
+            ai::read_ai_study_record,
+            ai::mutate_ai_study_record,
             ai::test_ai_provider_connection,
             ai::rank_similar_questions_with_ai,
             images::save_import_image_bytes,
@@ -1606,6 +1721,7 @@ pub fn run() {
             clear_mcp_shared_contexts,
             get_mcp_shared_context_status,
             report_frontend_ready,
+            set_webview_idle,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
