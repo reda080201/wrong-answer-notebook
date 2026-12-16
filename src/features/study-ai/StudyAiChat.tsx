@@ -2,13 +2,14 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { ArrowUp, History, MessageCircle, PenLine, Settings, Square, X } from "lucide-react";
 import { readUiStorageValue, writeUiStorageValue } from "../../services/uiStorage";
 import { createPortal } from "react-dom";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { ExamSession, GeneratedExam, WrongAnswerEntry } from "../../types";
 import { useAppDialog } from "../../shared/ui/AppDialogProvider";
 import { normalizeQuestionNumber } from "../../utils/questionMeta";
 import AiMaterialPicker, { SHARING_LABELS } from "./AiMaterialPicker";
 import { deferDialog } from "../../shared/ui/deferDialog";
 import { AI_BACKUP_PREFERENCE_KEY, activeContextMessages, retryableUserMessage, retryContextMessages, buildAiContext, changeAiScope, DEFAULT_AI_SHARING, emptyAiStudyStore, entryAiMaterials, type AiConversation, type AiMaterial, type AiSharing, type AiStudyStore } from "./model";
-import { deleteAiConversation, discardPendingAiStudyWrites, flushAiStudyWrites, hasPendingAiStudyWrites, loadAiStudyStore, saveAiConversation } from "./storage";
+import { deleteAiConversation, discardPendingAiStudyWrites, flushAiStudyWrites, hasPendingAiStudyWrites, listAiConversations, loadAiConversation, loadAiStudyStore, saveAiConversation } from "./storage";
 import { assertStudyAiSourcesAllowed, setStudyAiSession } from "./requestPolicy";
 import { useStudySelection } from "./activeSelection";
 import { requestStudyAi } from "./api";
@@ -18,11 +19,15 @@ import { useChatPanelAccessibility } from "./useChatPanelAccessibility";
 import "./studyAi.css";
 import { listenForStudyAiOpen } from "./StudyAiButton";
 import { useRealExamProtection } from "../exam/services/realExamProtection";
+import { readScopedEntry } from "../../hooks/useScopedNotebookWork";
+import AiNotebookMaterialSearch from "./AiNotebookMaterialSearch";
 
 const AiMessageContent = lazy(() => import("./AiMessageContent"));
 const AiExamComposer = deferDialog(() => import("./AiExamComposer"), "모의고사 구성");
+const MESSAGE_PAGE = 32;
+const CLOSED_HISTORY_TTL = 30_000;
 function newConversation(): AiConversation { return { id: crypto.randomUUID(), title: "새 대화", updatedAt: new Date().toISOString(), messages: [], materials: [], sharing: { ...DEFAULT_AI_SHARING }, contextId: crypto.randomUUID() }; }
-export default function StudyAiChat({ entries, selectedEntryId, session, onSaveExam, onStartExam, onSettings, onOpen, connection }: {
+export default function StudyAiChat({ entries, selectedEntryId, session, onSaveExam, onStartExam, onSettings, onOpen, scopedCatalog = false, catalogRevision, catalogSubjects, connection }: {
     entries: WrongAnswerEntry[];
     selectedEntryId?: string | null;
     session: ExamSession | null;
@@ -30,6 +35,9 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     onStartExam(exam: GeneratedExam): Promise<void> | void;
     onSettings(): void;
     onOpen?(): void;
+    scopedCatalog?: boolean;
+    catalogRevision?: number;
+    catalogSubjects?: string[];
     connection?: { available: boolean; pending?: boolean; reason?: string; unsupported?: boolean };
 }) {
     const { confirm, prompt } = useAppDialog();
@@ -38,7 +46,17 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     const [materialsOpen, setMaterialsOpen] = useState(false);
     const [store, setStore] = useState<AiStudyStore>(emptyAiStudyStore);
     const storeRef = useRef(store);
+    const native = isTauri();
+    const [conversationList, setConversationList] = useState<Pick<AiConversation, "id" | "title">[]>([]);
+    const unseenRef = useRef(0);
+    const [unseen, setUnseen] = useState(0);
+    const [loadingEarlier, setLoadingEarlier] = useState(false);
+    const rememberUnseen = (count: number) => { unseenRef.current = count; setUnseen(count); };
     const persistedIds = useRef(new Set<string>());
+    const persistedTimestamp = useRef<{ id: string; updatedAt: string } | undefined>(undefined);
+    const rememberTimestamp = (record?: AiConversation) => {
+        persistedTimestamp.current = record ? { id: record.id, updatedAt: record.updatedAt } : undefined;
+    };
     const pendingSend = useRef<{ conversationId: string; contextId: string; messageId: string; text: string } | null>(null);
     const [activeId, setActiveId] = useState("");
     const [input, setInput] = useState("");
@@ -62,7 +80,27 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     useLayoutEffect(() => { connectionRef.current = connection; }, [connection]);
     const launcher = useRef<HTMLButtonElement>(null);
     const returnFocus = useRef<HTMLButtonElement>(null);
-    useEffect(() => listenForStudyAiOpen(opener => { returnFocus.current = opener; onOpen?.(); setOpen(true); }), [onOpen]);
+    const [openAttempt, setOpenAttempt] = useState(0);
+    const [gate, setGate] = useState<{ key: string; blocked?: boolean }>();
+    const gateKey = JSON.stringify([openAttempt, session?.id, session?.status]);
+    const gateResult = gate?.key === gateKey ? gate : undefined;
+    const canRead = !scopedCatalog || gateResult?.blocked === false;
+    useEffect(() => listenForStudyAiOpen(opener => {
+        returnFocus.current = opener;
+        onOpen?.();
+        setOpenAttempt(value => value + 1);
+        setOpen(true);
+    }), [onOpen]);
+    useEffect(() => {
+        if (!open || !scopedCatalog) return;
+        let active = true;
+        void invoke<boolean>("read_notebook_protection").then(blocked => {
+            if (active) setGate({ key: gateKey, blocked });
+        }).catch(() => { if (active) setGate({ key: gateKey }); });
+        const refresh = () => setOpenAttempt(value => value + 1);
+        window.addEventListener("focus", refresh);
+        return () => { active = false; window.removeEventListener("focus", refresh); };
+    }, [open, scopedCatalog, gateKey]);
     const panelRef = useRef<HTMLElement>(null);
     const compact = useChatPanelAccessibility(open, panelRef, returnFocus);
     const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -86,7 +124,24 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     }, [session, activeId, protection]);
     useEffect(() => () => setStudyAiSession(null), []);
     const blockedIds = protection.sourceIds;
-    const available = useMemo(() => !open || protection.unavailable ? [] : entries.filter(e => !blockedIds.has(e.id)).flatMap(entryAiMaterials).filter(material => !blockedIds.has(material.source.sourceEntryId)), [open, entries, blockedIds, protection.unavailable]);
+    const [scopedSource, setScopedSource] = useState<{ key: string; entry: WrongAnswerEntry | null }>();
+    const sourceKey = JSON.stringify([selectedEntryId, catalogRevision, openAttempt]);
+    useEffect(() => {
+        if (!scopedCatalog || !canRead || !open || !materialsOpen || !selectedEntryId) return;
+        let active = true;
+        void readScopedEntry(selectedEntryId).then(entry => {
+            if (active) setScopedSource({ key: sourceKey, entry });
+        }).catch(() => { if (active) setScopedSource({ key: sourceKey, entry: null }); });
+        return () => { active = false; };
+    }, [scopedCatalog, canRead, open, materialsOpen, selectedEntryId, sourceKey]);
+    const available = useMemo(() => {
+        if (!open || !materialsOpen || !canRead || protection.unavailable) return [];
+        const sources = scopedCatalog
+            ? scopedSource?.key === sourceKey && scopedSource.entry ? [scopedSource.entry] : []
+            : entries;
+        return sources.filter(e => !blockedIds.has(e.id)).flatMap(entryAiMaterials)
+            .filter(material => !blockedIds.has(material.source.sourceEntryId));
+    }, [open, materialsOpen, canRead, entries, blockedIds, protection.unavailable, scopedCatalog, scopedSource, sourceKey]);
     const currentMaterials = useMemo(() => {
         if (session) {
             if ((session.mode === "real" && session.status === "in_progress") || protection.unavailable)
@@ -103,6 +158,28 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         const number = selection?.entryId === selectedEntryId ? selection.questionNumber : undefined;
         return number ? choices.filter(m => normalizeQuestionNumber(m.source.sourceQuestionNumber) === normalizeQuestionNumber(number)) : choices.length === 1 ? choices : [];
     }, [session, selectedEntryId, available, selection, blockedIds, protection.unavailable]);
+    const readVisibleStore = async () => {
+        if (!native) {
+            const next = await loadAiStudyStore();
+            const list = next.conversations.map(({ id, title }) => ({ id, title }));
+            return { next, list, id: list.some(item => item.id === activeId) ? activeId : list[0]?.id ?? "", unseen: 0 };
+        }
+        const list = await listAiConversations();
+        const id = list.some(item => item.id === activeId) ? activeId : list[0]?.id ?? "";
+        const page = id ? await loadAiConversation(id, MESSAGE_PAGE) : undefined;
+        if (page && !page.record) throw new Error("대화 목록이 변경되었습니다. 기록을 다시 불러오세요.");
+        const next: AiStudyStore = { version: 1, conversations: page?.record ? [page.record] : [] };
+        return { next, list, id, unseen: (page?.total ?? 0) - (page?.record?.messages.length ?? 0) };
+    };
+    const applyVisibleStore = (result: Awaited<ReturnType<typeof readVisibleStore>>) => {
+        persistedIds.current = new Set(result.list.map(c => c.id));
+        storeRef.current = result.next;
+        rememberTimestamp(result.next.conversations.find(item => item.id === result.id));
+        setStore(result.next);
+        setConversationList(result.list);
+        setActiveId(result.id);
+        rememberUnseen(result.unseen);
+    };
     const reload = async (allowDiscard = false) => {
         if (lock.current || reloadLock.current || maintenanceRef.current) return;
         const readId = Symbol("chat-read");
@@ -114,15 +191,12 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
                 return;
             }
             setLoading(true);
-            const next = await loadAiStudyStore();
+            const result = await readVisibleStore();
             if (epoch !== generation.current)
                 return;
             if (allowDiscard) discardPendingAiStudyWrites();
-            persistedIds.current = new Set(next.conversations.map(c => c.id));
-            storeRef.current = next;
-            setStore(next);
+            applyVisibleStore(result);
             setLoaded(true);
-            setActiveId(id => next.conversations.some(c => c.id === id) ? id : next.conversations[0]?.id ?? "");
             setSaveError("");
             setError("");
             pendingSend.current = null;
@@ -150,7 +224,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     useLayoutEffect(() => { reloadRef.current = reload; });
     useEffect(() => {
         const generationRef = generation;
-        void reloadRef.current();
+        if (!scopedCatalog) void reloadRef.current();
         const handle = (event: Event) => {
             const blocked = (event as CustomEvent<boolean>).detail;
             maintenanceRef.current = blocked;
@@ -168,17 +242,53 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         };
         window.addEventListener("ai-study-maintenance", handle);
         return () => { generationRef.current++; reloadLock.current = null; controller.current?.abort(); window.removeEventListener("ai-study-maintenance", handle); };
-    }, []);
+    }, [scopedCatalog]);
     useEffect(() => {
-        if (open)
+        if (scopedCatalog && open && canRead && !loaded) void reloadRef.current();
+    }, [scopedCatalog, open, canRead, loaded]);
+    useEffect(() => {
+        if (open && canRead)
             inputRef.current?.focus();
-    }, [open]);
-    const visibleMessageLimit = transcriptWindow.id === activeId ? transcriptWindow.limit : 32;
-    const revealEarlierMessages = () => {
+    }, [open, canRead]);
+    useEffect(() => {
+        if (!native || open || composer || busy || scopeBusy || loading || !loaded) return;
+        const timer = window.setTimeout(() => {
+            if (lock.current || reloadLock.current || hasPendingAiStudyWrites()) return;
+            const empty = emptyAiStudyStore();
+            storeRef.current = empty;
+            setStore(empty);
+            setConversationList([]);
+            rememberTimestamp();
+            setLoaded(false);
+        }, CLOSED_HISTORY_TTL);
+        return () => window.clearTimeout(timer);
+    }, [native, open, composer, busy, scopeBusy, loading, loaded]);
+    const visibleMessageLimit = transcriptWindow.id === activeId ? transcriptWindow.limit : MESSAGE_PAGE;
+    const revealEarlierMessages = async () => {
+        if (!active || loadingEarlier || lock.current || reloadLock.current) return;
+        const epoch = generation.current;
+        if (native && unseenRef.current > 0 && active.messages.length <= visibleMessageLimit) {
+            lock.current = true;
+            setLoadingEarlier(true);
+            try {
+                const page = await loadAiConversation(active.id, MESSAGE_PAGE, active.messages.length);
+                if (epoch !== generation.current) return;
+                if (!page.record || page.total !== active.messages.length + unseenRef.current
+                    || page.record.updatedAt !== active.updatedAt) throw new Error("대화 기록이 변경되었습니다. 기록을 다시 불러오세요.");
+                const record = { ...active, messages: [...page.record.messages, ...active.messages] };
+                const next = { ...storeRef.current, conversations: [record] };
+                storeRef.current = next;
+                setStore(next);
+                rememberUnseen(page.total - record.messages.length);
+            } finally {
+                if (epoch === generation.current) lock.current = false;
+                setLoadingEarlier(false);
+            }
+        }
         const list = scroll.current;
         if (list) transcriptAnchor.current = { height: list.scrollHeight, top: list.scrollTop };
         followLatest.current = false;
-        setTranscriptWindow({ id: activeId, limit: visibleMessageLimit + 32 });
+        setTranscriptWindow({ id: activeId, limit: visibleMessageLimit + MESSAGE_PAGE });
     };
     useLayoutEffect(() => { followLatest.current = true; transcriptAnchor.current = null; }, [activeId, open]);
     useLayoutEffect(() => {
@@ -193,34 +303,81 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         if (open && !materialsOpen && followLatest.current && scroll.current)
             scroll.current.scrollTo({ top: scroll.current.scrollHeight });
     }, [open, materialsOpen, active?.messages]);
-    const updateConversation = async (next: AiConversation) => {
-        storeRef.current = { ...storeRef.current, conversations: [next, ...storeRef.current.conversations.filter(c => c.id !== next.id)] };
+    const publishConversation = (next: AiConversation) => {
+        const retained = native ? { ...next, messages: next.messages.slice(-visibleMessageLimit) } : next;
+        if (native) rememberUnseen(next.messages.length - retained.messages.length);
+        storeRef.current = { ...storeRef.current, conversations: [retained, ...storeRef.current.conversations.filter(c => !native && c.id !== next.id)] };
         setStore(storeRef.current);
+    };
+    const loadEarlierForWrite = async (next: AiConversation) => {
+        if (!native || !unseenRef.current || !persistedIds.current.has(next.id)) return next;
+        const { record } = await loadAiConversation(next.id);
+        const first = record?.messages.findIndex(message => message.id === next.messages[0]?.id) ?? -1;
+        const visible = storeRef.current.conversations.find(item => item.id === next.id);
+        if (!record || first < 0 || record.updatedAt !== visible?.updatedAt) {
+            throw new Error("대화 기록이 변경되었습니다. 기록을 다시 불러오세요.");
+        }
+        return { ...next, messages: [...record.messages.slice(0, first), ...next.messages] };
+    };
+    const updateConversation = async (next: AiConversation, complete = false) => {
+        const record = complete ? next : await loadEarlierForWrite(next);
+        const previous = persistedTimestamp.current?.id === record.id ? persistedTimestamp.current.updatedAt : undefined;
+        const clock = Date.now();
+        const timestamp = Date.parse(previous ?? "");
+        const full = native ? { ...record, updatedAt: new Date(Number.isFinite(timestamp) ? Math.max(clock, timestamp + 1) : clock).toISOString() } : record;
+        publishConversation(full);
+        setConversationList(list => [{ id: full.id, title: full.title }, ...list.filter(item => item.id !== full.id)]);
         try {
-            await saveAiConversation(next, !persistedIds.current.has(next.id));
+            await saveAiConversation(full, !persistedIds.current.has(full.id), previous);
             persistedIds.current.add(next.id);
+            rememberTimestamp(full);
             if (!hasPendingAiStudyWrites()) setSaveError("");
         }
         catch (e) {
             setSaveError(e instanceof Error ? e.message : "대화 저장 실패");
             throw e;
         }
+        return full;
     };
     const retrySave = async () => {
         if (lock.current || maintenance) return;
         const epoch = generation.current;
         lock.current = true;
         try {
-            await flushAiStudyWrites(); const saved = await loadAiStudyStore();
+            await flushAiStudyWrites(); const saved = await readVisibleStore();
             if (epoch !== generation.current) return;
-            persistedIds.current = new Set(saved.conversations.map(c => c.id)); storeRef.current = saved; setStore(saved);
-            setActiveId(id => saved.conversations.some(c => c.id === id) ? id : saved.conversations[0]?.id ?? "");
+            applyVisibleStore(saved);
             setSaveError(""); setError(""); setLoaded(true); setLoading(false);
         }
         catch (e) { setSaveError(e instanceof Error ? e.message : "대화 저장 실패"); }
         finally { lock.current = false; }
     };
     const run = (task: Promise<unknown>) => { void task.catch(e => { setErrorKind("action"); setError(e instanceof Error ? e.message : String(e)); }); };
+    const chooseConversation = async (id: string) => {
+        if (lock.current || reloadLock.current || maintenance || !loaded) return;
+        const epoch = ++generation.current;
+        if (native) {
+            lock.current = true;
+            setLoading(true);
+            try {
+                const page = id ? await loadAiConversation(id, MESSAGE_PAGE) : undefined;
+                if (epoch !== generation.current) return;
+                if (page && !page.record) throw new Error("대화를 찾을 수 없습니다. 기록을 다시 불러오세요.");
+                const next: AiStudyStore = { version: 1, conversations: page?.record ? [page.record] : [] };
+                storeRef.current = next;
+                rememberTimestamp(page?.record ?? undefined);
+                setStore(next);
+                rememberUnseen((page?.total ?? 0) - (page?.record?.messages.length ?? 0));
+            } finally {
+                if (epoch === generation.current) { lock.current = false; setLoading(false); }
+            }
+        }
+        setActiveId(id);
+        setTranscriptWindow({ id, limit: MESSAGE_PAGE });
+        setError("");
+        setInput("");
+        setScopeNotice("");
+    };
     const startNew = async () => {
         if (lock.current || reloadLock.current || !loaded || loading || maintenance)
             return;
@@ -283,7 +440,13 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         const assistantId = crypto.randomUUID();
         let accumulated = "";
         try {
+            if (scopedCatalog && await invoke<boolean>("read_notebook_protection")) {
+                throw new Error("실전 시험을 마친 뒤 AI에 질문할 수 있습니다.");
+            }
+            if (abort.signal.aborted || epoch !== generation.current) return;
             if (hasPendingAiStudyWrites()) throw new Error("미저장 기록의 저장 재시도를 먼저 실행하세요.");
+            c = await loadEarlierForWrite(c);
+            if (abort.signal.aborted || epoch !== generation.current) return;
             assertStudyAiSourcesAllowed(c.materials.map(m => m.source.sourceEntryId));
             const context = buildAiContext(c.materials, c.sharing);
             let messages: ReturnType<typeof activeContextMessages>;
@@ -299,7 +462,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
             if (messages.length > 60) throw new Error("대화가 길어졌습니다. 새 대화로 시작하세요.");
             c = { ...c, messages: [...c.messages, { id: assistantId, role: "assistant", text: "", contextId: c.contextId, status: "stopped" }] };
             setActiveId(c.id);
-            await updateConversation(c);
+            c = await updateConversation(c, true);
             if (epoch !== generation.current)
                 return;
             assertStudyAiSourcesAllowed(c.materials.map(m => m.source.sourceEntryId));
@@ -314,22 +477,21 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
                 accumulated += delta;
                 feedback.update("receiving");
                 const next = { ...c, messages: c.messages.map(m => m.id === assistantId ? { ...m, text: accumulated } : m) };
-                storeRef.current = { ...storeRef.current, conversations: [next, ...storeRef.current.conversations.filter(v => v.id !== next.id)] };
-                setStore(storeRef.current);
+                publishConversation(next);
             });
             if (epoch !== generation.current)
                 return;
             if (abort.signal.aborted) throw new DOMException("취소했습니다.", "AbortError");
             assertStudyAiSourcesAllowed(c.materials.map(m => m.source.sourceEntryId));
             feedback.update("saving-result");
-            await updateConversation({ ...c, messages: c.messages.map(m => m.id === assistantId ? { ...m, text: response, status: "complete" } : m) });
+            await updateConversation({ ...c, messages: c.messages.map(m => m.id === assistantId ? { ...m, text: response, status: "complete" } : m) }, true);
         }
         catch (e) {
             if (epoch !== generation.current)
                 return;
             if (!hasPendingAiStudyWrites() && c.messages.some(m => m.id === assistantId)) {
                 try {
-                    await updateConversation({ ...c, messages: c.messages.map(m => m.id === assistantId ? { ...m, text: accumulated || (abort.signal.aborted ? "응답을 중지했습니다." : "응답에 실패했습니다."), status: abort.signal.aborted ? "stopped" : "failed" } : m) });
+                    await updateConversation({ ...c, messages: c.messages.map(m => m.id === assistantId ? { ...m, text: accumulated || (abort.signal.aborted ? "응답을 중지했습니다." : "응답에 실패했습니다."), status: abort.signal.aborted ? "stopped" : "failed" } : m) }, true);
                 }
                 catch { /* The persistent save error remains visible with retry. */ }
             }
@@ -351,13 +513,17 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         setMaterialsOpen(false);
         panelRef.current?.querySelector<HTMLElement>(".ai-material-picker > summary")?.focus();
     };
-    const close = () => { setOpen(false); (returnFocus.current?.isConnected ? returnFocus.current : launcher.current)?.focus(); };
+    const close = () => { setOpen(false); setScopedSource(undefined); (returnFocus.current?.isConnected ? returnFocus.current : launcher.current)?.focus(); };
     const materialCount = active?.materials.length ?? 0;
     const retryMessage = active && retryableUserMessage(active);
     const prompts = materialCount
         ? ["첫 단계의 힌트만 줘", "이 문제에 필요한 개념을 설명해 줘"]
         : ["오답을 복습하는 방법을 알려 줘", "일차함수의 기울기를 예시로 설명해 줘"];
-    const panel = open && <aside ref={panelRef} tabIndex={-1} role="dialog" aria-label="AI 학습 대화" aria-modal={compact} className={`study-ai-panel ${materialsOpen ? "study-ai-panel--materials" : ""}`} onKeyDown={e => {
+    const panel = open && (!canRead ? <aside ref={panelRef} tabIndex={-1} role="dialog" aria-label="AI 학습 대화" aria-modal={compact} className="study-ai-panel">
+        <p role="status">{!gateResult ? "시험 기록을 확인하는 중…" : gateResult.blocked ? "실전 시험을 마친 뒤 대화를 열 수 있습니다." : "시험 기록을 확인하지 못했습니다."}</p>
+        {gateResult && <button type="button" onClick={() => setOpenAttempt(value => value + 1)}>다시 확인</button>}
+        <button type="button" onClick={close}>닫기</button>
+    </aside> : <aside ref={panelRef} tabIndex={-1} role="dialog" aria-label="AI 학습 대화" aria-modal={compact} className={`study-ai-panel ${materialsOpen ? "study-ai-panel--materials" : ""}`} onKeyDown={e => {
             if (e.key === "Escape") {
                 e.stopPropagation();
                 if (materialsOpen) returnToChat();
@@ -377,7 +543,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     </header>
     {!materialsOpen && <details className="ai-conversation-management">
       <summary><History size={16} aria-hidden="true" /> 대화 기록 <span>{active?.title ?? "새 대화"}</span></summary>
-      <div className="ai-inline-actions"><select aria-label="대화 기록" value={activeId} disabled={busy || loading || maintenance} onChange={e => { setActiveId(e.target.value); setError(""); setInput(""); setScopeNotice(""); }}><option value="">새 대화</option>{store.conversations.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
+      <div className="ai-inline-actions"><select aria-label="대화 기록" value={activeId} disabled={busy || loading || maintenance} onChange={e => run(chooseConversation(e.target.value))}><option value="">새 대화</option>{conversationList.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select>
       {active && <><button disabled={busy || maintenance} onClick={() => run((async () => {
                 if (lock.current || reloadLock.current || !loaded) return;
                 const epoch = generation.current; lock.current = true;
@@ -396,6 +562,8 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
                         if (epoch !== generation.current) return;
                         const next = { ...storeRef.current, conversations: storeRef.current.conversations.filter(c => c.id !== active.id), drafts: storeRef.current.drafts?.filter(d => d.id !== `conversation:${active.id}`) };
                         persistedIds.current.delete(active.id); storeRef.current = next; setStore(next); setActiveId("");
+                        setConversationList(list => list.filter(item => item.id !== active.id));
+                        rememberUnseen(0);
                     }
                 } finally { if (epoch === generation.current) lock.current = false; }
             })())}>삭제</button></>}</div>
@@ -422,7 +590,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         <button type="button" key={question} onClick={() => { setInput(question); inputRef.current?.focus(); }}>{question}</button>
       )}</div>}
     </div>}
-    {active && active.messages.length > visibleMessageLimit && <button type="button" onClick={revealEarlierMessages}>이전 대화 더 보기</button>}
+    {active && (active.messages.length > visibleMessageLimit || unseen > 0) && <button type="button" disabled={busy || loading || loadingEarlier} onClick={() => run(revealEarlierMessages())}>이전 대화 더 보기</button>}
     {active?.messages.slice(-visibleMessageLimit).map(m => {
         const responding = busy && m.role === "assistant" && m.id === active.messages.at(-1)?.id;
         const hiddenByExam = (protection.unavailable || blockedIds.size > 0) &&
@@ -442,10 +610,12 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     </div>
     <div className="ai-chat-controls">
     {materialsOpen && <div className="ai-inline-actions"><button disabled={busy || maintenance || !currentMaterials.length} onClick={() => run(changeScope([...new Map([...(active?.materials ?? []), ...currentMaterials].map(m => [m.id, m])).values()], active?.sharing ?? DEFAULT_AI_SHARING))}>현재 문항 추가</button><button disabled={busy || maintenance || !selection?.selectedNumbers.length || selection.entryId !== selectedEntryId} onClick={() => run(changeScope([...new Map([...(active?.materials ?? []), ...available.filter(m => m.source.sourceEntryId === selection?.entryId && selection.selectedNumbers.map(normalizeQuestionNumber).includes(normalizeQuestionNumber(m.source.sourceQuestionNumber)))].map(m => [m.id, m])).values()], active?.sharing ?? DEFAULT_AI_SHARING))}>선택 문항 추가</button></div>}
-    <AiMaterialPicker summaryLabel={materialCount ? `첨부한 문항 ${materialCount}개` : "문항 첨부"} open={materialsOpen} onOpenChange={setMaterialsOpen} available={available} selected={active?.materials ?? []} sharing={active?.sharing ?? DEFAULT_AI_SHARING} disabled={busy || scopeBusy || !loaded || maintenance} onChange={(m, s) => run(changeScope(m, s))}/>
+    <AiMaterialPicker summaryLabel={materialCount ? `첨부한 문항 ${materialCount}개` : "문항 첨부"} open={materialsOpen} onOpenChange={setMaterialsOpen} available={available} selected={active?.materials ?? []} sharing={active?.sharing ?? DEFAULT_AI_SHARING} disabled={busy || scopeBusy || !loaded || maintenance} onChange={(m, s) => run(changeScope(m, s))}
+        catalog={scopedCatalog ? (materialsOpen ? <AiNotebookMaterialSearch disabled={busy || scopeBusy || !loaded || maintenance}
+            selected={active?.materials ?? []} onAdd={material => changeScope([...(active?.materials ?? []).filter(item => item.id !== material.id), material], active?.sharing ?? DEFAULT_AI_SHARING)} /> : null) : undefined} />
     {materialCount > 0 && <small className="ai-sharing-summary">공유할 정보 · {Object.entries(active?.sharing ?? DEFAULT_AI_SHARING).filter(([, value]) => value).map(([key]) => SHARING_LABELS[key as keyof AiSharing]).join(" / ") || "출처 정보만"}</small>}
     {materialsOpen && realActive && <small>진행 중 실전 시험의 자료는 첨부할 수 없습니다.</small>}
-    {materialsOpen && active?.materials.length ? <div className="ai-composition-card"><strong>첨부한 문제로 모의고사 구성</strong><p>조건과 선정 이유를 검토한 뒤 저장합니다.</p><button disabled={busy || maintenance || active.materials.some(m => blockedIds.has(m.source.sourceEntryId))} onClick={() => { setComposer(true); setOpen(false); }}>{active.proposal?.status==="ready"?"저장한 구성 다시 보기":"AI 구성안 만들기"}{active.proposal && active.proposal.status!=="ready" ? " · 초안 이어서" : ""}</button></div> : null}
+    {materialsOpen && active?.materials.length ? <div className="ai-composition-card"><strong>첨부한 문제로 모의고사 구성</strong><p>조건과 선정 이유를 검토한 뒤 저장합니다.</p><button disabled={busy || maintenance || active.materials.some(m => blockedIds.has(m.source.sourceEntryId))} onClick={() => { setComposer(true); setOpen(false); setScopedSource(undefined); }}>{active.proposal?.status==="ready"?"저장한 구성 다시 보기":"AI 구성안 만들기"}{active.proposal && active.proposal.status!=="ready" ? " · 초안 이어서" : ""}</button></div> : null}
     </div>
     <footer className="ai-chat-footer">
     {!busy && (maintenance || loading || scopeBusy || !loaded) && <p role="status">{maintenance ? "백업·복원 중에는 전송할 수 없습니다. 작업이 끝난 뒤 다시 시도하세요." : loading ? "대화 기록을 불러오는 중입니다. 완료 후 전송할 수 있습니다." : scopeBusy ? "AI가 볼 자료 범위를 변경하는 중입니다. 완료 후 전송할 수 있습니다." : "대화 기록을 불러오지 못해 전송을 막았습니다. 기록을 다시 불러오세요."}</p>}
@@ -464,6 +634,33 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
           : <button type="submit" disabled={!connection?.available || connection.pending || scopeBusy || !loaded || loading || maintenance || !input.trim()}><ArrowUp size={16} /> 전송</button>}
       </div>
     </form></footer>
-  </aside>;
-    return <>{createPortal(<><button ref={launcher} type="button" className="study-ai-launcher" aria-label="AI 학습 대화 열기" aria-expanded={open} onClick={event => { returnFocus.current = event.currentTarget; if (!open) onOpen?.(); setOpen(v => !v); }} title="AI 학습 대화 열기"><MessageCircle size={18} aria-hidden="true" /> AI 대화</button>{panel}</>, document.body)}{composer && active && <AiExamComposer draftId={`conversation:${active.id}`} entries={entries.filter(e => !blockedIds.has(e.id))} initialMaterials={active.materials} initialProposal={active.proposal} onProposal={async (exam) => { await updateConversation({ ...storeRef.current.conversations.find(c => c.id === active.id)!, proposal: exam }); }} onClose={() => { setComposer(false); setOpen(true); }} onSave={onSaveExam} onStart={async exam=>{await onStartExam(exam);setComposer(false);setOpen(false);}}/>}</>;
+  </aside>);
+    const resumeChat = () => {
+        setComposer(false);
+        setOpenAttempt(value => value + 1);
+        setOpen(true);
+    };
+    return <>
+        {createPortal(<>
+            <button ref={launcher} type="button" className="study-ai-launcher" aria-label="AI 학습 대화 열기"
+                aria-expanded={open} title="AI 학습 대화 열기" onClick={event => {
+                    returnFocus.current = event.currentTarget;
+                    if (open) close();
+                    else {
+                        onOpen?.();
+                        setOpenAttempt(value => value + 1);
+                        setOpen(true);
+                    }
+                }}><MessageCircle size={18} aria-hidden="true" /> AI 대화</button>
+            {panel}
+        </>, document.body)}
+        {composer && active && <AiExamComposer scopedCatalog={scopedCatalog} catalogSubjects={catalogSubjects} draftId={`conversation:${active.id}`} entries={entries.filter(e => !blockedIds.has(e.id))}
+                initialMaterials={active.materials} initialProposal={active.proposal}
+                onProposal={async exam => {
+                    const current = storeRef.current.conversations.find(c => c.id === active.id);
+                    if (current) await updateConversation({ ...current, proposal: exam });
+                }}
+                onClose={resumeChat} onSave={onSaveExam}
+                onStart={async exam => { await onStartExam(exam); setComposer(false); setOpen(false); }} />}
+    </>;
 }

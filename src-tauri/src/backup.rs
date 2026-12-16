@@ -592,10 +592,9 @@ fn restore_backup_zip_locked(
         .any(|(name, _)| name == "ai-study.json");
     if !restore_ai {
         let chat_path = app_dir.join("ai-study.json");
-        if chat_path.exists() {
+        if let Some(bytes) = crate::notebook_db::read_file(&chat_path)? {
             let value: serde_json::Value =
-                serde_json::from_slice(&fs::read(&chat_path).map_err(|e| e.to_string())?)
-                    .map_err(|e| e.to_string())?;
+                serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             crate::ai::validate_ai_study_store(&value)?;
             fn names(value: &serde_json::Value, out: &mut std::collections::HashSet<String>) {
                 match value {
@@ -696,7 +695,7 @@ fn restore_backup_zip_locked(
         image_dir.clone(),
         app_dir.join("import-workspaces"),
     ];
-    if restore_ai {
+    if restore_ai && !sqlite {
         managed_targets.push(app_dir.join("ai-study.json"));
     }
     if sqlite {
@@ -729,7 +728,7 @@ fn restore_backup_zip_locked(
             .copied()
             .filter(|name| *name != "entries.json" && *name != "settings.json")
         {
-            if name == "ai-study.json" && !restore_ai {
+            if name == "ai-study.json" && (sqlite || !restore_ai) {
                 continue;
             }
             if sqlite && crate::notebook_catalog::Document::for_filename(name).is_some() {
@@ -766,7 +765,10 @@ fn restore_backup_zip_locked(
             write_json_atomic(&settings_file(&app)?, &settings_json)?;
         }
         for (name, bytes) in &optional_files {
-            if sqlite && crate::notebook_catalog::Document::for_filename(name).is_some() {
+            if sqlite
+                && (name == "ai-study.json"
+                    || crate::notebook_catalog::Document::for_filename(name).is_some())
+            {
                 continue;
             }
             write_bytes_atomic(&app_dir.join(name), bytes)?;
@@ -790,13 +792,17 @@ fn restore_backup_zip_locked(
                     .find(|(name, _)| name == document.filename())
                     .map_or(&b"[]"[..], |(_, bytes)| bytes.as_slice())
             };
-            notebook_db::restore(
+            notebook_db::restore_with_ai(
                 &app_dir,
                 [
                     (Document::Entries, entries_bytes.as_slice()),
                     (Document::Sessions, optional(Document::Sessions)),
                     (Document::Generated, optional(Document::Generated)),
                 ],
+                optional_files
+                    .iter()
+                    .find(|(name, _)| name == "ai-study.json")
+                    .map(|(_, bytes)| bytes.as_slice()),
             )?;
         }
         Ok(())

@@ -7,6 +7,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useI
 import { useRealExamProtection, assertRealExamSourcesAllowed } from "./features/exam/services/realExamProtection";
 import { useSavedRealExamProtection } from "./hooks/useSavedRealExamProtection";
 import { isTauri } from "@tauri-apps/api/core";
+import { discardExpiredFileUrls } from "./services/api/images";
 import "./App.css";
 import AppModals from "./components/AppModals";
 import AppSidebar, { type SidebarDestination } from "./components/AppSidebar";
@@ -48,7 +49,7 @@ import { useAppWriteRegistrations } from "./hooks/useAppWriteRegistrations";
 import { SettingsProvider, useSettingsContext } from "./contexts/SettingsContext";
 import { normalizeQuestionNumber } from "./utils/questionMeta";
 import { confirmAssessmentAnswer } from "./utils/studyAssessment";
-import type { GeneratedExam } from "./types";
+import type { GeneratedExam, WrongAnswerEntry } from "./types";
 import { getEntryQuestions, renderStructuredQuestionsCompatibilityText } from "./utils/entryQuestions";
 import { useUiShellPreferences } from "./hooks/useUiShellPreferences";
 import { useAppModalController } from "./hooks/useAppModalController";
@@ -89,11 +90,22 @@ type WorkspaceIntent = "new" | "import" | "lecture" | "builder" | "generated"
   | { review: "today" | "random" | "difficult" | "important" };
 
 function AppContent() {
+  useEffect(() => {
+    const prune = () => discardExpiredFileUrls();
+    document.addEventListener("visibilitychange", prune);
+    return () => document.removeEventListener("visibilitychange", prune);
+  }, []);
   const [destination, setDestination] = useState<NavigationDestination>("section");
   const showLearningHub = destination === "learning_hub";
   const showQuestionBank = destination === "question_bank";
   const showLibraryExplorer = destination === "library";
   const storageBackendKind = getStorageBackendKind();
+  const [generatedSessionScope, setGeneratedSessionScope] = useState<string | null>(null);
+  const [generatedStart, setGeneratedStart] = useState<{
+    exam: GeneratedExam;
+    resolve(): void;
+    reject(error: Error): void;
+  } | null>(null);
   const [scopedReviewRequested, setScopedReviewRequested] = useState(false);
   const [resumeScopeId, setResumeScopeId] = useState<string | null>(null);
   const scopedWork = useScopedNotebookWork();
@@ -109,7 +121,7 @@ function AppContent() {
     setExamDataRequested(true);
   }, [activateWorkspace]);
   const changeDestination: typeof setDestination = useCallback((next) => {
-    if (next === "question_bank" && storageBackendKind === "tauri") {
+    if ((next === "question_bank" || next === "learning_hub") && storageBackendKind === "tauri") {
       // The SQL bank owns its filters and bounded review selection.
     } else {
       if (typeof next !== "string" || next !== "section") activateWorkspace();
@@ -119,7 +131,7 @@ function AppContent() {
     setDestination(next);
   }, [activateWorkspace, storageBackendKind]);
   const browsing = !workspaceRequested && destination === "section";
-  const knowledgeGraph = useKnowledgeGraph(workspaceRequested);
+  const knowledgeGraph = useKnowledgeGraph(workspaceRequested || showLearningHub);
   const { confirm, prompt } = useAppDialog();
   const {
     entries: bulkEntries,
@@ -146,7 +158,7 @@ function AppContent() {
   } = useEntries(workspaceRequested);
   const entries = workspaceRequested ? bulkEntries : scopedWork.entries;
   const scopedId = workspaceRequested ? null : scopedWork.entry?.id ?? null;
-  const sessionScope = workspaceRequested ? null : scopedId ?? resumeScopeId;
+  const sessionScope = workspaceRequested ? null : generatedSessionScope ?? scopedId ?? resumeScopeId;
   const loadScopedSessions = useCallback(() => sessionScope ? loadEntryExamSessions(sessionScope) : Promise.resolve([]), [sessionScope]);
   const patchEntry = (id: string, patch: EntryPatch) => workspaceRequested ? patchBulkEntry(id, patch) : scopedWork.patch(id, patch);
   const updateEntry = (id: string, form: EntryFormData, removedImages: string[]) => workspaceRequested ? updateBulkEntry(id, form, removedImages) : scopedWork.patch(id, form);
@@ -262,6 +274,48 @@ function AppContent() {
   }, [realProtection, setExamSaveError]);
 
   const generatedExamController = examWorkspace.generated;
+  const { openExam: openGeneratedExam } = generatedExamController;
+  const scopedBuilder = storageBackendKind === "tauri" && !workspaceRequested;
+  const persistBuilderExam = scopedBuilder ? scopedWork.saveGenerated : generatedExamController.persist;
+  const startBuilderExam = async (exam: GeneratedExam) => {
+    if (!scopedBuilder) {
+      const result = generatedExamController.openExam(exam);
+      if (!result.ok) throw new Error(result.message);
+      changeDestination("section");
+      return;
+    }
+    if (examSession && !(await closeExamSession())) throw new Error("현재 시험을 저장한 뒤 시작해 주세요.");
+    await new Promise<void>((resolve, reject) => {
+      setGeneratedSessionScope(`generated:${exam.id}`);
+      setGeneratedStart({ exam, resolve, reject });
+    });
+  };
+  useEffect(() => {
+    if (!generatedStart || examWorkspace.sessionLoadScope !== generatedSessionScope || examWorkspace.loading) return;
+    const timer = window.setTimeout(() => {
+      setGeneratedStart(null);
+      if (examWorkspace.loadError) {
+        setGeneratedSessionScope(null);
+        generatedStart.reject(new Error(examWorkspace.loadError));
+        return;
+      }
+      const result = openGeneratedExam(generatedStart.exam);
+      if (result.ok) {
+        changeDestination("section");
+        generatedStart.resolve();
+      }
+      else {
+        setGeneratedSessionScope(null);
+        generatedStart.reject(new Error(result.message));
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [generatedStart, generatedSessionScope, examWorkspace.sessionLoadScope, examWorkspace.loading, examWorkspace.loadError, openGeneratedExam, changeDestination]);
+  useEffect(() => {
+    if (!generatedSessionScope || generatedStart || examSession) return;
+    const timer = window.setTimeout(() => setGeneratedSessionScope(null), 0);
+    return () => window.clearTimeout(timer);
+  }, [generatedSessionScope, generatedStart, examSession]);
   const {
     flush: flushGeneratedExams,
     reload: reloadGeneratedExams,
@@ -318,12 +372,15 @@ function AppContent() {
     }),
   });
   const { runMaintenanceOperation } = persistence;
+  const protectionExams = useMemo(() => activeGeneratedExam
+    ? [activeGeneratedExam, ...generatedExamController.exams.filter(exam => exam.id !== activeGeneratedExam.id)]
+    : generatedExamController.exams, [activeGeneratedExam, generatedExamController.exams]);
   const protectionRecovery = useSavedRealExamProtection({
     sessions: savedExamSessions,
     sessionLoading: Boolean(examDataRequested || sessionScope) && examSessionsLoading,
     sessionLoadError: examDataRequested || sessionScope ? examSessionsLoadError : null,
     entries,
-    exams: generatedExamController.exams,
+    exams: protectionExams,
     generatedLoading: examDataRequested && generatedExamController.loading,
     generatedLoadError: generatedExamController.loadError,
     reloadSessions: reloadExamSessions,
@@ -368,6 +425,14 @@ function AppContent() {
     else activateWorkspace();
   };
   const selectedIsVisible = selected ? filtered.some((entry) => entry.id === selected.id) : false;
+  const sqlLearningHub = showLearningHub && storageBackendKind === "tauri";
+  const [learningCounts, setLearningCounts] = useState<Record<string, number>>({});
+  const [learningWrites, setLearningWrites] = useState(0);
+  const patchLearningEntry = async (id: string, patch: EntryPatch) => {
+    await patchEntry(id, patch);
+    setLearningWrites(value => value + 1);
+  };
+  const [scopedLearningCandidate, setScopedLearningCandidate] = useState<WrongAnswerEntry | null>(null);
   const showKnowledgeWorkspace = (showQuestionBank && !sqlQuestionBank) || showLearningHub;
   const {
     studyEntries, accessibleStudyEntries, studySelected, notebookQuestionItems,
@@ -375,8 +440,8 @@ function AppContent() {
   } = useNotebookStudyData({
     entries, savedExamSessions, examSession, selectedId: selected?.id ?? null,
     showEntryWorkspace: destination === "section",
-    showKnowledgeWorkspace,
-    needsNotebookQuestionItems: knowledgeGraph.graph.questionLinks.length > 0 || (showQuestionBank && !sqlQuestionBank && realProtection.sourceIds.size > 0),
+    showKnowledgeWorkspace: showKnowledgeWorkspace && !sqlLearningHub,
+    needsNotebookQuestionItems: (!sqlLearningHub && knowledgeGraph.graph.questionLinks.length > 0) || (showQuestionBank && !sqlQuestionBank && realProtection.sourceIds.size > 0),
     protection: realProtection,
   });
   const hasActiveSectionEntries = entries.some((entry) => entry.entryKind === activeSection);
@@ -545,6 +610,10 @@ function AppContent() {
     else setShowGeneratedExams(true);
   }, [actions, setShowExamBuilder, setShowGeneratedExams]);
   const requestWorkspaceIntent = useCallback((intent: WorkspaceIntent) => {
+    if (!workspaceRequested && storageBackendKind === "tauri" && intent === "builder") {
+      runWorkspaceIntent(intent);
+      return;
+    }
     if (!workspaceRequested && storageBackendKind === "tauri" && typeof intent !== "string") {
       void loadScopedReview(intent.review, subjectFilter).then(startScopedReview).catch(error =>
         confirm({ title: "복습을 열지 못했습니다", message: String(error) }));
@@ -733,12 +802,13 @@ function AppContent() {
       ? "진행 중인 실전 모의고사에 포함된 문항은 시험을 마친 뒤 다시 볼 수 있습니다."
       : undefined;
   const learningHubSidebar = useMemo(() => {
+    if (sqlLearningHub) return { total: Object.values(learningCounts).reduce((sum, count) => sum + count, 0), counts: learningCounts };
     const counts: Record<string, number> = {};
     for (const item of projectLearningBlocks(entries)) {
       counts[item.sourceSubject] = (counts[item.sourceSubject] ?? 0) + 1;
     }
     return { total: Object.values(counts).reduce((sum, count) => sum + count, 0), counts };
-  }, [entries]);
+  }, [entries, sqlLearningHub, learningCounts]);
   const sidebarDestination: SidebarDestination = destination === "section"
     ? { type: "section", section: activeSection }
     : { type: destination };
@@ -796,9 +866,34 @@ function AppContent() {
   };
 
   return (
-    <SourceNavigationContext.Provider value={async source => { const entry = entries.find(e => e.id === source.sourceEntryId); if (!entry) { await confirm({ title: "원본 이동 불가", message: "원본 항목이 삭제되었거나 찾을 수 없습니다. 생성 당시 출처는 보존되어 있습니다." }); return; } if (entryAiMaterials(entry).filter(m=>normalizeQuestionNumber(m.source.sourceQuestionNumber)===normalizeQuestionNumber(source.sourceQuestionNumber)).length !== 1) { await confirm({title:"원문 문항 확인 필요",message:"원문 문항이 없거나 번호가 중복되어 안전하게 이동할 수 없습니다."});return; } if (examSession && !(await closeExamSession())) return; await appNavigationController.requestNavigation({ section: entry.entryKind ?? "wrong_answer", entryId: entry.id, question: { entryId: entry.id, questionNumber: source.sourceQuestionNumber } }); }}>
+    <SourceNavigationContext.Provider value={async source => {
+      let entry = entries.find(item => item.id === source.sourceEntryId);
+      if (!entry && storageBackendKind === "tauri" && !workspaceRequested) {
+        try { entry = await readScopedEntry(source.sourceEntryId) ?? undefined; }
+        catch (error) {
+          await confirm({ title: "원본을 열 수 없습니다", message: String(error) });
+          return;
+        }
+      }
+      if (!entry) {
+        await confirm({ title: "원본 이동 불가", message: "원본 항목이 삭제되었거나 찾을 수 없습니다. 생성 당시 출처는 보존되어 있습니다." });
+        return;
+      }
+      const number = normalizeQuestionNumber(source.sourceQuestionNumber);
+      if (entryAiMaterials(entry).filter(material => normalizeQuestionNumber(material.source.sourceQuestionNumber) === number).length !== 1) {
+        await confirm({ title: "원문 문항 확인 필요", message: "원문 문항이 없거나 번호가 중복되어 안전하게 이동할 수 없습니다." });
+        return;
+      }
+      if (examSession && !(await closeExamSession())) return;
+      const navigated = await appNavigationController.requestNavigation({
+        section: entry.entryKind ?? "wrong_answer", entryId: entry.id,
+        question: { entryId: entry.id, questionNumber: source.sourceQuestionNumber },
+      });
+      if (navigated && !workspaceRequested) scopedWork.setEntry(entry);
+    }}>
     <ConceptLinkProvider entries={accessibleStudyEntries} preferences={settings.viewPreferences} onOpenEntry={openEntryById} onOpenLearningBlock={openConceptLearningBlock}>
-    <StudyAiChat onOpen={activateExamWorkspace} entries={entries} selectedEntryId={selectedId} session={examSession ? hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams) : null} onSaveExam={generatedExamController.persist} onStartExam={exam => { const result = generatedExamController.openExam(exam); if (!result.ok) throw new Error(result.message); }} onSettings={() => openSettings("ai")} connection={{ unsupported: !isTauri(), available: workspaceRequested && !loading && isTauri() && Boolean(aiProviderStatus?.available) && !aiProvider.statusLoading && !aiProvider.operationPending, pending: isTauri() && (loading || aiProvider.statusLoading || aiProvider.operationPending), reason: !isTauri() ? "AI 대화는 Windows 설치 앱에서 사용할 수 있습니다. 작성한 내용은 전송되지 않습니다." : aiProvider.statusLoading || aiProvider.operationPending ? "AI 연결 설정을 확인하는 중입니다…" : aiProvider.statusError || aiProviderStatus?.message || "제공자·모델·API 키를 설정한 뒤 대화할 수 있습니다." }} />
+    <StudyAiChat scopedCatalog={storageBackendKind === "tauri"} catalogRevision={scopedWork.writeRevision}
+        catalogSubjects={subjectOrder} entries={entries} selectedEntryId={selectedId} session={examSession ? hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams) : null} onSaveExam={persistBuilderExam} onStartExam={startBuilderExam} onSettings={() => openSettings("ai")} connection={{ unsupported: !isTauri(), available: isTauri() && Boolean(aiProviderStatus?.available) && !aiProvider.statusLoading && !aiProvider.operationPending, pending: isTauri() && (aiProvider.statusLoading || aiProvider.operationPending), reason: !isTauri() ? "AI 대화는 Windows 설치 앱에서 사용할 수 있습니다. 작성한 내용은 전송되지 않습니다." : aiProvider.statusLoading || aiProvider.operationPending ? "AI 연결 설정을 확인하는 중입니다…" : aiProvider.statusError || aiProviderStatus?.message || "제공자·모델·API 키를 설정한 뒤 대화할 수 있습니다." }} />
     <a className="skip-to-content" href="#app-content" onClick={(event) => { event.preventDefault(); document.getElementById("app-content")?.focus(); }}>본문으로 이동</a>
     <CommandPalette commands={appCommands} execute={executeCommand} />
     <div className={`app app-shell${shell.appSidebarCollapsed ? " app-shell--sidebar-collapsed" : ""}${entryPaneCollapsed ? " app-shell--entry-collapsed" : ""}`}>
@@ -879,7 +974,7 @@ function AppContent() {
                   void requestNavigation({ section: entry.entryKind, entryId: entry.id, question: { entryId: entry.id, questionNumber: number } });
                 }} />
             </Suspense>
-          ) : destination !== "section" && loading ? (
+          ) : destination !== "section" && loading && !sqlLearningHub ? (
             <div className="detail-panel empty-state" role="status">학습 자료를 불러오는 중…</div>
           ) : showLibraryExplorer ? (
             <LibraryExplorer
@@ -907,11 +1002,20 @@ function AppContent() {
               questionBankPreferences={settings.questionBankPreferences}
               patchQuestionBankPreferences={patchQuestionBankPreferences}
               registerQuestionBankPreferenceFlush={registerQuestionBankPreferenceFlush}
-              patchEntry={patchEntry}
-              openCandidateReview={setLearningCandidateEntryId}
+              patchEntry={sqlLearningHub ? patchLearningEntry : patchEntry}
+              learningCatalog={sqlLearningHub ? { subject: subjectFilter, revision: scopedWork.writeRevision + learningWrites, onCounts: setLearningCounts } : undefined}
+              onScopedReview={startScopedReview}
+              openCandidateReview={(id) => {
+                if (!sqlLearningHub) { setLearningCandidateEntryId(id); return; }
+                void readScopedEntry(id).then(entry => {
+                  if (!entry) throw new Error("학습 후보 시험지를 찾을 수 없습니다.");
+                  setScopedLearningCandidate(entry);
+                  setLearningCandidateEntryId(id);
+                }).catch(error => confirm({ title: "학습 후보를 열지 못했습니다", message: String(error) }));
+              }}
               aiProviderStatus={aiProviderStatus}
               onOpenAiSettings={() => openSettings("gpt-mcp")}
-              onOpenImport={actions.openImport}
+              onOpenImport={sqlLearningHub ? () => requestWorkspaceIntent("import") : actions.openImport}
               onRegisterScrollContainer={navigationHistory.registerScrollRestoration}
               onStartReview={(items) => actions.startSelectionReview(items.map((item) => {
                 const itemEntry = entries.find((entry) => entry.id === item.entryId);
@@ -925,7 +1029,7 @@ function AppContent() {
                   section: entry.entryKind,
                   entryId: entry.id,
                   question: questionNumber ? { entryId: entry.id, questionNumber } : undefined,
-                })}
+                }).then(allowed => { if (allowed && sqlLearningHub && !workspaceRequested) scopedWork.setEntry(entry); })}
             />
             </Suspense>
           ) : <>
@@ -1241,12 +1345,12 @@ function AppContent() {
       </main>
 
       {learningCandidateEntryId && (() => {
-        const candidateEntry = entries.find((entry) => entry.id === learningCandidateEntryId);
+        const candidateEntry = scopedLearningCandidate?.id === learningCandidateEntryId ? scopedLearningCandidate : entries.find((entry) => entry.id === learningCandidateEntryId);
         if (!candidateEntry) return null;
         return <LearningCandidateReviewModal
           entry={candidateEntry}
-          onClose={() => setLearningCandidateEntryId(null)}
-          onSave={(blocks) => patchEntry(candidateEntry.id, (current) => ({
+          onClose={() => { setScopedLearningCandidate(null); setLearningCandidateEntryId(null); }}
+          onSave={(blocks) => patchLearningEntry(candidateEntry.id, (current) => ({
             learningBlocks: appendUniqueLearningBlocks(current.learningBlocks ?? [], blocks),
           }))}
         />;
@@ -1288,12 +1392,13 @@ function AppContent() {
       {showExamBuilder && (
         <ExamBuilderWizard
           entries={entries}
+          scopedCatalog={scopedBuilder}
+          catalogSubjects={storageBackendKind === "tauri" ? subjectOrder : undefined}
           onClose={() => setShowExamBuilder(false)}
-          onSave={generatedExamController.persist}
+          onSave={persistBuilderExam}
           onStart={async (exam) => {
-            await generatedExamController.persist(exam);
+            await startBuilderExam(exam);
             setShowExamBuilder(false);
-            generatedExamController.openExam(exam);
           }}
         />
       )}

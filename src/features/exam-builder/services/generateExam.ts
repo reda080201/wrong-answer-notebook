@@ -9,6 +9,7 @@ import { normalizeQuestionMeta, normalizeQuestionNumber } from "../../../utils/q
 import { parseQuestionText, type QuestionBlock } from "../../../utils/textLayout";
 import { resolveQuestionDifficultyScore } from "../../../utils/difficulty";
 import { createQuestionSource, migrateQuestionSource } from "./questionSource";
+import type { QuestionSourceReference } from "../../../types";
 
 export interface ExamBuilderFilters {
   entryIds?: string[];
@@ -39,7 +40,6 @@ export interface GenerateExamInput {
 
 export interface ExamCandidate {
   entry: WrongAnswerEntry;
-  block: QuestionBlock;
   number: string;
   meta?: QuestionMeta;
   snapshot: ExamQuestionSnapshot;
@@ -50,6 +50,42 @@ export interface ExamCandidate {
   quality: number;
   weakness: number;
   hash: string;
+}
+
+type BuilderQuestion = Pick<QuestionBlock, "numberLabel" | "displayNumber" | "body"> & {
+  choices: string[];
+  choiceText: string[];
+};
+
+function builderQuestions(entry: WrongAnswerEntry): BuilderQuestion[] {
+  const legacy = parseQuestionText(entry.question)
+    .filter((item): item is QuestionBlock => item.kind === "question")
+    .map(item => ({
+      numberLabel: item.numberLabel, displayNumber: item.displayNumber, body: item.body,
+      choices: item.choices.map(choice => `${choice.marker} ${choice.text}`),
+      choiceText: item.choices.map(choice => choice.text),
+    }));
+  if (!entry.structuredQuestions?.length) return legacy;
+  const structured = entry.structuredQuestions.map(question => ({
+    numberLabel: question.questionNumber,
+    displayNumber: Number(question.questionNumber),
+    body: question.questionText,
+    choices: question.choices,
+    choiceText: question.choices.map(text => text.replace(/^\s*(?:[①②③④⑤⑥⑦⑧⑨⑩]|\(\d+\))\s*/, "")),
+  }));
+  const structuredNumbers = new Set(structured.map(question => normalizeQuestionNumber(question.numberLabel)));
+  return [...structured, ...legacy.filter(question => !structuredNumbers.has(normalizeQuestionNumber(question.numberLabel)))];
+}
+
+type RankedCandidate = Pick<ExamCandidate, "number" | "difficulty" | "difficultyRated" | "importance" | "importanceRated" | "quality" | "weakness" | "hash"> & {
+  important?: boolean;
+  source: QuestionSourceReference;
+};
+
+export function rankableExamCandidate(candidate: ExamCandidate): RankedCandidate {
+  const { number, difficulty, difficultyRated, importance, importanceRated, quality, weakness, hash } = candidate;
+  return { number, difficulty, difficultyRated, importance, importanceRated, quality, weakness, hash,
+    important: candidate.meta?.important, source: createQuestionSource(candidate.entry, number, candidate.snapshot) };
 }
 
 const clamp = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
@@ -83,7 +119,7 @@ export function questionQualityScore(entry: WrongAnswerEntry, number: string, me
   return clamp(score);
 }
 
-function snapshot(entry: WrongAnswerEntry, block: QuestionBlock, number: string, snapshots: ExamQuestionSnapshot[]): ExamQuestionSnapshot {
+function snapshot(entry: WrongAnswerEntry, block: BuilderQuestion, number: string, snapshots: ExamQuestionSnapshot[]): ExamQuestionSnapshot {
   const answer = entry.answerKey?.find((item) => normalizeQuestionNumber(item.questionNumber) === number);
   const matched = getEntryQuestions(entry).filter(question => normalizeQuestionNumber(question.questionNumber) === number);
   const hotspots = matched.length === 1 ? confirmedQuestionHotspots(entry, matched[0]) : [];
@@ -109,7 +145,7 @@ function snapshot(entry: WrongAnswerEntry, block: QuestionBlock, number: string,
     id: `${entry.id}-${number}`,
     questionNumber: String(block.numberLabel ?? block.displayNumber),
     question: block.body,
-    choices: block.choices.map((choice) => `${choice.marker} ${choice.text}`),
+    choices: block.choices,
     questionImages: [],
     figures: (entry.figures ?? []).filter((figure) => normalizeQuestionNumber(figure.questionNumber) === number),
     contentSegments: Object.entries(entry.questionContentSegments ?? {}).find(([key]) => normalizeQuestionNumber(key) === number)?.[1],
@@ -128,14 +164,15 @@ function snapshot(entry: WrongAnswerEntry, block: QuestionBlock, number: string,
   };
 }
 
-export function collectExamCandidates(entries: WrongAnswerEntry[], filters: ExamBuilderFilters, now = new Date()): ExamCandidate[] {
+export function collectExamCandidates(entries: WrongAnswerEntry[], filters: ExamBuilderFilters, now = new Date(), includeSnapshots = true): ExamCandidate[] {
   const cutoff = filters.excludeRecentDays ? now.getTime() - filters.excludeRecentDays * 86_400_000 : 0;
   const candidates: ExamCandidate[] = [];
   for (const entry of entries.filter((item) => item.entryKind === "problem_sheet").filter((item) => !filters.entryIds?.length || filters.entryIds.includes(item.id)).filter((item) => !filters.subject || item.subject === filters.subject)) {
-    const snapshots = createExamQuestionSnapshots(entry);
-    for (const block of parseQuestionText(entry.question).filter((item): item is QuestionBlock => item.kind === "question")) {
+    const snapshots = includeSnapshots ? createExamQuestionSnapshots(entry) : [];
+    const questionMeta = normalizeQuestionMeta(entry.questionMeta);
+    for (const block of builderQuestions(entry)) {
       const number = normalizeQuestionNumber(String(block.numberLabel ?? block.displayNumber));
-      const meta = normalizeQuestionMeta(entry.questionMeta).find((item) => normalizeQuestionNumber(item.questionNumber) === number);
+      const meta = questionMeta.find((item) => normalizeQuestionNumber(item.questionNumber) === number);
       const answer = entry.answerKey?.find((item) => normalizeQuestionNumber(item.questionNumber) === number);
       const concepts = answer?.concepts ?? entry.concepts ?? entry.tags;
       if (filters.units?.length && !filters.units.some((unit) => concepts.includes(unit))) continue;
@@ -152,13 +189,17 @@ export function collectExamCandidates(entries: WrongAnswerEntry[], filters: Exam
       const importance = clamp(meta?.rating?.importanceScore ?? (meta?.important ? 85 : 45));
       const quality = questionQualityScore(entry, number, meta);
       const weakness = clamp((meta?.review?.lapseCount ?? 0) * 15 + (meta?.needsReview ? 25 : 0) + (entry.difficult ? 15 : 0));
-      candidates.push({ entry, block, number, meta, snapshot: snapshot(entry, block, number, snapshots), difficulty, difficultyRated: ratedDifficulty !== undefined, importance, importanceRated: meta?.rating?.importanceScore !== undefined, quality, weakness, hash: stringHash(`${block.body}\n${block.choices.map((choice) => choice.text).join("|")}`) });
+      const question = includeSnapshots ? snapshot(entry, block, number, snapshots) : {
+        id: `${entry.id}-${number}`, questionNumber: number, question: block.body,
+        choices: block.choices, questionImages: [], figures: [],
+      };
+      candidates.push({ entry, number, meta, snapshot: question, difficulty, difficultyRated: ratedDifficulty !== undefined, importance, importanceRated: meta?.rating?.importanceScore !== undefined, quality, weakness, hash: stringHash(`${block.body}\n${block.choiceText.join("|")}`) });
     }
   }
   return candidates;
 }
 
-function score(candidate: ExamCandidate, preset: GeneratedExamPreset, target?: { min?: number; max?: number }): number {
+function score(candidate: RankedCandidate, preset: GeneratedExamPreset, target?: { min?: number; max?: number }): number {
   const targetDifficulty = target?.min !== undefined && target?.max !== undefined ? 100 - Math.abs((target.min + target.max) / 2 - candidate.difficulty) : 50;
   const reviewNeed = candidate.weakness;
   if (preset === "hard") return candidate.difficulty * .5 + candidate.quality * .3 + candidate.importance * .2;
@@ -169,15 +210,25 @@ function score(candidate: ExamCandidate, preset: GeneratedExamPreset, target?: {
 }
 
 export function generateExam(input: GenerateExamInput): GeneratedExam {
+  const full = collectExamCandidates(input.entries, input.filters ?? {}, input.now ?? new Date());
+  const snapshots = new Map<RankedCandidate, ExamQuestionSnapshot>();
+  for (const candidate of full) snapshots.set(rankableExamCandidate(candidate), candidate.snapshot);
+  const result = planExam(input, [...snapshots.keys()]);
+  return { ...result.exam, questions: [...result.exam.questions, ...result.picks.map(pick => ({
+    ...pick.question, snapshot: structuredClone(snapshots.get(pick.candidate)!),
+  }))] };
+}
+
+export function planExam(input: Omit<GenerateExamInput, "entries"> & { entries?: WrongAnswerEntry[] }, candidates: RankedCandidate[]) {
   const now = input.now ?? new Date();
   const filters = input.filters ?? {};
   const excludedCounts: Record<string, number> = {};
-  const candidates = collectExamCandidates(input.entries, filters, now);
+  const entries = input.entries ?? [];
   const rng = seeded(input.seed);
   const maxPerSource = filters.maxPerSource ?? Math.max(1, Math.ceil(input.blueprint.totalQuestions * .3));
   const selected: GeneratedExamQuestion[] = [...(input.lockedQuestions ?? [])].slice(0, input.blueprint.totalQuestions).map((question, index) => {
-    if (question.source?.sourceEntryId) return { ...migrateQuestionSource(question, input.entries), position: index + 1, locked: true };
-    const legacyEntry = input.entries.find((entry) => entry.id === question.sourceEntryId);
+    if (question.source?.sourceEntryId) return { ...migrateQuestionSource(question, entries), position: index + 1, locked: true };
+    const legacyEntry = entries.find((entry) => entry.id === question.sourceEntryId);
     const number = question.sourceQuestionNumber ?? question.snapshot.questionNumber;
     return { ...question, position: index + 1, locked: true, source: legacyEntry ? createQuestionSource(legacyEntry, number, question.snapshot) : { sourceEntryId: question.sourceEntryId ?? "", sourceEntryTitle: "출처 미확인", sourceQuestionNumber: number, sourceStatus: question.sourceEntryId ? "snapshot_only" : "unknown" } };
   });
@@ -187,11 +238,13 @@ export function generateExam(input: GenerateExamInput): GeneratedExam {
   const sourceCounts = new Map<string, number>();
   for (const item of selected) { const source = sourceOf(item); sourceCounts.set(source.sourceEntryId, (sourceCounts.get(source.sourceEntryId) ?? 0) + 1); }
   const relaxedConstraints: string[] = [];
+  const picks: { candidate: RankedCandidate; question: Omit<GeneratedExamQuestion, "snapshot"> }[] = [];
+  const sourceKey = (candidate: RankedCandidate) => `${candidate.source.sourceEntryId}:${candidate.number}`;
   for (let position = selected.length; position < input.blueprint.totalQuestions; position += 1) {
     const slot = input.blueprint.slots[position];
-    let pool = candidates.filter((candidate) => !used.has(`${candidate.entry.id}:${candidate.number}`) && (filters.similarity === "unlimited" || !hashes.has(candidate.hash)) && (sourceCounts.get(candidate.entry.id) ?? 0) < maxPerSource);
+    let pool = candidates.filter((candidate) => !used.has(sourceKey(candidate)) && (filters.similarity === "unlimited" || !hashes.has(candidate.hash)) && (sourceCounts.get(candidate.source.sourceEntryId) ?? 0) < maxPerSource);
     if (!pool.length) {
-      pool = candidates.filter((candidate) => !used.has(`${candidate.entry.id}:${candidate.number}`) && (filters.similarity === "unlimited" || !hashes.has(candidate.hash)));
+      pool = candidates.filter((candidate) => !used.has(sourceKey(candidate)) && (filters.similarity === "unlimited" || !hashes.has(candidate.hash)));
       if (pool.length) relaxedConstraints.push(`${position + 1}번 슬롯에서 출처 분산 제한을 완화했습니다.`);
     }
     if (!pool.length) { excludedCounts.insufficient = (excludedCounts.insufficient ?? 0) + 1; continue; }
@@ -200,21 +253,25 @@ export function generateExam(input: GenerateExamInput): GeneratedExam {
     const reasons = [
       `품질 점수 ${pick.candidate.quality}`,
       pick.candidate.difficultyRated ? `난이도 ${pick.candidate.difficulty}` : `난이도 미평가 (계산 기준 ${pick.candidate.difficulty})`,
-      pick.candidate.importanceRated ? `중요도 ${pick.candidate.importance}` : `중요도 미평가 (계산 기준 ${pick.candidate.importance}${pick.candidate.meta?.important ? "; 중요 표시 반영" : ""})`,
+      pick.candidate.importanceRated ? `중요도 ${pick.candidate.importance}` : `중요도 미평가 (계산 기준 ${pick.candidate.importance}${pick.candidate.important ? "; 중요 표시 반영" : ""})`,
     ];
     if (pick.candidate.weakness >= 25) reasons.push("복습·오답 신호가 있어 우선했습니다.");
-    selected.push({ position: position + 1, source: createQuestionSource(pick.candidate.entry, pick.candidate.number, pick.candidate.snapshot), snapshot: structuredClone(pick.candidate.snapshot), locked: false, selectionScore: Math.round(pick.score), selectionReasons: reasons });
-    used.add(`${pick.candidate.entry.id}:${pick.candidate.number}`); hashes.add(pick.candidate.hash); sourceCounts.set(pick.candidate.entry.id, (sourceCounts.get(pick.candidate.entry.id) ?? 0) + 1);
+    picks.push({ candidate: pick.candidate, question: { position: position + 1, source: pick.candidate.source, locked: false, selectionScore: Math.round(pick.score), selectionReasons: reasons } });
+    used.add(sourceKey(pick.candidate)); hashes.add(pick.candidate.hash);
+    const id = pick.candidate.source.sourceEntryId;
+    sourceCounts.set(id, (sourceCounts.get(id) ?? 0) + 1);
   }
-  const report: ExamGenerationReport = { candidateCount: candidates.length, selectedCount: selected.length, excludedCounts, difficultyDistribution: {}, unitDistribution: {}, sourceDistribution: {}, relaxedConstraints, warnings: [], usedGeminiEvaluation: false, generatedAt: now.toISOString() };
-  for (const item of selected) {
-    const source = sourceOf(item);
-    const candidate = candidates.find((value) => value.entry.id === source.sourceEntryId && value.number === normalizeQuestionNumber(source.sourceQuestionNumber));
+  const selectedCount = selected.length + picks.length;
+  const report: ExamGenerationReport = { candidateCount: candidates.length, selectedCount, excludedCounts, difficultyDistribution: {}, unitDistribution: {}, sourceDistribution: {}, relaxedConstraints, warnings: [], usedGeminiEvaluation: false, generatedAt: now.toISOString() };
+  for (const source of [...selected.map(sourceOf), ...picks.map(pick => pick.candidate.source)]) {
+    const candidate = candidates.find((value) => value.source.sourceEntryId === source.sourceEntryId && value.number === normalizeQuestionNumber(source.sourceQuestionNumber));
     const band = candidate ? `${Math.floor(candidate.difficulty / 20) * 20 + 1}-${Math.ceil(candidate.difficulty / 20) * 20}` : "unknown";
     report.difficultyDistribution[band] = (report.difficultyDistribution[band] ?? 0) + 1;
     report.sourceDistribution[source.sourceEntryId] = (report.sourceDistribution[source.sourceEntryId] ?? 0) + 1;
-    for (const unit of candidate?.entry.tags ?? []) report.unitDistribution[unit] = (report.unitDistribution[unit] ?? 0) + 1;
+    for (const unit of candidate?.source.sourceTags ?? []) report.unitDistribution[unit] = (report.unitDistribution[unit] ?? 0) + 1;
   }
-  if (selected.length < input.blueprint.totalQuestions) report.warnings.push(`후보가 부족해 ${input.blueprint.totalQuestions - selected.length}개 슬롯을 채우지 못했습니다.`);
-  return { showSourceReferences: true, id: uuidv4(), title: input.title.trim() || `${input.blueprint.name} ${now.toLocaleDateString("ko-KR")}`, subject: input.filters?.subject ?? (selected[0] ? candidates.find((candidate) => candidate.entry.id === sourceOf(selected[0]).sourceEntryId)?.entry.subject ?? "기타" : "기타"), blueprintId: input.blueprint.id, preset: input.preset, createdAt: now.toISOString(), updatedAt: now.toISOString(), seed: input.seed, status: "draft", timeLimitMinutes: input.blueprint.timeLimitMinutes, totalPoints: input.blueprint.totalPoints, questions: selected, generationReport: report };
+  if (selectedCount < input.blueprint.totalQuestions) report.warnings.push(`후보가 부족해 ${input.blueprint.totalQuestions - selectedCount}개 슬롯을 채우지 못했습니다.`);
+  const firstSource = selected[0] ? sourceOf(selected[0]) : picks[0]?.candidate.source;
+  const exam: GeneratedExam = { showSourceReferences: true, id: uuidv4(), title: input.title.trim() || `${input.blueprint.name} ${now.toLocaleDateString("ko-KR")}`, subject: filters.subject ?? candidates.find(candidate => candidate.source.sourceEntryId === firstSource?.sourceEntryId)?.source.sourceSubject ?? "기타", blueprintId: input.blueprint.id, preset: input.preset, createdAt: now.toISOString(), updatedAt: now.toISOString(), seed: input.seed, status: "draft", timeLimitMinutes: input.blueprint.timeLimitMinutes, totalPoints: input.blueprint.totalPoints, questions: selected, generationReport: report };
+  return { exam, picks };
 }

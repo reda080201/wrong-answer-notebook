@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { WrongAnswerEntry } from "../../../types";
 import { defaultBlueprintForPreset } from "../model/examBlueprint";
 import { generateExam, questionQualityScore } from "./generateExam";
 import { createSessionFromGeneratedExam } from "./createSessionFromGeneratedExam";
 import { presentSessionSharedPassages } from "../../../utils/sharedPassageRecovery";
+import { invoke } from "@tauri-apps/api/core";
+import { generateScopedExam } from "./generateScopedExam";
+import { normalizeEntry } from "../../../utils/entry";
+
+vi.mock("@tauri-apps/api/core", async importOriginal => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  invoke: vi.fn(),
+}));
 
 function sheet(id: string, body: string, score: number, important = false): WrongAnswerEntry {
   return {
@@ -12,6 +20,34 @@ function sheet(id: string, body: string, score: number, important = false): Wron
 }
 
 describe("generateExam", () => {
+  it("selects the same questions from compact source pages and reads only chosen originals", async () => {
+    const entries = [sheet("easy", "기초 문제", 10), sheet("hard", "심화 문제", 95)];
+    const input = { title: "구성 비교", preset: "hard" as const, blueprint: defaultBlueprintForPreset("hard", 1), seed: "scope" };
+    vi.mocked(invoke).mockClear();
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "browse_exam_builder_sources") return { items: entries, revision: "same" };
+      if (command === "read_notebook_entry") {
+        return entries.find(entry => entry.id === (args as { entryId: string }).entryId);
+      }
+      throw new Error(command);
+    });
+    const expected = generateExam({ ...input, entries: entries.map(normalizeEntry) });
+    const result = await generateScopedExam(input, new AbortController().signal);
+    expect(result.questions).toEqual(expected.questions);
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "read_notebook_entry")).toEqual([
+      ["read_notebook_entry", { entryId: expected.questions[0].source.sourceEntryId }],
+    ]);
+  });
+  it("includes structure-only questions even when the compatibility text covers one question", () => {
+    const entry = sheet("mixed", "첫 문항", 50);
+    entry.structuredQuestions = [1, 2, 3].map(index => ({
+      questionNumber: String(index), questionText: `구조화된 ${index}번 문항`,
+      choices: [], conditions: [], equations: [], contentSegments: [], figureIds: [],
+    }));
+    const result = generateExam({ entries: [entry], title: "세트", preset: "hard", blueprint: defaultBlueprintForPreset("hard", 3), seed: "mixed" });
+    expect(result.generationReport.candidateCount).toBe(3);
+    expect(result.questions.map(question => question.snapshot.questionNumber).sort()).toEqual(["1", "2", "3"]);
+  });
   it("labels missing ratings separately from calculation defaults without changing selection scores", () => {
     const source = sheet("unrated", "미평가 문항", 60);
     source.questionMeta = [];

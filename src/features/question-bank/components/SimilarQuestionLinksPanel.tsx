@@ -14,6 +14,10 @@ import {
   type SimilarQuestionRankingResponse,
 } from "../utils/similarQuestionLinks";
 import { rankSimilarQuestionsWithAi } from "../../../api";
+import { invoke } from "@tauri-apps/api/core";
+import { readScopedEntry } from "../../../hooks/useScopedNotebookWork";
+import { buildQuestionBankItems } from "../utils/buildQuestionBankItems";
+import { normalizeQuestionNumber } from "../../../utils/questionNumber";
 
 interface Props {
   sourceEntry: WrongAnswerEntry;
@@ -25,6 +29,7 @@ interface Props {
   label?: string;
   aiProviderStatus?: AiProviderStatus | null;
   onOpenAiSettings?: () => void;
+  scopedCatalog?: boolean;
 }
 
 function linkKey(link: SimilarQuestionLink) {
@@ -45,7 +50,7 @@ function linksSignature(links: SimilarQuestionLink[]) {
     .join("|");
 }
 
-export default function SimilarQuestionLinksPanel({ sourceEntry, block, links, items, onOpen, onChange, label = "관련 문제", aiProviderStatus, onOpenAiSettings }: Props) {
+export default function SimilarQuestionLinksPanel({ sourceEntry, block, links, items, onOpen, onChange, label = "관련 문제", aiProviderStatus, onOpenAiSettings, scopedCatalog }: Props) {
   const [open, setOpen] = useState(false);
   const [rankingBusy, setRankingBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
@@ -67,7 +72,51 @@ export default function SimilarQuestionLinksPanel({ sourceEntry, block, links, i
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
   const context = useMemo(() => buildSimilarQuestionContext(sourceEntry, block), [block, sourceEntry]);
-  const suggestions = useMemo(() => rankLocalSimilarQuestions(context, items, links), [context, items, links]);
+  const relatedKeys = JSON.stringify(links.filter(link => link.status === "approved").map(link => [link.targetEntryId, link.targetQuestionNumber]));
+  const [catalogResult, setCatalogResult] = useState<{ key: string; items?: QuestionBankItem[]; error?: string }>();
+  const catalogKey = JSON.stringify([context, relatedKeys, open]);
+  const currentCatalog = catalogResult?.key === catalogKey ? catalogResult : undefined;
+  useEffect(() => {
+    if (!scopedCatalog) return;
+    const request = new AbortController();
+    const load = async () => {
+      const targets = new Map<string, Set<string>>();
+      const add = ([id, number]: [string, string]) => {
+        const numbers = targets.get(id) ?? new Set<string>();
+        numbers.add(normalizeQuestionNumber(number));
+        targets.set(id, numbers);
+      };
+      for (const row of JSON.parse(relatedKeys) as [string, string][]) add(row);
+      if (open) {
+        const terms = [
+          ...(context.units ?? []).map(unit => ({ unit })),
+          ...(context.subunits ?? []).map(subunit => ({ subunit })),
+          ...context.concepts.map(concept => ({ concept })),
+          ...context.tags.map(tag => ({ tag })),
+        ].slice(0, 8);
+        for (const filters of terms) {
+          request.signal.throwIfAborted();
+          const page = await invoke<{ protected: boolean; items: { entryId: string; number: string }[] }>(
+            "browse_notebook_questions", { groups: [], subject: context.subject, offset: 0, limit: 24, filters });
+          if (page.protected) throw new Error("실전 시험을 마친 뒤 관련 문제를 조회할 수 있습니다.");
+          for (const row of page.items) add([row.entryId, row.number]);
+          if ([...targets.values()].reduce((count, numbers) => count + numbers.size, 0) >= 60) break;
+        }
+      }
+      const next: QuestionBankItem[] = [];
+      for (const [id, numbers] of targets) {
+        request.signal.throwIfAborted();
+        const entry = await readScopedEntry(id);
+        if (entry) next.push(...buildQuestionBankItems([entry]).filter(item => numbers.has(normalizeQuestionNumber(item.questionNumber))));
+      }
+      return next;
+    };
+    void load().then(items => { if (!request.signal.aborted) setCatalogResult({ key: catalogKey, items }); })
+      .catch(error => { if (!request.signal.aborted) setCatalogResult({ key: catalogKey, error: String(error) }); });
+    return () => request.abort();
+  }, [scopedCatalog, catalogKey, relatedKeys, context, open]);
+  const candidates = scopedCatalog ? currentCatalog?.items : items;
+  const suggestions = useMemo(() => rankLocalSimilarQuestions(context, candidates ?? [], links), [context, candidates, links]);
   const displaySuggestions = geminiSuggestions ?? suggestions;
   const providerReady = aiProviderStatus === undefined ? true : Boolean(aiProviderStatus?.available);
   const linkSignature = linksSignature(links);
@@ -194,9 +243,11 @@ export default function SimilarQuestionLinksPanel({ sourceEntry, block, links, i
   return <section className="similar-question-links" aria-label={label}>
     <header><strong>{label} {approved.length}개</strong><button type="button" onClick={() => setOpen((value) => !value)} disabled={busy}>{open ? "추천 닫기" : "유사 문제 찾기"}</button></header>
     {saveError && <p role="alert" className="form-hint">{saveError}<button type="button" className="btn-secondary" disabled={busy || !hasRetryableSave} onClick={retrySave}>다시 저장</button><button type="button" className="btn-secondary" disabled={busy} onClick={discardFailedSave}>취소</button></p>}
-    {approved.length > 0 && <ul>{approved.map((link) => { const item = items.find((candidate) => candidate.entryId === link.targetEntryId && candidate.questionNumber === link.targetQuestionNumber); return <li key={link.id}>{item ? <button type="button" onClick={() => onOpen(item.entryId, item.questionNumber)}>{item.entryTitle} {item.questionNumber}번 · {link.score ?? 0}점</button> : <span>연결된 문제를 찾을 수 없음 ({link.targetEntryId} {link.targetQuestionNumber}번)</span>}<button type="button" aria-label="관련 문제 연결 해제" onClick={() => void save((current) => current.filter((candidate) => candidate.id !== link.id))} disabled={rankingBusy}>해제</button></li>; })}</ul>}
+    {scopedCatalog && currentCatalog?.error && <p role="alert">{currentCatalog.error}</p>}
+    {approved.length > 0 && <ul>{approved.map((link) => { const item = candidates?.find((candidate) => candidate.entryId === link.targetEntryId && normalizeQuestionNumber(candidate.questionNumber) === normalizeQuestionNumber(link.targetQuestionNumber)); return <li key={link.id}>{item ? <button type="button" onClick={() => onOpen(item.entryId, item.questionNumber)}>{item.entryTitle} {item.questionNumber}번 · {link.score ?? 0}점</button> : scopedCatalog && !currentCatalog ? <span>연결 문항을 확인하는 중…</span> : <span>연결된 문제를 찾을 수 없음 ({link.targetEntryId} {link.targetQuestionNumber}번)</span>}<button type="button" aria-label="관련 문제 연결 해제" onClick={() => void save((current) => current.filter((candidate) => candidate.id !== link.id))} disabled={rankingBusy}>해제</button></li>; })}</ul>}
     {rejected.length > 0 && <details><summary>거절한 후보 {rejected.length}개 관리</summary><ul>{rejected.map((link) => <li key={link.id}><span>{link.targetEntryId} {link.targetQuestionNumber}번</span><button type="button" onClick={() => void save((current) => current.filter((candidate) => candidate.id !== link.id))} disabled={rankingBusy}>다시 추천</button></li>)}</ul></details>}
     {open && <div className="similar-question-suggestions">
+      {scopedCatalog && !currentCatalog && <p role="status">관련 문제 후보를 찾는 중…</p>}
       <p>현재 저장된 문제에서만 추천합니다.</p>
       <p className="similar-question-provider-status" role="status">
         {providerReady ? "Gemini 재정렬 사용 가능" : "Gemini 재정렬 준비 필요"}

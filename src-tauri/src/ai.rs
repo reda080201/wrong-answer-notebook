@@ -1637,14 +1637,14 @@ async fn run_study_ai(
 }
 #[tauri::command]
 pub(crate) fn load_ai_study_store(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    let path = app_dir(&app)?.join("ai-study.json");
-    if !path.exists() {
+    let path = app_dir(&app)?.join(crate::ai_study_db::FILE);
+    let Some(bytes) = crate::notebook_db::read_file(&path)? else {
         return Ok(serde_json::json!({"version":1,"conversations":[]}));
-    }
-    if fs::metadata(&path).map_err(|e| e.to_string())?.len() > 16 * 1024 * 1024 {
+    };
+    if bytes.len() > 16 * 1024 * 1024 {
         return Err("AI 기록이 허용 용량을 넘습니다.".into());
     }
-    let value = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
+    let value = serde_json::from_slice(&bytes)
         .map_err(|_| "AI 대화 기록을 읽지 못했습니다.".to_string())?;
     validate_ai_study_store(&value)?;
     Ok(value)
@@ -1681,7 +1681,41 @@ pub(crate) fn save_ai_study_store(
     if serde_json::to_vec(&store).map_err(|e| e.to_string())?.len() > 16 * 1024 * 1024 {
         return Err("AI 기록이 16MiB를 넘습니다. 오래된 대화를 삭제하세요.".into());
     }
-    write_json_atomic(&app_dir(&app)?.join("ai-study.json"), &store)
+    let root = app_dir(&app)?;
+    crate::notebook_store::with_shared_storage_lock(&root, || {
+        crate::ai_study_db::mutate(&root, crate::ai_study_db::Mutation::Replace { store })
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn read_ai_study_record(
+    app: tauri::AppHandle,
+    kind: String,
+    id: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+) -> Result<serde_json::Value, String> {
+    let root = app_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::ai_study_db::read(&root, &kind, id.as_deref(), limit, offset.unwrap_or(0))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn mutate_ai_study_record(
+    app: tauri::AppHandle,
+    mutation: crate::ai_study_db::Mutation,
+) -> Result<(), String> {
+    let root = app_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::notebook_store::with_shared_storage_lock(&root, || {
+            crate::ai_study_db::mutate(&root, mutation)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]

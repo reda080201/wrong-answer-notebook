@@ -4,6 +4,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import App from "./App";
 import AppErrorBoundary from "./components/AppErrorBoundary";
 import { AppDialogProvider } from "./shared/ui/AppDialogProvider";
+import { trackWebviewIdleMemory } from "./shared/webviewIdleMemory";
 import "./index.css";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
@@ -19,6 +20,9 @@ createRoot(document.getElementById("root")!).render(
 
 window.requestAnimationFrame(() => {
   window.requestAnimationFrame(() => {
-    if (isTauri()) void invoke("report_frontend_ready").catch(() => undefined);
+    if (isTauri()) {
+      void invoke("report_frontend_ready").catch(() => undefined);
+      trackWebviewIdleMemory();
+    }
   });
 });

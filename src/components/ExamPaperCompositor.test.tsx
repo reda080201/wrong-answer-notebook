@@ -13,6 +13,48 @@ function item(id: string): ExamPaperItem {
 }
 
 describe("ExamPaperCompositor", () => {
+  it("releases distant vertical content, keeps its measured slot, and remounts for printing", () => {
+    const rect = { width: 339, height: 400, top: 0, left: 0, right: 339, bottom: 400, x: 0, y: 0, toJSON: () => ({}) };
+    HTMLElement.prototype.getBoundingClientRect = vi.fn(() => rect);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(1123);
+    let intersect!: IntersectionObserverCallback;
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback: IntersectionObserverCallback) { intersect = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const items = Array.from({ length: 12 }, (_, i) => item(`문항 ${i + 1}`));
+      const { container, unmount } = render(<ExamPaperCompositor enabled items={items} windowVerticalPages />);
+      const pages = [...container.querySelectorAll<HTMLElement>("[data-paper-page]")];
+      expect(pages.length).toBeGreaterThan(3);
+      const show = (target: HTMLElement) => act(() => intersect(
+        pages.map(page => ({
+          target: page, isIntersecting: page === target, time: 0, rootBounds: rect,
+          boundingClientRect: rect, intersectionRect: rect, intersectionRatio: page === target ? 1 : 0,
+        })),
+        {} as IntersectionObserver,
+      ));
+      const last = pages.at(-1)!;
+      show(pages[0]);
+      expect(last).toHaveAttribute("data-paper-window-placeholder");
+      expect(last.style.minHeight).toBe("1123px");
+      expect(last.querySelector("article")).toBeNull();
+      show(last);
+      expect(last.querySelector("article")).not.toBeNull();
+      height.mockImplementation(function (this: HTMLElement) { return this === last ? 1300 : 1123; });
+      show(pages[0]);
+      expect(last.style.minHeight).toBe("1300px");
+      act(() => window.dispatchEvent(new Event("beforeprint")));
+      expect(last.querySelector("article")).not.toBeNull();
+      act(() => window.dispatchEvent(new Event("afterprint")));
+      expect(last.querySelector("article")).toBeNull();
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+      height.mockRestore();
+    }
+  });
   it("remounts distant horizontal pages as they approach without changing their composition", () => {
     HTMLElement.prototype.getBoundingClientRect = vi.fn(() => ({ width: 339, height: 400, top: 0, left: 0, right: 339, bottom: 400, x: 0, y: 0, toJSON: () => ({}) }));
     const items = Array.from({ length: 20 }, (_, i) => item(`문항 ${i + 1}`));

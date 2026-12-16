@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { EntryFormData, ExamSession, ExamSubmissionTransactionResult, WrongAnswerEntry } from "../types";
+import type { EntryFormData, ExamSession, ExamSubmissionTransactionResult, GeneratedExam, WrongAnswerEntry } from "../types";
 import { normalizeEntry } from "../utils/entry";
 import { reconcileSolutionHotspots } from "../features/solutions/solutionModel";
 import { normalizeExamSession } from "../features/exam/storage/examSessionStorage";
@@ -39,7 +39,12 @@ export function useScopedNotebookWork() {
     return { ...saved, sessions: saved.sessions.map(normalizeExamSession) };
   }), [enqueue]);
 
-  return { entry, entries, setEntry, patch, submit, writeRevision, flush: drain, setMaintenanceBlocked };
+  const saveGenerated = useCallback((exam: GeneratedExam) => enqueue(async () => {
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    await invoke("save_scoped_generated_exam", { exam });
+  }), [enqueue]);
+
+  return { entry, entries, setEntry, patch, submit, saveGenerated, writeRevision, flush: drain, setMaintenanceBlocked };
 }
 
 export const loadEntryExamSessions = (entryId: string) => invoke<ExamSession[]>("read_entry_exam_sessions", { entryId }).then(items => items.map(normalizeExamSession));

@@ -12,7 +12,8 @@ import { pickBrowserFiles } from "./browserFilePicker";
 
 export const IMAGE_URL_CACHE_LIMIT = 128;
 const MAX_CACHED_BLOB_BYTES = 32 * 1024 * 1024;
-const imageUrlCache = new Map<string, { url: string; bytes: number }>();
+const FILE_URL_EXPIRY = 5 * 60_000;
+const imageUrlCache = new Map<string, { url: string; bytes: number; lastUsed: number }>();
 const imageRequests = new Map<string, Promise<string>>();
 let cachedBlobBytes = 0;
 /** Per-file cap for browser/Tauri image import (aligned with `IMPORT_LIMITS.MAX_IMAGE_BYTES`). */
@@ -130,10 +131,11 @@ function fileToDataUrl(file: Blob): Promise<string> {
 }
 
 export async function getImageUrl(filename: string): Promise<string> {
+  discardExpiredFileUrls();
   const cached = imageUrlCache.get(filename);
   if (cached) {
     imageUrlCache.delete(filename);
-    imageUrlCache.set(filename, cached);
+    imageUrlCache.set(filename, { ...cached, lastUsed: Date.now() });
     return cached.url;
   }
   const pending = imageRequests.get(filename);
@@ -192,12 +194,20 @@ function forgetImageUrl(filename: string) {
 
 function cacheImageUrl(filename: string, url: string, bytes = 0): void {
   forgetImageUrl(filename);
-  imageUrlCache.set(filename, { url, bytes });
+  imageUrlCache.set(filename, { url, bytes, lastUsed: Date.now() });
   cachedBlobBytes += bytes;
   while (imageUrlCache.size > IMAGE_URL_CACHE_LIMIT || cachedBlobBytes > MAX_CACHED_BLOB_BYTES) {
     const oldest = imageUrlCache.keys().next().value;
     if (oldest === undefined) return;
     forgetImageUrl(oldest);
+  }
+}
+
+export function discardExpiredFileUrls(): void {
+  const cutoff = Date.now() - FILE_URL_EXPIRY;
+  for (const [filename, entry] of imageUrlCache) {
+    // A proxy Blob URL may still be owned by a mounted image.
+    if (!entry.url.startsWith("blob:") && entry.lastUsed <= cutoff) forgetImageUrl(filename);
   }
 }
 

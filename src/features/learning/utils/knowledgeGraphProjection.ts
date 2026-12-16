@@ -1,5 +1,4 @@
-import type { KnowledgeGraphStore, KnowledgeEntity, KnowledgeRelation, WrongAnswerEntry } from "../../../types";
-import { projectLearningBlocks } from "./learningHub";
+import type { KnowledgeGraphStore, KnowledgeEntity, KnowledgeRelation, WrongAnswerEntry, LearningBlock } from "../../../types";
 import { findCanonicalKnowledgeEntities, normalizeKnowledgeLabel } from "../../../models/knowledgeGraph";
 import { normalizeQuestionNumber } from "../../../utils/questionMeta";
 
@@ -8,7 +7,12 @@ function legacyEntityId(label: string) {
 }
 
 /** Builds a read-only compatibility projection from existing Learning Blocks. */
-export function projectLegacyKnowledgeGraph(graph: KnowledgeGraphStore, entries: WrongAnswerEntry[]): KnowledgeGraphStore {
+export type LegacyGraphEntry = Pick<WrongAnswerEntry, "title" | "subject" | "entryKind"> &
+  Partial<Pick<WrongAnswerEntry, "createdAt" | "updatedAt">> & {
+    learningBlocks?: Array<Partial<LearningBlock>>;
+  };
+
+export function projectLegacyKnowledgeGraph<Entry extends LegacyGraphEntry>(graph: KnowledgeGraphStore, entries: Entry[]): KnowledgeGraphStore {
   const entities = [...graph.entities];
   const relations = [...graph.relations];
   const questionLinks = [...graph.questionLinks];
@@ -45,17 +49,19 @@ export function projectLegacyKnowledgeGraph(graph: KnowledgeGraphStore, entries:
     linkKeys.add(key);
   };
 
-  for (const item of projectLearningBlocks(entries)) {
-    const timestamp = item.sourceEntry.updatedAt || item.sourceEntry.createdAt || "1970-01-01T00:00:00.000Z";
-    const source = addEntity(item.block.title, item.sourceSubject || undefined, timestamp);
-    if (!source) continue;
-    for (const label of item.block.relatedConcepts ?? []) {
-      const target = addEntity(label, item.sourceSubject || undefined, timestamp);
-      if (target) addRelation(source.id, target.id, timestamp);
-    }
-    for (const reference of item.block.sourceReferences ?? []) {
-      const questionNumber = reference.questionNumber ?? item.block.sourceQuestionNumber;
-      if (questionNumber) addLink(source.id, reference.entryId, questionNumber, timestamp);
+  for (const entry of entries) {
+    const timestamp = entry.updatedAt || entry.createdAt || "1970-01-01T00:00:00.000Z";
+    for (const block of entry.learningBlocks ?? []) {
+      const source = addEntity(block.title ?? "", entry.subject || undefined, timestamp);
+      if (!source) continue;
+      for (const label of block.relatedConcepts ?? []) {
+        const target = addEntity(label, entry.subject || undefined, timestamp);
+        if (target) addRelation(source.id, target.id, timestamp);
+      }
+      for (const reference of block.sourceReferences ?? []) {
+        const questionNumber = reference.questionNumber ?? block.sourceQuestionNumber;
+        if (questionNumber) addLink(source.id, reference.entryId, questionNumber, timestamp);
+      }
     }
   }
   for (const entry of entries.filter((item) => item.entryKind === "concept" && item.title.trim())) {

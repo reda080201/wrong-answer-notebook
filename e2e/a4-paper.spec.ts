@@ -153,6 +153,8 @@ test("remeasures late content growth after a page move without clipping", async 
   const reader = page.locator(".study-paper .exam-paper-reader");
   await expect(reader).toHaveAttribute("data-paper-layout-state", "ready");
   const target = reader.locator('[data-paper-number="20"]');
+  await target.scrollIntoViewIfNeeded();
+  await expect(target).not.toHaveAttribute("data-paper-window-empty", "");
   // Simulate an asynchronous image/renderer changing an already paginated item.
   await target.evaluate(element => {
     const style = document.createElement("style");

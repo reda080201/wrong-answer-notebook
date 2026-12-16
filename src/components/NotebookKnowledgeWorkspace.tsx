@@ -12,9 +12,12 @@ import type { QuestionBankItem } from "../features/question-bank/model/questionB
 import type { TransientWriteRegistration } from "../hooks/useAppWriteRegistrations";
 import KnowledgeGraphView from "../features/learning/components/KnowledgeGraphView";
 import type { KnowledgeEntity, KnowledgeGraphStore, KnowledgeRelationType } from "../types";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { KnowledgeEntityUpdate } from "../hooks/useKnowledgeGraph";
-import { projectLegacyKnowledgeGraph } from "../features/learning/utils/knowledgeGraphProjection";
+import { projectLegacyKnowledgeGraph, type LegacyGraphEntry } from "../features/learning/utils/knowledgeGraphProjection";
+import type { LearningCatalogOptions } from "../features/learning/utils/useLearningCatalog";
+import { loadLegacyGraphEntries } from "../features/learning/utils/learningGraphCatalog";
+import { readScopedEntry } from "../hooks/useScopedNotebookWork";
 
 type EntryPatch = Partial<WrongAnswerEntry> | ((entry: WrongAnswerEntry) => Partial<WrongAnswerEntry>);
 
@@ -51,6 +54,8 @@ interface NotebookKnowledgeWorkspaceProps {
     removeEntity(id: string): Promise<void>;
   };
   subjectFilter?: string | null;
+  learningCatalog?: LearningCatalogOptions;
+  onScopedReview?(rows: { entryId: string; number: string }[]): Promise<void>;
 }
 
 export default function NotebookKnowledgeWorkspace({
@@ -72,9 +77,40 @@ export default function NotebookKnowledgeWorkspace({
   onStartReview,
   knowledgeGraph,
   subjectFilter,
+  learningCatalog,
+  onScopedReview,
 }: NotebookKnowledgeWorkspaceProps) {
   const [learningView, setLearningView] = useState<"blocks" | "graph">("blocks");
-  const projectedGraph = knowledgeGraph ? projectLegacyKnowledgeGraph(knowledgeGraph.graph, entries) : undefined;
+  const [catalogGraph, setCatalogGraph] = useState<{ revision: number; entries?: LegacyGraphEntry[]; error?: string }>();
+  const [graphRetry, retryGraph] = useState(0);
+  const [sourceError, setSourceError] = useState("");
+  const revision = learningCatalog?.revision;
+  useEffect(() => {
+    if (revision === undefined || learningView !== "graph") return;
+    const request = new AbortController();
+    void loadLegacyGraphEntries(request.signal)
+      .then(entries => { if (!request.signal.aborted) setCatalogGraph({ revision, entries }); })
+      .catch(error => { if (!request.signal.aborted) setCatalogGraph({ revision, error: String(error) }); });
+    return () => request.abort();
+  }, [revision, learningView, graphRetry]);
+  const graphResult = catalogGraph?.revision === revision ? catalogGraph : undefined;
+  const baseGraph = knowledgeGraph?.graph;
+  const projectedGraph = useMemo(() => {
+    if (!baseGraph || learningView !== "graph") return undefined;
+    return projectLegacyKnowledgeGraph(baseGraph, learningCatalog ? graphResult?.entries ?? [] : entries);
+  }, [baseGraph, entries, graphResult, learningCatalog, learningView]);
+  const openSource = (id: string, number?: string) => {
+    if (!learningCatalog) {
+      const entry = entries.find(item => item.id === id);
+      if (entry) openEntry(entry, number);
+      return;
+    }
+    setSourceError("");
+    void readScopedEntry(id).then(entry => {
+      if (!entry) throw new Error("연결된 자료를 찾을 수 없습니다.");
+      openEntry(entry, number);
+    }).catch(error => setSourceError(String(error)));
+  };
   const learningViewSwitcher = knowledgeGraph ? <div className="knowledge-view-switcher" role="group" aria-label="학습 허브 보기"><button type="button" aria-pressed={learningView === "blocks"} className={learningView === "blocks" ? "is-active" : ""} onClick={() => setLearningView("blocks")}>학습 카드</button><button type="button" aria-pressed={learningView === "graph"} className={learningView === "graph" ? "is-active" : ""} onClick={() => setLearningView("graph")}>개념 관계</button></div> : null;
   if (mode === "question-bank") {
     return (
@@ -102,6 +138,9 @@ export default function NotebookKnowledgeWorkspace({
 
   return (
     <>
+      {sourceError && <p role="alert">{sourceError}</p>}
+      {learningView === "graph" && learningCatalog && !graphResult && <p role="status">기존 학습 카드의 개념 관계를 불러오는 중…</p>}
+      {learningView === "graph" && graphResult?.error && <p role="alert">{graphResult.error} <button type="button" onClick={() => { setCatalogGraph(undefined); retryGraph(value => value + 1); }}>다시 조회</button></p>}
       {learningView === "graph" && knowledgeGraph ? <KnowledgeGraphView
         graph={projectedGraph ?? knowledgeGraph.graph}
         persistenceError={knowledgeGraph.error}
@@ -109,6 +148,8 @@ export default function NotebookKnowledgeWorkspace({
         onRetryPersistence={knowledgeGraph.refresh}
         onEnsureEntity={knowledgeGraph.ensureEntity}
         questionBankItems={questionBankItems.filter((item) => !subjectFilter || item.subject === subjectFilter)}
+        scopedQuestions={Boolean(learningCatalog)}
+        catalogRevision={revision}
         onCreateEntity={knowledgeGraph.createEntity}
         onSaveRelation={knowledgeGraph.saveRelation}
         onSaveQuestionLink={knowledgeGraph.saveQuestionLink}
@@ -116,21 +157,21 @@ export default function NotebookKnowledgeWorkspace({
         onRemoveQuestionLink={knowledgeGraph.removeQuestionLink}
         onUpdateEntity={knowledgeGraph.updateEntity}
         onRemoveEntity={knowledgeGraph.removeEntity}
-        onOpenQuestion={(item) => {
-          const entry = entries.find((candidate) => candidate.id === item.entryId);
-          if (entry) openEntry(entry, item.questionNumber);
+        onOpenQuestion={(item) => openSource(item.entryId, item.questionNumber)}
+        onStartReview={items => {
+          if (learningCatalog && onScopedReview) {
+            void onScopedReview(items.map(item => ({ entryId: item.entryId, number: item.questionNumber })))
+              .catch(error => setSourceError(String(error)));
+          } else onStartReview?.(questionBankItems.filter(item => items.some(selected => selected.id === item.id)));
         }}
-        onStartReview={onStartReview ?? (() => undefined)}
         subjectFilter={subjectFilter}
         headerAccessory={learningViewSwitcher}
       /> : <LearningHubView
       entries={subjectFilter ? entries.filter((entry) => entry.subject === subjectFilter) : entries}
+      catalog={learningCatalog}
       highlightedBlock={learningHubTarget}
       questionBankItems={questionBankItems}
-      onOpenSource={(entryId, questionNumber) => {
-        const entry = entries.find((item) => item.id === entryId);
-        if (entry) openEntry(entry, questionNumber);
-      }}
+      onOpenSource={openSource}
       onUpdateBlock={(entryId, blockId, patch) => patchEntry(entryId, (current) => {
         const index = (current.learningBlocks ?? []).findIndex((block) => block.id === blockId);
         if (index < 0) throw new Error("학습 카드를 찾지 못했습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.");

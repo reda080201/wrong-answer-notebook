@@ -6,6 +6,48 @@ use rusqlite::OptionalExtension;
 use serde::Serialize;
 use serde_json::Value;
 
+#[derive(Serialize)]
+pub(crate) struct BuilderPage {
+    items: Vec<Value>,
+    revision: String,
+}
+
+pub(crate) fn builder_sources(
+    store: &NotebookStore,
+    subject: Option<String>,
+    ids: Option<Vec<String>>,
+    offset: usize,
+) -> Result<BuilderPage, String> {
+    store.with_write_lock(|| {
+        let root = store.root()?;
+        let conn = notebook_db::open(root)?;
+        if notebook_catalog::reading_protected(root, &conn)? {
+            return Err("실전 시험을 마친 뒤 모의고사를 구성해 주세요.".into());
+        }
+        let ids = ids.filter(|ids| !ids.is_empty()).map(|ids| serde_json::to_string(&ids)).transpose().map_err(error)?;
+        let mut stmt = conn.prepare("SELECT json_object(
+            'id',id,'entryKind',entry_kind,'subject',json_extract(summary,'$.subject'),
+            'title',json_extract(payload,'$.title'),'question',json_extract(payload,'$.question'),
+            'updatedAt',json_extract(summary,'$.updatedAt'),'createdAt',json_extract(payload,'$.createdAt'),
+            'tags',json_extract(payload,'$.tags'),'concepts',json_extract(payload,'$.concepts'),
+            'difficulty',json_extract(payload,'$.difficulty'),'difficultyScore',json_extract(payload,'$.difficultyScore'),
+            'difficult',json_extract(payload,'$.difficult'),'sheetGroup',json_extract(payload,'$.sheetGroup'),
+            'questionMeta',json_extract(payload,'$.questionMeta'),'importAudit',json_extract(payload,'$.importAudit'),
+            'answerKey',json_extract(payload,'$.answerKey'),'figures',json_extract(payload,'$.figures'),
+            'structuredQuestions',json((SELECT json_group_array(json_object(
+                'questionNumber',json_extract(q.value,'$.questionNumber'),'questionText',json_extract(q.value,'$.questionText'),
+                'choices',json_extract(q.value,'$.choices')))
+                FROM json_each(payload,'$.structuredQuestions') q WHERE q.type='object')))
+            FROM records WHERE document='entries.json' AND entry_kind='problem_sheet'
+            AND (?1 IS NULL OR json_extract(summary,'$.subject')=?1)
+            AND (?2 IS NULL OR id IN (SELECT value FROM json_each(?2)))
+            ORDER BY ordinal LIMIT 6 OFFSET ?3").map_err(error)?;
+        let rows = stmt.query_map(rusqlite::params![subject, ids, offset], |row| row.get::<_, String>(0)).map_err(error)?;
+        let items = rows.map(|row| serde_json::from_str(&row.map_err(error)?).map_err(error)).collect::<Result<_, _>>()?;
+        Ok(BuilderPage { items, revision: notebook_db::revision(&conn, Document::Entries)? })
+    })
+}
+
 fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
@@ -120,6 +162,33 @@ pub(crate) fn exam_result(
     })
 }
 
+pub(crate) fn save_generated(store: &NotebookStore, exam: Value) -> Result<(), String> {
+    let id = exam["id"]
+        .as_str()
+        .filter(|id| !id.trim().is_empty())
+        .ok_or("모의고사 ID가 없습니다.")?;
+    store.with_write_lock(|| {
+        let root = store.root()?;
+        let mut conn = notebook_db::open(root)?;
+        if notebook_catalog::reading_protected(root, &conn)? {
+            return Err("실전 시험을 마친 뒤 모의고사를 저장하세요.".into());
+        }
+        let tx = conn.transaction().map_err(error)?;
+        let ordinal: usize = tx
+            .query_row(
+                "SELECT coalesce(min(CASE WHEN id=?1 THEN ordinal END),max(ordinal)+1,0)
+             FROM records WHERE document='generated-exams.json'",
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(error)?;
+        let bytes = serde_json::to_vec(&[&exam]).map_err(error)?;
+        notebook_catalog::insert_document_at(&tx, Document::Generated, &bytes, ordinal, false)?;
+        notebook_db::bump(&tx, Document::Generated)?;
+        tx.commit().map_err(error)
+    })
+}
+
 pub(crate) fn submit(
     store: &NotebookStore,
     input: exam_submission::ExamSubmissionTransactionInput,
@@ -130,10 +199,17 @@ pub(crate) fn submit(
         exam_submission::ensure_no_pending_exam_submission_journal(&root.join(exam_submission::EXAM_SUBMISSION_JOURNAL_FILE))?;
         let submitted = input.submitted_session;
         let id = submitted["id"].as_str().ok_or("시험 기록 ID가 없습니다.")?;
-        let source = submitted["entryId"].as_str().filter(|id| !id.starts_with("generated:")).ok_or("원본 시험지 연결이 없습니다.")?;
+        let source = submitted["entryId"].as_str().filter(|id| !id.is_empty()).ok_or("원본 시험지 연결이 없습니다.")?;
         if submitted["status"] != "submitted" { return Err("시험이 제출 상태가 아닙니다.".into()); }
         let mut conn = notebook_db::open(root)?;
         let tx = conn.transaction().map_err(error)?;
+        if let Some(exam_id) = source.strip_prefix("generated:") {
+            let saved: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM records WHERE document='generated-exams.json' AND id=?1)",
+                [exam_id], |row| row.get(0),
+            ).map_err(error)?;
+            if !saved { return Err("저장된 모의고사를 찾을 수 없습니다.".into()); }
+        }
         let existing: Option<String> = tx.query_row(
             "SELECT payload FROM records WHERE document='exam-sessions.json' AND id=?1",
             [id], |row| row.get(0),
@@ -185,6 +261,33 @@ pub(crate) fn submit(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn scoped_generated_save_updates_one_exam_and_supports_submission() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let store = NotebookStore::new(root.join("entries.json"), root.join("images"));
+        notebook_db::migrate(&store).unwrap();
+        let exam = |id: &str, title: &str| json!({"id":id,"title":title,"questions":[]});
+        save_generated(&store, exam("a", "original")).unwrap();
+        save_generated(&store, exam("b", "other")).unwrap();
+        save_generated(&store, exam("a", "updated")).unwrap();
+        let conn = notebook_db::open(root).unwrap();
+        let stored: Vec<String> = conn.prepare("SELECT json_extract(summary,'$.title') FROM records WHERE document='generated-exams.json' ORDER BY ordinal")
+            .unwrap().query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(stored, ["updated", "other"]);
+        let session = |entry| json!({"entryId":entry,"id":"scoped", "status":"submitted","mode":"practice","startedAt":"a","updatedAt":"b","questions":[],"responses":[]});
+        let input = |entry| exam_submission::ExamSubmissionTransactionInput {
+            submitted_session: session(entry),
+            derived_entries: vec![],
+        };
+        assert!(submit(&store, input("generated:missing"), None).is_err());
+        assert!(submit(&store, input("generated:a"), None).is_ok());
+        assert_eq!(
+            exam_result(&store, "generated:a", "scoped").unwrap(),
+            session("generated:a")
+        );
+    }
 
     #[test]
     fn scoped_edit_and_submission_preserve_other_records() {

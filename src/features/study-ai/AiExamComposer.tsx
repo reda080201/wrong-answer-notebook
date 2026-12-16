@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import MathText from "../../components/MathText";
-import { clearAiExamDraft, loadAiStudyStore, saveAiExamDraft } from "./storage";
+import { clearAiExamDraft, loadAiExamDraft, saveAiExamDraft } from "./storage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GeneratedExam, GeneratedExamQuestion, WrongAnswerEntry } from "../../types";
 import { normalizeQuestionNumber } from "../../utils/questionMeta";
@@ -14,7 +14,9 @@ import { AI_EXAM_TEMPLATES, examMaterials, limitExamMaterials, proposalFromSelec
 import { requestStudyAi } from "./api";
 import { assertStudyAiSourcesAllowed } from "./requestPolicy";
 import { useRealExamProtection } from "../exam/services/realExamProtection";
-export default function AiExamComposer({ entries, initialMaterials = [], initialProposal, onProposal, onSave, onStart, onClose, onBack, draftId = "composer" }: {
+import { invoke } from "@tauri-apps/api/core";
+import AiNotebookMaterialSearch from "./AiNotebookMaterialSearch";
+export default function AiExamComposer({ entries, initialMaterials = [], initialProposal, onProposal, onSave, onStart, onClose, onBack, draftId = "composer", scopedCatalog = false, catalogSubjects }: {
     entries: WrongAnswerEntry[];
     initialMaterials?: AiMaterial[];
     initialProposal?: GeneratedExam;
@@ -24,10 +26,24 @@ export default function AiExamComposer({ entries, initialMaterials = [], initial
     onClose(): void;
     onBack?(): void;
     draftId?: string;
+    scopedCatalog?: boolean;
+    catalogSubjects?: string[];
 }) {
     const { confirm } = useAppDialog();
     const protection = useRealExamProtection();
-    const available = useMemo(() => protection.unavailable ? [] : examMaterials(entries.filter(entry => !protection.sourceIds.has(entry.id)), {}).filter(material => !protection.sourceIds.has(material.source.sourceEntryId)), [entries, protection]);
+    const available = useMemo(() => scopedCatalog || protection.unavailable ? [] : examMaterials(entries.filter(entry => !protection.sourceIds.has(entry.id)), {}).filter(material => !protection.sourceIds.has(material.source.sourceEntryId)), [entries, protection, scopedCatalog]);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [readBlocked, setReadBlocked] = useState<boolean | undefined>();
+    useEffect(() => {
+        if (!scopedCatalog) return;
+        let active = true;
+        void invoke<boolean>("read_notebook_protection").then(blocked => { if (active) setReadBlocked(blocked); })
+            .catch(() => { if (active) setReadBlocked(true); });
+        return () => { active = false; };
+    }, [scopedCatalog]);
+    const assertNotebookReadable = async () => {
+        if (scopedCatalog && await invoke<boolean>("read_notebook_protection")) throw new Error("실전 시험을 마친 뒤 구성할 수 있습니다.");
+    };
     const [materials, setMaterials] = useState<AiMaterial[]>(() => structuredClone(initialMaterials));
     const [sharing, setSharing] = useState<AiSharing>({ ...DEFAULT_AI_SHARING, images: false });
     const [config, setConfig] = useState<AiExamConfig>({ title: initialProposal?.title ?? "AI 문제 모음", subject: "", count: initialProposal?.questions.length ?? 10, minutes: initialProposal?.timeLimitMinutes ?? 30, points: initialProposal?.totalPoints ?? 100, maxPerSource: 10, easy: 0, medium: 0, hard: 0, unitCounts: {}, prioritizeImportance: true, instruction: "" });
@@ -49,8 +65,8 @@ export default function AiExamComposer({ entries, initialMaterials = [], initial
     const alive = useRef(true);
     const savedStage = useRef<{ fingerprint: string; exam: GeneratedExam; examSaved: boolean; proposalSaved: boolean; draftSaved: boolean } | null>(null);
     useEffect(() => { alive.current = true; return () => { alive.current = false; abort.current?.abort(); }; }, []);
-    useEffect(() => { let live = true; void loadAiStudyStore().then(store => { if (!live)
-        return; const draft = store.drafts?.find(d => d.id === draftId); if (draft) {
+    useEffect(() => { let live = true; void loadAiExamDraft(draftId).then(draft => { if (!live)
+        return; if (draft) {
         setMaterials(draft.materials);
         setSharing({ ...draft.sharing, answers: false, explanations: false });
         setConfig(draft.config);
@@ -115,6 +131,7 @@ export default function AiExamComposer({ entries, initialMaterials = [], initial
             if (candidates.some(m => m.groupMemberIds?.some(id => !candidates.some(candidate => candidate.id === id))))
                 throw new Error("공통 지문 묶음의 일부가 범위나 필터에서 빠졌습니다. 묶음 전체를 추가하거나 해당 문항을 제외하세요.");
             const context = buildAiContext(candidates, sharing);
+            await assertNotebookReadable();
             assertStudyAiSourcesAllowed(candidates.map(m => m.source.sourceEntryId));
             const response = await requestStudyAi({ context: context.text, images: context.images, sourceEntryIds: candidates.map(m => m.source.sourceEntryId), json: true, messages: [{ role: "user", text: proposalInstruction(config, proposal, candidates) }] }, controller.signal);
             if(controller.signal.aborted || !alive.current)return;
@@ -148,6 +165,7 @@ export default function AiExamComposer({ entries, initialMaterials = [], initial
                 return { id: resolveProposalMaterial(q, candidates).id, points: q.points ?? q.snapshot.points ?? 0, reason: q.selectionReasons.join(" ") };
             });
             validateExamSelection(selected, candidates, config);
+            await assertNotebookReadable();
             assertStudyAiSourcesAllowed(proposal.questions.map(q => q.source.sourceEntryId));
             const value = { ...proposal, questions: proposal.questions.map(q => ({ ...q, snapshot: { ...q.snapshot, points: q.points ?? q.snapshot.points } })), title: config.title, subject: config.subject || proposal.subject, timeLimitMinutes: config.minutes, totalPoints: config.points, status: "ready" as const };
             const fingerprint = JSON.stringify({ ...value, updatedAt: "" });
@@ -190,19 +208,23 @@ export default function AiExamComposer({ entries, initialMaterials = [], initial
         setExcluded(excluded.some(id => ids.includes(id)) ? excluded.filter(id => !ids.includes(id)) : [...new Set([...excluded, ...ids])]);
         if (proposal) updateProposal({ ...proposal });
     };
-    if (protection.unavailable || materials.some(material => protection.sourceIds.has(material.source.sourceEntryId))) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">진행 중 실전 시험의 자료는 제출 후 구성할 수 있습니다. 기존 구성 초안은 보존됩니다.</p><button type="button" onClick={onClose}>기존 초안 보존하고 닫기</button></Dialog>;
+    if (scopedCatalog && readBlocked === undefined) return <Dialog open title="시험 기록 확인" onClose={onClose}><p role="status">시험 기록을 확인하는 중…</p></Dialog>;
+    if ((scopedCatalog && readBlocked) || protection.unavailable || materials.some(material => protection.sourceIds.has(material.source.sourceEntryId))) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">시험 기록을 확인할 수 있거나 실전 시험을 제출한 뒤 구성을 열어 주세요.</p><button type="button" onClick={onClose}>기존 초안 보존하고 닫기</button></Dialog>;
     return <Dialog open size="xl" onClose={() => void closeDraft()} className="ai-exam-composer" ariaLabel="AI 모의고사 구성" closeDisabled={busy || saving || scopeBusy} header={<><h2>AI 모의고사 구성</h2><button type="button" disabled={busy || saving || scopeBusy || draftLoading || !draftReady} onClick={() => void closeDraft()} aria-label="AI 구성 닫기"><X size={18} aria-hidden="true" /></button></>} footer={<div className="ai-inline-actions">{busy ? <button type="button" onClick={() => abort.current?.abort()}>응답 중지</button> : <button type="button" className={!proposal ? "ai-primary-action" : undefined} disabled={scopeBusy || saving || !draftReady || draftLoading} onClick={() => void propose()}>구성안 {proposal ? "다시 제안" : "요청"}</button>}<button type="button" className={proposal ? "ai-primary-action" : undefined} disabled={!proposal || busy || saving || scopeBusy || !draftReady || draftLoading} onClick={() => void save(false)}>검토한 구성 저장</button><button type="button" disabled={!proposal || busy || saving || scopeBusy || !draftReady || draftLoading} onClick={() => void save(true)}>저장하고 풀기</button></div>}>
     {draftLoading && <p role="status">구성 초안 불러오는 중…</p>}
     {!draftLoading && !draftReady && <button type="button" onClick={onClose}>기존 초안 보존하고 닫기</button>}
     <button type="button" disabled={busy || saving || scopeBusy || !draftReady} onClick={() => void saveDraftOnly()}>구성 초안 저장</button>{draftNotice&&<p role="status">{draftNotice}</p>}
     {onBack && <div className="ai-inline-actions exam-mode-switch" role="group" aria-label="구성 방식"><button type="button" aria-pressed={false} disabled={busy || saving || scopeBusy || draftLoading || !draftReady} onClick={() => void closeDraft(true)}>직접 구성</button><button type="button" aria-pressed={true} disabled>AI 구성</button></div>}
     <fieldset disabled={busy || saving || scopeBusy || draftLoading || !draftReady} className="ai-exam-options"><label>형식<select value={template} onChange={e => { const t = AI_EXAM_TEMPLATES.find(t => t.id === e.target.value)!; setTemplate(t.id); setConfig(c => ({ ...c, subject: t.subject, count: t.count, minutes: t.minutes, points: t.points, maxPerSource: t.count, easy: 0, medium: 0, hard: 0 })); }}>{AI_EXAM_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label><details><summary>수능형 편집 틀</summary><p>공식 출제 범위·선택과목·듣기 자료는 별도로 확인하세요.</p></details>
-    <label>제목<input value={config.title} onChange={e => setConfig({ ...config, title: e.target.value })}/></label><label>과목<select value={config.subject} onChange={e => setConfig({ ...config, subject: e.target.value })}><option value="">전체</option>{[...new Set(entries.map(e => e.subject))].map(s => <option key={s}>{s}</option>)}</select></label>
+    <label>제목<input value={config.title} onChange={e => setConfig({ ...config, title: e.target.value })}/></label><label>과목<select value={config.subject} onChange={e => setConfig({ ...config, subject: e.target.value })}><option value="">전체</option>{(catalogSubjects ?? [...new Set(entries.map(e => e.subject))]).map(s => <option key={s}>{s}</option>)}</select></label>
     {([['count', '문항 수'], ['minutes', '시간(분)'], ['points', '총점'], ['maxPerSource', '출처당 최대'], ['easy', '하 난이도 수'], ['medium', '중 난이도 수'], ['hard', '상 난이도 수']] as const).map(([key, label]) => <label key={key}>{label}<input type="number" min={['easy', 'medium', 'hard'].includes(key) ? 0 : 1} max={key === 'minutes' ? 300 : 1000} value={config[key]} onChange={e => setConfig({ ...config, [key]: Number(e.target.value) })}/></label>)}<p>난이도 수를 모두 0으로 두면 배분을 자유롭게 제안합니다. 하 1~35 · 중 36~70 · 상 71~100. 미평가 문항은 별도로 설명합니다.</p>
     <label><input type="checkbox" checked={config.prioritizeImportance} onChange={e => setConfig({ ...config, prioritizeImportance: e.target.checked })}/>중요도 우선</label><label><input type="checkbox" checked={onlyReviewed} onChange={e => setOnlyReviewed(e.target.checked)}/>검토 필요 문항 제외</label><label><input type="checkbox" checked={requireAnswers} onChange={e => setRequireAnswers(e.target.checked)}/>정답 연결 필수</label><label><input type="checkbox" checked={requireExplanations} onChange={e => setRequireExplanations(e.target.checked)}/>해설 연결 필수</label>
     {!!units.length && <details><summary>단원별 문항 수</summary>{units.map(unit => <label key={unit}>{unit}<input type="number" min="0" max={config.count} value={config.unitCounts[unit] ?? 0} onChange={e => setConfig({ ...config, unitCounts: { ...config.unitCounts, [unit]: Number(e.target.value) } })}/></label>)}</details>}
     <label>대화로 구성 수정<textarea placeholder="예: 뒤쪽을 어렵게, 3번 고정" value={config.instruction} onChange={e => setConfig({ ...config, instruction: e.target.value })}/></label></fieldset>
-    <AiMaterialPicker available={available} selected={materials} sharing={sharing} disabled={busy || saving || scopeBusy || draftLoading || !draftReady} onChange={(m, s) => void changeScope(m, s)}/>
+    <AiMaterialPicker available={available} selected={materials} sharing={sharing} disabled={busy || saving || scopeBusy || draftLoading || !draftReady} onChange={(m, s) => void changeScope(m, s)}
+        open={scopedCatalog ? pickerOpen : undefined} onOpenChange={scopedCatalog ? setPickerOpen : undefined}
+        catalog={scopedCatalog ? (pickerOpen ? <AiNotebookMaterialSearch selected={materials} disabled={busy || saving || scopeBusy || draftLoading || !draftReady}
+            onAdd={material => changeScope([...materials.filter(item => item.id !== material.id), material], sharing)} /> : null) : undefined} />
     <p role="status">선택 {materials.length}문항 · 검토 후보 {candidates.length}문항 · 제외 {materials.length - candidates.length}문항</p><details><summary>후보 선정 기준</summary><p>필터·제외·한도 밖 문항은 검토 후보에서 빠집니다. 한 요청은 공통 지문 묶음을 유지하며 최대 80문항입니다. 더 큰 범위는 자료를 나누어 검토하세요.</p></details>
     {error && <p role="alert" className="form-error">{error}</p>}
     {proposal && <section><h3>구성안 · {proposal.questions.length}문항</h3>{proposal.generationReport.warnings.map((w, i) => <p key={i}>{w}</p>)}<label><input type="checkbox" checked={proposal.showSourceReferences !== false} onChange={e => updateProposal({ ...proposal, showSourceReferences: e.target.checked })}/>출처 표시</label><ol className="ai-proposal-list">{proposal.questions.map((q, index) => <li key={`${q.source.sourceEntryId}-${q.source.sourceQuestionNumber}`}>{proposal.showSourceReferences !== false && <SourceReference source={q.source} onBeforeNavigate={async()=>{await persistDraft();onClose();}}/>}<div className="ai-proposal-heading"><strong>{q.position}번</strong><label>배점<input type="number" min="1" value={q.points ?? q.snapshot.points ?? 0} onChange={e => updateProposal({ ...proposal, questions: proposal.questions.map((v, i) => i === index ? { ...v, points: Number(e.target.value) } : v) })}/></label></div>{q.snapshot.passage && (!q.snapshot.stimulusGroupId || proposal.questions[index-1]?.snapshot.stimulusGroupId !== q.snapshot.stimulusGroupId) && <section className="exam-passage"><QuestionContentView text={q.snapshot.passage} figures={q.snapshot.figures}/></section>}<QuestionContentView text={q.snapshot.question} segments={q.snapshot.contentSegments} figures={q.snapshot.figures}/>{q.snapshot.choices.length>0&&<ol className="ai-proposal-choices">{q.snapshot.choices.map((choice,i)=><li key={i}><MathText text={choice}/></li>)}</ol>}<p>{q.selectionReasons.join(" · ")}</p><div className="ai-inline-actions"><button type="button" disabled={busy || saving || scopeBusy || draftLoading || !draftReady} onClick={() => updateProposal({ ...proposal, questions: proposal.questions.map((v, i) => i === index ? { ...v, locked: !v.locked } : v) })}>{q.locked ? "고정됨" : "문항 고정"}</button><button type="button" disabled={busy || saving || q.locked} onClick={() => toggleExcluded(q)}>{excluded.some(id => materials.find(m => m.id === id)?.source.sourceEntryId === q.source.sourceEntryId && materials.find(m => m.id === id)?.source.sourceQuestionNumber === q.source.sourceQuestionNumber) ? "제외 취소" : "제외하고 대체 요청"}</button>{[-1, 1].map(offset => <button type="button" key={offset} disabled={busy || saving || q.locked || !proposal.questions[index + offset] || proposal.questions[index + offset]?.locked} onClick={() => { const list = [...proposal.questions]; [list[index], list[index + offset]] = [list[index + offset], list[index]]; updateProposal({ ...proposal, questions: list.map((q, i) => ({ ...q, position: i + 1 })) }); }}>{offset < 0 ? "위로" : "아래로"}</button>)}</div></li>)}</ol></section>}
