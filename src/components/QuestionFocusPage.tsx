@@ -120,7 +120,12 @@ export default function QuestionFocusPage({ items, title = "문제지", subject,
   }}>
     {controls("top")}
     <header className="question-focus-header"><p>{subject || "시험"} 영역 · {items.length}문항{minutes ? ` · ${minutes}분` : ""}</p><h2>{title}</h2></header>
-    <div className="question-focus-spread-list">{spreads.map((spread, index) => <section key={spread.id} className="question-focus-spread" hidden={index !== pageIndex} aria-label={`집중 보기 ${index + 1}페이지`}><>{spread.repeatedStimulus && <div className="question-focus-stimulus">{spread.repeatedStimulus}</div>}</><div className={`question-focus-columns${spread.items.length === 1 ? " question-focus-columns--single" : ""}`}>{spread.items.map(item => <div key={item.id} tabIndex={-1} data-focus-number={item.questionNumber ?? item.id} className="question-focus-item" aria-current={(item.questionNumber ?? item.id) === number ? "step" : undefined} onClick={() => onActivateQuestion?.(item.questionNumber ?? item.id)}>{item.node}</div>)}</div><footer>{spread.items.map(item => item.questionNumber ?? item.id).join("–")} / {items.length}</footer></section>)}</div>
+    <div className="question-focus-spread-list">{spreads.map((spread, index) => <section key={spread.id} className="question-focus-spread" hidden={index !== pageIndex} aria-label={`집중 보기 ${index + 1}페이지`}><>{spread.repeatedStimulus && <div className="question-focus-stimulus">{spread.repeatedStimulus}</div>}</><div className={`question-focus-columns${spread.items.length === 1 ? " question-focus-columns--single" : ""}`}>{spread.items.map(item => <div key={item.id} tabIndex={0} data-focus-number={item.questionNumber ?? item.id} className="question-focus-item" onKeyDown={event => {
+        if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229 || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        (onActivateQuestion ?? onNavigateQuestion)?.(item.questionNumber ?? item.id);
+      }} aria-current={(item.questionNumber ?? item.id) === number ? "step" : undefined} onClick={() => onActivateQuestion?.(item.questionNumber ?? item.id)}>{item.node}</div>)}</div><footer>{spread.items.map(item => item.questionNumber ?? item.id).join("–")} / {items.length}</footer></section>)}</div>
     {controls("bottom")}
   </div>;
 }

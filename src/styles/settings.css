@@ -140,7 +140,8 @@
   font-weight: 650;
 }
 
-.settings-modal-panel .theme-btn:disabled { border-color: var(--border); background: var(--surface-muted); color: var(--text-muted); }
+.settings-modal-panel .theme-btn:disabled,
+.updater-settings-panel .theme-btn[aria-disabled="true"] { border-color: var(--border); background: var(--surface-muted); color: var(--text-muted); }
 .settings-modal-panel .theme-btn.active:disabled { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 
 .settings-modal-panel .form-hint { margin: 0 0 var(--space-3); font-size: var(--text-helper); }

@@ -36,6 +36,6 @@ Use four product breakpoints. They are chosen for the desktop study workspace ra
 - `1100px`: secondary shell panes become drawers or collapse before the detail workspace compresses.
 - `1440px`: paper and workspace layouts may opt into stable multi-column reading.
 
-New feature CSS should use these boundaries. Existing legacy selectors remain until their owning surface is replaced; do not add another competing geometry rule for shell, sidebar, or entry rows.
+New feature CSS should use these boundaries. Keep content-specific thresholds and related React viewport logic together. Shared shell, sidebar, and entry-row geometry belong to the UI foundation.
 
 This foundation is visual only. Structured question identity, persistence, import rollback, atomic submission, and MCP isolation remain authoritative.

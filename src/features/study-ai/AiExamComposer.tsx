@@ -83,8 +83,9 @@ export default function AiExamComposer({ entries, initialMaterials = [], initial
         setDraftLoading(false); }); return () => { live = false; }; }, [draftId]);
     const persistDraft = async (next = proposal) => { if (!draftReady)
         throw new Error("초안을 불러오지 못해 덮어쓰기를 차단했습니다. 창을 닫고 다시 시도하세요."); await saveAiExamDraft({ id: draftId, materials, sharing, config, proposal: next ?? undefined, excluded, template, filters: { onlyReviewed, requireAnswers, requireExplanations } }); };
-    const closeDraft = async (back = false) => { if (lock.current)
-        return; lock.current = true; setSaving(true); try {
+    const closeDraft = async (back = false) => { if (lock.current || draftLoading) return;
+        if (!draftReady) { onClose(); return; }
+        lock.current = true; setSaving(true); try {
         await persistDraft();
         if (back)
             onBack?.();
@@ -210,7 +211,7 @@ export default function AiExamComposer({ entries, initialMaterials = [], initial
     };
     if (scopedCatalog && readBlocked === undefined) return <Dialog open title="시험 기록 확인" onClose={onClose}><p role="status">시험 기록을 확인하는 중…</p></Dialog>;
     if ((scopedCatalog && readBlocked) || protection.unavailable || materials.some(material => protection.sourceIds.has(material.source.sourceEntryId))) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">시험 기록을 확인할 수 있거나 실전 시험을 제출한 뒤 구성을 열어 주세요.</p><button type="button" onClick={onClose}>기존 초안 보존하고 닫기</button></Dialog>;
-    return <Dialog open size="xl" onClose={() => void closeDraft()} className="ai-exam-composer" ariaLabel="AI 모의고사 구성" closeDisabled={busy || saving || scopeBusy} header={<><h2>AI 모의고사 구성</h2><button type="button" disabled={busy || saving || scopeBusy || draftLoading || !draftReady} onClick={() => void closeDraft()} aria-label="AI 구성 닫기"><X size={18} aria-hidden="true" /></button></>} footer={<div className="ai-inline-actions">{busy ? <button type="button" onClick={() => abort.current?.abort()}>응답 중지</button> : <button type="button" className={!proposal ? "ai-primary-action" : undefined} disabled={scopeBusy || saving || !draftReady || draftLoading} onClick={() => void propose()}>구성안 {proposal ? "다시 제안" : "요청"}</button>}<button type="button" className={proposal ? "ai-primary-action" : undefined} disabled={!proposal || busy || saving || scopeBusy || !draftReady || draftLoading} onClick={() => void save(false)}>검토한 구성 저장</button><button type="button" disabled={!proposal || busy || saving || scopeBusy || !draftReady || draftLoading} onClick={() => void save(true)}>저장하고 풀기</button></div>}>
+    return <Dialog open size="xl" onClose={() => void closeDraft()} className="ai-exam-composer" ariaLabel="AI 모의고사 구성" closeDisabled={busy || saving || scopeBusy || draftLoading} header={<><h2>AI 모의고사 구성</h2><button type="button" disabled={busy || saving || scopeBusy || draftLoading} onClick={() => void closeDraft()} aria-label="AI 구성 닫기"><X size={18} aria-hidden="true" /></button></>} footer={<div className="ai-inline-actions">{busy ? <button type="button" onClick={() => abort.current?.abort()}>응답 중지</button> : <button type="button" className={!proposal ? "ai-primary-action" : undefined} disabled={scopeBusy || saving || !draftReady || draftLoading} onClick={() => void propose()}>구성안 {proposal ? "다시 제안" : "요청"}</button>}<button type="button" className={proposal ? "ai-primary-action" : undefined} disabled={!proposal || busy || saving || scopeBusy || !draftReady || draftLoading} onClick={() => void save(false)}>검토한 구성 저장</button><button type="button" disabled={!proposal || busy || saving || scopeBusy || !draftReady || draftLoading} onClick={() => void save(true)}>저장하고 풀기</button></div>}>
     {draftLoading && <p role="status">구성 초안 불러오는 중…</p>}
     {!draftLoading && !draftReady && <button type="button" onClick={onClose}>기존 초안 보존하고 닫기</button>}
     <button type="button" disabled={busy || saving || scopeBusy || !draftReady} onClick={() => void saveDraftOnly()}>구성 초안 저장</button>{draftNotice&&<p role="status">{draftNotice}</p>}

@@ -131,13 +131,6 @@ export default function EntryListPane({
     setSelectedId(entryId);
   };
 
-  if (activeSection === "problem_sheet") {
-    const existing = new Set(groupedSheets.filter((item) => item.kind === "group").map((item) => item.groupId));
-    if ([...expandedGroupIds].some(id => !existing.has(id))) {
-      setExpandedGroupIds(current => new Set([...current].filter(id => existing.has(id))));
-    }
-  }
-
   const expandedValue = JSON.stringify([...expandedGroupIds]);
   const persistedExpandedValue = useRef(expandedValue);
   useEffect(() => {

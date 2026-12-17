@@ -35,6 +35,7 @@ export interface SettingsContextValue {
   // ============ Core Settings State ============
   settings: AppSettings;
   settingsError: string | null;
+  settingsLoaded: boolean;
   settingsSaveState: "idle" | "saving" | "saved" | "error";
   settingsMessage: string | null;
   setSettingsMessage: (message: string | null) => void;
@@ -230,6 +231,7 @@ export function SettingsProvider({
       // Core Settings State
       settings: settingsHook.settings,
       settingsError: settingsHook.settingsError,
+      settingsLoaded: settingsHook.settingsLoaded,
       settingsSaveState: settingsHook.settingsSaveState,
       settingsMessage,
       setSettingsMessage,
@@ -363,6 +365,7 @@ export function SettingsProvider({
     [
       settingsHook.settings,
       settingsHook.settingsError,
+      settingsHook.settingsLoaded,
       settingsHook.settingsSaveState,
       settingsHook.patchSettings,
       settingsHook.setSettings,

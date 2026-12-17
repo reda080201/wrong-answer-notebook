@@ -4,7 +4,7 @@
 .exam-source-view-switch__modes { display: flex; justify-content: center; gap: 6px; }
 .exam-source-answer-toggle { position: absolute; right: 12px; }
 .exam-source-view-switch button { min-height: 38px; padding: 6px 14px; }
-.exam-source-view-switch button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast, #fff); }
+.exam-source-view-switch button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-on-primary); }
 .exam-source-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
 .exam-source-layout--real { display: block; height: 100%; border: 0; border-radius: 0; }
 .exam-source-layout--practice { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }

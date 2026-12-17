@@ -1151,6 +1151,7 @@ function AnnotatableImage({
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishDraw}
+          onPointerCancel={() => { startRef.current = null; setDrawing(null); }}
           onPointerLeave={finishDraw}
         />
       )}
@@ -1267,6 +1268,7 @@ export default function AnnotatableQuestion({
 
   return (
     <div className={`annotatable-question annotatable-question--${presentation} ${memoMode ? "memo-mode" : ""}`}>
+      {hasText && memoMode && activeTool !== "erase" && <button type="button" className="btn-secondary btn-sm" onPointerDown={event => event.preventDefault()} onClick={applyTextAnnotation}>선택한 텍스트에 필기 적용</button>}
       {hasText && (
         <div
           ref={textRef}

@@ -54,5 +54,30 @@ export function SettingsDataPanel({ settings, report, operationStatus, onBackup,
 export function SettingsAdvancedPanel() { return <div className="advanced-settings-panel"><p>고급 설정은 진단 정보와 위험한 옵션을 분리해 두는 공간입니다.</p><p>백업, 복원, 무결성 검사, 이미지 정리는 데이터 관리 탭에서 실행하세요.</p></div>; }
 
 export function SettingsUpdatesPanel({ state, onCheck, onInstall, onRestart, onOpenRelease, preferences, onPatch }: { state: AppUpdateState; onCheck(): void; onInstall(): void; onRestart(): void; onOpenRelease(): void | Promise<void>; preferences: { autoCheckEnabled: boolean; notificationsEnabled: boolean; backupBeforeInstall: boolean }; onPatch(patch: Partial<typeof preferences>): void }) {
-  return <div className="settings-pref-panel updater-settings-panel"><p className="settings-label">앱 업데이트</p><p>현재 버전: {state.status === "available" || state.status === "up_to_date" ? state.currentVersion : "설치된 데스크톱 앱에서 확인"}</p>{state.status === "available" && <><p>최신 버전: {state.latestVersion}</p><div className="update-notes"><pre>{state.notes || "변경사항이 없습니다."}</pre></div><button type="button" className="theme-btn" onClick={onInstall}>다운로드 및 설치</button></>}{state.status === "downloading" && <p>업데이트 다운로드 중… {state.percent === undefined ? `${Math.round(state.downloadedBytes / 1024 / 1024)}MB` : `${state.percent}%`}</p>}{state.status === "restart_required" && <button type="button" className="theme-btn" onClick={onRestart}>지금 다시 시작</button>}{state.status === "up_to_date" && <p>최신 버전입니다.</p>}{state.status === "offline" && <p>{state.message}</p>}<div className="settings-actions"><button type="button" className="theme-btn" onClick={onCheck}>업데이트 확인</button><ExternalLinkAction url={GITHUB_RELEASES_URL} label="GitHub Releases 열기" onOpen={onOpenRelease} /></div><label className="settings-checkbox"><input type="checkbox" checked={preferences.autoCheckEnabled} onChange={(event) => onPatch({ autoCheckEnabled: event.target.checked })} /> 앱 시작 시 업데이트 확인</label><label className="settings-checkbox"><input type="checkbox" checked={preferences.notificationsEnabled} onChange={(event) => onPatch({ notificationsEnabled: event.target.checked })} /> 업데이트 알림 표시</label><label className="settings-checkbox"><input type="checkbox" checked={preferences.backupBeforeInstall} onChange={(event) => onPatch({ backupBeforeInstall: event.target.checked })} /> 설치 전 자동 백업</label></div>;
+  const checkUnavailable = ["checking", "downloading", "installing", "restart_required"].includes(state.status);
+  return <div className="settings-pref-panel updater-settings-panel">
+    <p className="settings-label">앱 업데이트</p>
+    <p>현재 버전: {state.currentVersion ?? (isTauri() ? "—" : "설치된 데스크톱 앱에서 확인")}</p>
+    <div className="settings-actions">
+      <button type="button" className="theme-btn" aria-disabled={checkUnavailable} onClick={() => { if (!checkUnavailable) onCheck(); }}>업데이트 확인</button>
+      <ExternalLinkAction url={GITHUB_RELEASES_URL} label="GitHub Releases 열기" onOpen={onOpenRelease} />
+    </div>
+    <div role="status">
+      {state.status === "checking" && <p>업데이트를 확인하는 중입니다…</p>}
+      {state.status === "up_to_date" && <p>최신 버전입니다.</p>}
+      {state.status === "available" && <p>최신 버전: {state.latestVersion}</p>}
+      {state.status === "downloading" && <p>업데이트 다운로드 중… {state.percent === undefined ? `${Math.round(state.downloadedBytes / 1024 / 1024)}MB` : `${state.percent}%`}</p>}
+      {state.status === "installing" && <p>업데이트를 설치하는 중입니다…</p>}
+      {state.status === "restart_required" && <p>업데이트를 적용하려면 앱을 다시 시작하세요.</p>}
+      {(state.status === "offline" || state.status === "error") && <p>{state.message}</p>}
+    </div>
+    {state.status === "available" && <>
+      <div className="update-notes"><pre>{state.notes || "변경사항이 없습니다."}</pre></div>
+      <button type="button" className="theme-btn" onClick={onInstall}>다운로드 및 설치</button>
+    </>}
+    {state.status === "restart_required" && <button type="button" className="theme-btn" onClick={onRestart}>지금 다시 시작</button>}
+    <label className="settings-checkbox"><input type="checkbox" checked={preferences.autoCheckEnabled} onChange={(event) => onPatch({ autoCheckEnabled: event.target.checked })} /> 앱 시작 시 업데이트 확인</label>
+    <label className="settings-checkbox"><input type="checkbox" checked={preferences.notificationsEnabled} onChange={(event) => onPatch({ notificationsEnabled: event.target.checked })} /> 업데이트 알림 표시</label>
+    <label className="settings-checkbox"><input type="checkbox" checked={preferences.backupBeforeInstall} onChange={(event) => onPatch({ backupBeforeInstall: event.target.checked })} /> 설치 전 자동 백업</label>
+  </div>;
 }

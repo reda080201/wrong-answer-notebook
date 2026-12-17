@@ -235,7 +235,7 @@
 
 .entry-form-dialog .form-footer > button { flex: 0 0 auto; }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .import-modal { width: 100vw; height: 100dvh; }
   .import-modal-header { align-items: flex-start; }
   .import-modal-header-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -250,7 +250,7 @@
 .text-review-panel .text-review-grid > * { min-width: 0; }
 .text-review-panel .modal-head { flex-wrap: wrap; gap: 12px; }
 .text-review-panel textarea { box-sizing: border-box; width: 100%; }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .text-review-panel .text-review-grid { grid-template-columns: minmax(0, 1fr); }
   .text-review-panel .text-review-editor textarea { min-height: 220px; }
   .text-review-panel .text-review-head-actions { flex-wrap: wrap; }

@@ -946,10 +946,8 @@ export default function EntryDetail({
 
   const cycleFocusTextSize = (delta: number) => {
     const sizes: FocusTextSize[] = ["normal", "large", "xlarge"];
-    setFocusTextSize((current) => {
-      const currentIndex = sizes.indexOf(current);
-      return sizes[Math.max(0, Math.min(sizes.length - 1, currentIndex + delta))];
-    });
+    const index = sizes.indexOf(focusTextSize);
+    updateViewPreference("fontSize", sizes[Math.max(0, Math.min(sizes.length - 1, index + delta))]);
   };
 
   const openFocusMode = useCallback(() => {
@@ -1201,7 +1199,7 @@ export default function EntryDetail({
 
       if (event.code === "Space" || key === " ") {
         event.preventDefault();
-        setHideAnswers((value) => !value);
+        updateViewPreference("hideAnswers", !hideAnswers);
         pushToast(hideAnswers ? "정답을 표시했습니다." : "정답을 가렸습니다.", "info");
         return;
       }
@@ -1270,6 +1268,7 @@ export default function EntryDetail({
     focusMode,
     theaterQuestionIndex,
     handleStudyModeChange,
+    updateViewPreference,
     hideAnswers,
     isFocusable,
     isSheet,
@@ -1422,7 +1421,7 @@ export default function EntryDetail({
       <button
         type="button"
         className={`btn-secondary btn-sm ${hideAnswers ? "active" : ""}`}
-        onClick={() => setHideAnswers((value) => !value)}
+        onClick={() => updateViewPreference("hideAnswers", !hideAnswers)}
       >
         {hideAnswers ? "정답 보이기" : "답 가리기"}
       </button>
@@ -1737,6 +1736,7 @@ export default function EntryDetail({
                 value={titleDraft}
                 onChange={(event) => setTitleDraft(event.target.value)}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if (event.key === "Enter") void handleTitleSave();
                   if (event.key === "Escape") {
                     setTitleDraft(entry.title);
@@ -1885,7 +1885,7 @@ export default function EntryDetail({
                   <SolutionBookView
                     entry={entry}
                     hideAnswers={hideAnswers}
-                    onToggleHideAnswers={() => setHideAnswers((value) => !value)}
+                    onToggleHideAnswers={() => updateViewPreference("hideAnswers", !hideAnswers)}
                     onWikiLinkClick={onWikiLinkClick}
                     existingTargets={existingTargets}
                   />
@@ -2384,7 +2384,7 @@ export default function EntryDetail({
           existingTargets={existingTargets}
           onPrevious={() => moveTheaterQuestion(-1)}
           onNext={() => moveTheaterQuestion(1)}
-          onToggleAnswers={() => setHideAnswers((value) => !value)}
+          onToggleAnswers={() => updateViewPreference("hideAnswers", !hideAnswers)}
           onToggleImportant={() => handleToggleQuestionImportant(questionIdentifier(theaterQuestion) ?? String(theaterQuestion.displayNumber))}
           onDifficultyScoreChange={(score) =>
             void handleQuestionDifficultyScoreChange(questionIdentifier(theaterQuestion) ?? String(theaterQuestion.displayNumber), score)
@@ -2416,7 +2416,7 @@ export default function EntryDetail({
           </button>
         </div>
       )}
-      {isFocusable && !isFocusExpanded && (
+      {isFocusable && focusMode === "closed" && (
         <EntryDetailStudyControls
           questionLabel={isSheet && detailViewMode === "paper" ? questionIdentifier(focusedQuestion) ?? undefined : undefined}
           isSheet={isSheet}
@@ -2441,14 +2441,14 @@ export default function EntryDetail({
           quickMemoText={quickMemoText}
           onPrevious={() => moveFocusedQuestion(-1)}
           onNext={() => moveFocusedQuestion(1)}
-          onToggleAnswers={() => setHideAnswers((value) => !value)}
+          onToggleAnswers={() => updateViewPreference("hideAnswers", !hideAnswers)}
           onReview={(result) => void handleReviewResult(
             result,
             isSheet && (focusMode !== "closed" || originalReading) ? focusedQuestion : undefined,
           )}
           onToggleDifficult={handleToggleDifficultWithToast}
           onModeChange={handleStudyModeChange}
-          onCompactChange={setStudyControlCompact}
+          onCompactChange={(compact) => updateViewPreference("compactToolbar", compact)}
           onQuickMemoOpenChange={setQuickMemoOpen}
           onQuickMemoTextChange={setQuickMemoText}
           onQuickMemoSubmit={() => void handleQuickMemoSubmit()}

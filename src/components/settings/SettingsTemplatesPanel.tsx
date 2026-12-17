@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAppDialog } from "../../shared/ui/AppDialogProvider";
 import type { EntryKind, EntryTemplate, PromptTemplate } from "../../types";
 
 type TemplateDraft = { kind: "entry" | "prompt" | "memo"; id?: string; name: string; content: string };
@@ -8,16 +9,17 @@ interface SettingsTemplatesPanelProps {
   promptTemplates: PromptTemplate[];
   memoTemplates: Array<{ id: string; name: string; content: string; builtIn?: boolean }>;
   saveTemplate(template: EntryTemplate): Promise<void>;
-  deleteTemplate(id: string): void;
+  deleteTemplate(id: string): Promise<void> | void;
   savePromptTemplate(template: { id: string; name: string; content: string }): Promise<void>;
-  deletePromptTemplate(id: string): void;
+  deletePromptTemplate(id: string): Promise<void> | void;
   saveMemoTemplate(template: { id: string; name: string; content: string }): Promise<void>;
-  deleteMemoTemplate(id: string): void;
+  deleteMemoTemplate(id: string): Promise<void> | void;
   onError(message: string): void;
   onDirtyChange(dirty: boolean): void;
 }
 
 export default function SettingsTemplatesPanel(props: SettingsTemplatesPanelProps) {
+  const { confirm } = useAppDialog();
   const [draft, setDraftValue] = useState<TemplateDraft | null>(null);
   const [original, setOriginal] = useState<TemplateDraft | null>(null);
   const setDraft = (next: TemplateDraft | null) => {
@@ -30,12 +32,20 @@ export default function SettingsTemplatesPanel(props: SettingsTemplatesPanelProp
     props.onDirtyChange(next.name !== original?.name || next.content !== original?.content);
   };
   const { templates, promptTemplates, memoTemplates } = props;
+  const deleteWithConfirmation = async (name: string, remove: () => Promise<void> | void) => {
+    if (!await confirm({ title: "템플릿 삭제", message: `‘${name}’ 템플릿을 삭제할까요?`, confirmLabel: "삭제", variant: "destructive" })) return;
+    try { await remove(); }
+    catch (error) { props.onError(error instanceof Error ? error.message : "템플릿을 삭제하지 못했습니다."); }
+  };
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!draft) return;
     const name = draft.name.trim();
     const content = draft.content.trim();
-    if (!name || !content) return;
+    if (!name || !content) {
+      props.onError(!name ? "템플릿 이름을 입력하세요." : "템플릿 내용을 입력하세요.");
+      return;
+    }
     try {
       if (draft.kind === "prompt") await props.savePromptTemplate({ id: draft.id ?? crypto.randomUUID(), name, content });
       else if (draft.kind === "entry") {
@@ -50,12 +60,12 @@ export default function SettingsTemplatesPanel(props: SettingsTemplatesPanelProp
   };
   return <div className="settings-pref-panel">
     <p className="settings-label">입력 템플릿</p>
-    <TemplateList empty="저장된 템플릿이 없습니다." items={templates.map((template) => ({ id: template.id, name: template.name, builtIn: false, onDelete: () => props.deleteTemplate(template.id), onEdit: () => setDraft({ kind: "entry", id: template.id, name: template.name, content: JSON.stringify(template.data, null, 2) }) }))} />
+    <TemplateList empty="저장된 템플릿이 없습니다." items={templates.map((template) => ({ id: template.id, name: template.name, builtIn: false, onDelete: () => void deleteWithConfirmation(template.name, () => props.deleteTemplate(template.id)), onEdit: () => setDraft({ kind: "entry", id: template.id, name: template.name, content: JSON.stringify(template.data, null, 2) }) }))} />
     <p className="settings-label">GPT 프롬프트 템플릿</p>
-    <TemplateList items={promptTemplates.map((template) => ({ id: template.id, name: template.name, builtIn: template.builtIn, onDelete: () => props.deletePromptTemplate(template.id), onEdit: () => setDraft({ kind: "prompt", id: template.id, name: template.name, content: template.content }), onCopy: () => setDraft({ kind: "prompt", name: `${template.name} 복사본`, content: template.content }) }))} />
+    <TemplateList items={promptTemplates.map((template) => ({ id: template.id, name: template.name, builtIn: template.builtIn, onDelete: () => void deleteWithConfirmation(template.name, () => props.deletePromptTemplate(template.id)), onEdit: () => setDraft({ kind: "prompt", id: template.id, name: template.name, content: template.content }), onCopy: () => setDraft({ kind: "prompt", name: `${template.name} 복사본`, content: template.content }) }))} />
     <p className="settings-label">메모 템플릿</p>
     <button type="button" className="theme-btn" onClick={() => setDraft({ kind: "memo", name: "", content: "" })}>메모 템플릿 추가</button>
-    <TemplateList items={memoTemplates.map((template) => ({ id: template.id, name: template.name, builtIn: template.builtIn, onDelete: () => props.deleteMemoTemplate(template.id), onEdit: () => setDraft({ kind: "memo", id: template.id, name: template.name, content: template.content }), onCopy: () => setDraft({ kind: "memo", name: `${template.name} 복사본`, content: template.content }) }))} />
+    <TemplateList items={memoTemplates.map((template) => ({ id: template.id, name: template.name, builtIn: template.builtIn, onDelete: () => void deleteWithConfirmation(template.name, () => props.deleteMemoTemplate(template.id)), onEdit: () => setDraft({ kind: "memo", id: template.id, name: template.name, content: template.content }), onCopy: () => setDraft({ kind: "memo", name: `${template.name} 복사본`, content: template.content }) }))} />
     {draft && <form className="template-edit-form" onSubmit={(event) => void submit(event)}>
       <label>이름<input value={draft.name} onChange={(event) => updateDraft({ ...draft, name: event.target.value })} /></label>
       <label>내용<textarea value={draft.content} onChange={(event) => updateDraft({ ...draft, content: event.target.value })} /></label>

@@ -15,7 +15,7 @@
         .mixed-page-dialog__counts { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; margin: 12px 0 0; }
         .mixed-page-dialog__message { font-size: 13px; min-height: 1.4em; margin: 6px 0 0; }
         .mixed-page-dialog__footer { display: flex; justify-content: flex-end; gap: 8px; }
-        @media (max-width: 720px) { .mixed-page-dialog__grid { grid-template-columns: repeat(2, minmax(160px, 1fr)); } }
+        @media (max-width: 768px) { .mixed-page-dialog__grid { grid-template-columns: repeat(2, minmax(160px, 1fr)); } }
         @media (max-width: 420px) { .mixed-page-dialog__grid { grid-template-columns: minmax(160px, 1fr); } }
       
 .modal-card.mixed-page-dialog .dialog-header { flex-direction: column; align-items: flex-start; gap: 4px; }

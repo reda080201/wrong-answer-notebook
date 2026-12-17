@@ -31,6 +31,7 @@ type PaperPalette = {
   headerActions: ColorSample[];
   colorScheme: string;
   readerTextToken: string;
+  appTextToken: string;
 };
 
 function assertReadable(label: string, sample: ColorSample | null | undefined, minimum = 4.5) {
@@ -74,6 +75,7 @@ async function readPaperPalette(reader: Locator, includeControls: boolean): Prom
       headerActions: [...page.querySelectorAll(".structured-problem-sheet-actions .btn-secondary")].map(button => sample(button)!).filter(Boolean),
       colorScheme: pageStyle.colorScheme,
       readerTextToken: getComputedStyle(readerElement).getPropertyValue("--text").trim(),
+      appTextToken: getComputedStyle(document.documentElement).getPropertyValue("--ink-primary").trim(),
     };
   }, includeControls);
 }
@@ -142,7 +144,8 @@ async function inspectSurface(page: Page, info: TestInfo, width: number, surface
   const palette = await readPaperPalette(reader, hasControls);
   expect(palette.page.background).toBe("rgb(255, 255, 255)");
   expect(palette.colorScheme).toBe("light");
-  expect(palette.readerTextToken).toBe(theme === "dark" ? "#e8edf4" : "#1a2332");
+  expect(palette.appTextToken).toBeTruthy();
+  expect(palette.readerTextToken).toBe(palette.appTextToken);
   assertReadable(`${theme}/${surface} paper text`, palette.page);
   assertReadable(`${theme}/${surface} question body`, palette.body);
   assertReadable(`${theme}/${surface} math`, palette.math);

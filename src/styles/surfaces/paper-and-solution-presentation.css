@@ -1,13 +1,9 @@
-/* Extracted from App.css: balanced chunk 9. Keep import order stable. */
 .study-paper,
 .solution-book,
 .study-analysis {
   border-color: var(--paper-border);
   border-radius: 8px;
-  background:
-    linear-gradient(90deg, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
-    linear-gradient(180deg, var(--surface-soft) 0%, var(--panel-bg) 100%);
-  background-size: 34px 34px, auto;
+  background: var(--surface);
 }
 
 .study-paper-sheet,
@@ -15,7 +11,6 @@
   border-color: var(--paper-border);
   border-radius: 4px;
   background: var(--paper-bg);
-  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
 }
 
 .study-paper-sheet {
@@ -339,7 +334,6 @@
   padding: 24px 28px 30px;
   border-color: var(--paper-border);
   background: var(--paper-bg);
-  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.08);
 }
 
 .study-analysis-cover {
@@ -407,7 +401,7 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .study-mode-tabs {
     width: auto;
     max-width: 100%;

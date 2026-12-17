@@ -38,6 +38,7 @@ export default function QuestionBankView({ entries, projectedItems, availability
   const [viewMode, setViewMode] = useState<QuestionBankViewMode>(preferences?.lastViewMode ?? "unit");
   const [savedPresets, setSavedPresets] = useState(preferences?.savedPresets ?? []);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [narrowDetailId, setNarrowDetailId] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(30);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [presetName, setPresetName] = useState("");
@@ -75,7 +76,7 @@ export default function QuestionBankView({ entries, projectedItems, availability
   useEffect(() => {
     if (!window.matchMedia) return undefined;
     const query = window.matchMedia("(max-width: 900px)");
-    const update = () => setNarrowViewport(query.matches);
+    const update = () => { setNarrowViewport(query.matches); setNarrowDetailId(null); };
     update();
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
@@ -100,7 +101,11 @@ export default function QuestionBankView({ entries, projectedItems, availability
       setSelectedItemId((current) => current && filtered.some((item) => item.id === current) ? current : (filtered[0]?.id ?? null));
     }
   }
-  const inspectQuestion = useCallback((item: QuestionBankItem) => setSelectedItemId(item.id), []);
+  const inspectQuestion = useCallback((item: QuestionBankItem) => {
+    setSelectedItemId(item.id);
+    if (narrowViewport) setNarrowDetailId(item.id);
+  }, [narrowViewport]);
+  const narrowDetailItem = narrowViewport ? filtered.find(item => item.id === narrowDetailId) ?? null : null;
   const detailItem = useMemo(() => filtered.find((item) => item.id === selectedItemId) ?? null, [filtered, selectedItemId]);
   const groupedItems = useMemo(() => {
     const visibleIds = new Set(visibleItems.map(item => item.id));
@@ -230,6 +235,6 @@ export default function QuestionBankView({ entries, projectedItems, availability
     {picked.length > 0 && <div className="question-bank-picked"><p role="status">추출된 문항 {picked.map((item) => `${item.entryTitle} ${item.questionNumber}번`).join(" · ")}</p><div role="group" aria-label="추출 문항 작업"><button type="button" className="btn-primary btn-sm" onClick={() => onStartReview?.(picked)}>이 {picked.length}개 복습 시작</button><button type="button" className="btn-secondary btn-sm" disabled={indexedSearchPending} onClick={() => setPickedIds(selectQuestionBankItems(filtered, Math.min(10, filtered.length), `${Date.now()}-${Math.random()}`).map((item) => item.id))}>다시 추출</button><button type="button" className="btn-secondary btn-sm" onClick={() => setPickedIds([])}>선택 지우기</button></div></div>}
     {filtered.length ? <div aria-busy={indexedSearchPending} inert={indexedSearchPending} className={`question-bank-workspace${detailItem || narrowViewport ? "" : " question-bank-workspace--list-only"}`}><div className="question-bank-list" ref={(element) => onRegisterScrollContainer?.("question-bank-list", element)}>{groupedItems.map((group) => <section key={group.key} className="question-bank-group" aria-label={group.label}><h3>{group.label}<span>{group.items.length}</span></h3>{group.items.map((item) => <QuestionBankCard key={item.id} item={item} selected={item.id === selectedItemId} onOpen={onOpenQuestion} onInspect={inspectQuestion} />)}</section>)}</div>{!narrowViewport && detailItem && <QuestionBankDetail inline item={detailItem} onClose={() => setSelectedItemId(null)} onOpenQuestion={onOpenQuestion} onPatchClassification={onPatchQuestionClassification} />}</div> : <div className="detail-panel empty-state"><p>{items.length ? "조건에 맞는 문항이 없습니다." : availabilityNotice ? "지금 볼 수 있는 문항이 없습니다." : "아직 등록된 문항이 없습니다."}</p>{!items.length && !availabilityNotice && onOpenImport && <button type="button" className="btn-primary" onClick={onOpenImport}>시험지 가져오기</button>}{items.length > 0 && filters.search && <button type="button" className="btn-secondary" onClick={() => patchFilters({ search: "" })}>검색어 지우기</button>}{items.length > 0 && <button type="button" className="btn-secondary" onClick={() => applySelection(DEFAULT_QUESTION_BANK_FILTERS, sort)}>필터 초기화</button>}</div>}
     {filtered.length > 0 && visibleLimit < filtered.length && <button type="button" disabled={indexedSearchPending} className="btn-secondary question-bank-load-more" onClick={() => setVisibleLimit(limit => limit + 30)}>더 보기 ({visibleItems.length} / {filtered.length})</button>}
-    {narrowViewport && <QuestionBankDetail item={detailItem} onClose={() => setSelectedItemId(null)} onOpenQuestion={onOpenQuestion} onPatchClassification={onPatchQuestionClassification} />}
+    {narrowViewport && <QuestionBankDetail item={narrowDetailItem} onClose={() => setNarrowDetailId(null)} onOpenQuestion={onOpenQuestion} onPatchClassification={onPatchQuestionClassification} />}
   </section>;
 }
