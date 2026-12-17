@@ -190,6 +190,8 @@ test("practice and real exam navigation use the same control size", async ({ pag
   await page.getByRole("button", { name: "문제 풀기", exact: true }).click();
   const checkNavigation = async (name: string) => {
     const navigation = page.getByRole("navigation", { name, exact: true });
+    await expect(navigation.getByRole("button", { name: "이전", exact: true })).toBeDisabled();
+    await expect(navigation.getByRole("button", { name: "다음", exact: true })).toBeEnabled();
     for (const label of ["이전", "다음"]) {
       const control = navigation.getByRole("button", { name: label, exact: true });
       await expect(control).toHaveCSS("font-size", "14px");

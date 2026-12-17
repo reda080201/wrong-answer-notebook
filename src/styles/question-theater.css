@@ -197,7 +197,7 @@
   background: var(--surface-primary);
   color: var(--ink-primary);
 }
-.question-theater-dock__primary > .btn-primary {
+.question-theater-dock__primary > .ui-button--primary {
   background: var(--accent-primary);
   border-color: var(--accent-primary);
   color: var(--accent-on-primary);

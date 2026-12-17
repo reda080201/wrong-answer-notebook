@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useEffect, useState } from "react";
 import { getImageUrl } from "../../../api";
 import type { ExamPrintModel } from "../types";
@@ -58,8 +59,8 @@ export default function ExamPrintPreview({ model, onBack }: ExamPrintPreviewProp
           <p>{model.title} · {model.scopeLabel} · {model.resolvedPaperSize.toUpperCase()} · {model.resolvedOrientation === "landscape" ? "가로" : "세로"} · {model.resolvedLayout === "columns" ? "2단" : "1단"}</p>
         </div>
         <div className="export-panel-actions">
-          <button type="button" className="btn-secondary" onClick={onBack} disabled={busy}>설정으로 돌아가기</button>
-          <button type="button" className="btn-primary" onClick={() => void handlePrint()} disabled={busy}>{busy ? "준비 중..." : "시스템 인쇄창 열기"}</button>
+          <Button type="button" onClick={onBack} disabled={busy}>설정으로 돌아가기</Button>
+          <Button type="button" variant="primary" onClick={() => void handlePrint()} disabled={busy}>{busy ? "준비 중..." : "시스템 인쇄창 열기"}</Button>
         </div>
       </header>
       {error ? <p className="form-error exam-print-chrome">{error}</p> : null}

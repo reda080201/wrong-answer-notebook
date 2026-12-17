@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import type { ReactNode } from "react";
 import type { ExplanationPart, SheetAnswerItem, WrongAnswerEntry } from "../types";
 import { LinkifiedText } from "../utils/wikiLinks";
@@ -217,9 +218,9 @@ export default function SolutionBookView({
           <span className="study-paper-label">해설지</span>
           <h3>{entry.title.trim() || "해설"}</h3>
         </div>
-        <button type="button" className={`btn-secondary btn-sm ${hideAnswers ? "active" : ""}`} onClick={onToggleHideAnswers}>
+        <Button type="button" size="compact" className={`${hideAnswers ? "active" : ""}`} onClick={onToggleHideAnswers}>
           {hideAnswers ? "정답 보이기" : "답 가리기"}
-        </button>
+        </Button>
       </header>
       {entry.entryKind === "problem_sheet" ? (
         answerKey.length ? (

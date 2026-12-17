@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useEffect, useMemo, useState } from "react";
 import { assertRealExamSourcesAllowed, useRealExamProtection } from "../../exam/services/realExamProtection";
 import type { ChatGptMcpPreferences, ExamSession, ExportScopeMode, McpSendOptions, WrongAnswerEntry } from "../../../types";
@@ -206,7 +207,7 @@ export default function ChatGptSharePanel(props: ChatGptSharePanelProps) {
           <h3>{selectionOnly ? "MCP로 선택 문제 공유" : "MCP 공유"}</h3>
           <p>ChatGPT가 문제 데이터를 구조적으로 읽을 수 있도록 공유합니다. PDF 파일을 만들지 않으며, 선택한 문항과 공유 범위만 전달합니다.</p>
         </div>
-        <button type="button" className="btn-secondary" onClick={onBack}>뒤로</button>
+        <Button type="button" onClick={onBack}>뒤로</Button>
       </header>
       <section>
         <h4>범위</h4>
@@ -226,7 +227,7 @@ export default function ChatGptSharePanel(props: ChatGptSharePanelProps) {
       </section>
       <section className="mcp-share-receipt" aria-live="polite">
         <span>{sharedQuestionCount > 0 ? `${sharedQuestionCount}문제 공유됨${sharedAt ? ` · ${new Date(sharedAt).toLocaleTimeString("ko-KR")}` : ""}` : "문제 공유 안 됨"}</span>
-        {sharedQuestionCount > 0 && <button type="button" className="btn-secondary btn-sm" onClick={() => void handleClearSharedContext()}>공유 해제</button>}
+        {sharedQuestionCount > 0 && <Button type="button" size="compact" onClick={() => void handleClearSharedContext()}>공유 해제</Button>}
         {sharedError && <span className="form-error">{sharedError}</span>}
       </section>
       {onStartSolutionRoundtrip ? (
@@ -236,9 +237,9 @@ export default function ChatGptSharePanel(props: ChatGptSharePanelProps) {
             {SOLUTION_PURPOSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
           <p className="muted">원본은 수정하지 않습니다. 응답 JSON을 가져온 뒤 문항별 차이를 승인해야 저장됩니다.</p>
-          <button type="button" className="btn-secondary" disabled={busy || !scopeResult.questionNumbers.length || Boolean(scopeResult.disabledReason)} onClick={() => void handleSolutionRoundtrip()}>
+          <Button type="button" disabled={busy || !scopeResult.questionNumbers.length || Boolean(scopeResult.disabledReason)} onClick={() => void handleSolutionRoundtrip()}>
             {busy ? "snapshot 저장 중..." : "GPT 해설 왕복 시작"}
-          </button>
+          </Button>
         </section>
       ) : null}
       <section>
@@ -264,10 +265,10 @@ export default function ChatGptSharePanel(props: ChatGptSharePanelProps) {
       </section>
       {status ? <p className="muted">{status}</p> : null}
       <footer className="export-panel-footer">
-        {onOpenSettings ? <button type="button" className="btn-secondary" onClick={onOpenSettings}>설정</button> : null}
-        <button type="button" data-testid="chatgpt-copy-prompt" className="btn-secondary" disabled={busy || !canSend} onClick={() => void handleCopyPrompt()}>질문 복사</button>
-        <button type="button" className="btn-secondary" disabled={busy} onClick={() => void handleOpenChatGpt()}>ChatGPT 열기</button>
-        <button type="button" className="btn-primary" disabled={busy || !canSend} onClick={() => void handleShare()}>{busy ? "동기화 중..." : "MCP 동기화"}</button>
+        {onOpenSettings ? <Button type="button" onClick={onOpenSettings}>설정</Button> : null}
+        <Button type="button" data-testid="chatgpt-copy-prompt" disabled={busy || !canSend} onClick={() => void handleCopyPrompt()}>질문 복사</Button>
+        <Button type="button" disabled={busy} onClick={() => void handleOpenChatGpt()}>ChatGPT 열기</Button>
+        <Button type="button" variant="primary" disabled={busy || !canSend} onClick={() => void handleShare()}>{busy ? "동기화 중..." : "MCP 동기화"}</Button>
       </footer>
     </div>
   );

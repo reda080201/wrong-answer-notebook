@@ -39,7 +39,7 @@
   .import-workspace-grid { display: flex; flex-direction: column; }
   .import-workspace-sidebar, .import-workspace-list { border-right: 0; border-bottom: 1px solid var(--border, #d9dee8); max-height: 26vh; }
   .import-workspace-editor { max-height: none; }
-  .import-workspace-header-actions .btn-secondary { display: none; }
+  .import-workspace-header-actions .ui-button--secondary { display: none; }
 }
  .app-update-banner { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .65rem 1rem; background: #e9f3ff; border-bottom: 1px solid #9cc8f5; color: #143b63; }
 .app-update-banner span { margin-right: auto; }
@@ -63,7 +63,7 @@
 .import-workspace .modal-header p { margin: 5px 0 0; color: var(--text-muted); font-size: 13px; }
 .import-workspace .modal-header .modal-eyebrow { display: none; }
 .import-workspace-header-actions { flex-shrink: 0; }
-.import-workspace-header-actions .btn-secondary { min-height: 34px; padding: 5px 10px; font-size: 13px; }
+.import-workspace-header-actions .ui-button--secondary { min-height: 34px; padding: 5px 10px; font-size: 13px; }
 .import-workspace-grid { grid-template-columns: 180px minmax(200px, .8fr) minmax(320px, 1.3fr); }
 .import-workspace-list > header { align-items: flex-start; font-size: 14px; }
 .import-workspace-list > header > strong { display: none; }
@@ -103,7 +103,7 @@
   .workspace-group-picker select { min-width: 0; width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
   .import-workspace-grid > .import-workspace-list { max-height: none; padding: 8px 12px; }
   .import-workspace-grid > .import-workspace-editor { max-height: none; padding: 12px; }
-  .import-workspace-header-actions .btn-secondary { display: inline-flex; min-height: 30px; padding: 4px 8px; }
+  .import-workspace-header-actions .ui-button--secondary { display: inline-flex; min-height: 30px; padding: 4px 8px; }
 }
 .figure-comparison-viewport { max-height: 360px; overflow: auto; background: var(--surface); }
 .figure-review-card { min-width: 0; padding: 12px; margin-block: 12px; border: 1px solid var(--line-subtle); border-radius: 8px; }

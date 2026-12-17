@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import type { WrongAnswerEntry } from "../../../types";
 import Dialog from "../../../shared/ui/Dialog";
 
@@ -28,7 +29,7 @@ export default function SupplementalLinkModal({ target, candidates, onClose, onL
           );
         })}
       </div>
-      <div className="form-footer"><button type="button" className="btn-secondary" onClick={onClose}>닫기</button></div>
+      <div className="form-footer"><Button type="button" onClick={onClose}>닫기</Button></div>
     </Dialog>
   );
 }

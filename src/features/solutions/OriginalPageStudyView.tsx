@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/Button";
 import OriginalDocumentControls from "./OriginalDocumentControls";
 import { useMemo, useRef, useState } from "react";
 import type { QuestionSolutionHotspot, WrongAnswerEntry } from "../../types";
@@ -83,7 +84,7 @@ export default function OriginalPageStudyView({ entry, hidden, currentQuestionKe
         {questions.map((question, index) => <option key={question.key + index} value={question.key} disabled={questions.filter(other => other.key === question.key).length !== 1}>{question.number}번{question.section ? " · " + question.section : ""}</option>)}
       </select></label>
       <OriginalDocumentControls documents={entry.originalDocuments ?? []} pageImage={currentPage} />
-      <button type="button" className="btn-secondary" aria-pressed={immersive} onClick={onToggleImmersive}>{immersive ? "집중 보기 닫기" : "원본 집중 보기"}</button>
+      <Button type="button" aria-pressed={immersive} onClick={onToggleImmersive}>{immersive ? "집중 보기 닫기" : "원본 집중 보기"}</Button>
     </div>
     {notice && <p className="original-page-study__notice" role="status">{notice}</p>}
     <div className="original-page-study__reader">
@@ -100,7 +101,7 @@ export default function OriginalPageStudyView({ entry, hidden, currentQuestionKe
         }
       }} onChangePage={changePage} hotspots={hotspots} questionLabels={Object.fromEntries(questions.map(question => [question.key, question.number]))} onOpenSolution={navigate} />
     </div>
-    <Dialog open={infoOpen} onClose={() => setInfoOpen(false)} title="자료 정보" size="lg" footer={<button type="button" className="btn-secondary" onClick={() => setInfoOpen(false)}>닫기</button>}>
+    <Dialog open={infoOpen} onClose={() => setInfoOpen(false)} title="자료 정보" size="lg" footer={<Button type="button" onClick={() => setInfoOpen(false)}>닫기</Button>}>
       <h3>{entry.title}</h3><p>{entry.subject} · {questions.length}문항 · 원본 {pages.length}페이지</p>
       {entry.tags.length > 0 && <p>{entry.tags.map(tag => "#" + tag).join(" ")}</p>}
       {entry.memo && <p className="math-prose">{entry.memo}</p>}

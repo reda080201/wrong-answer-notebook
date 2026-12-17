@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/Button";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { QuestionSolutionHotspot } from "../../types";
 import { getImageUrl } from "../../api";
@@ -70,7 +71,7 @@ export default function HotspotLinkEditor({ pages, loadPageUrl, questions, hotsp
     } catch (cause) { setError(cause instanceof Error ? cause.message : "연결을 저장하지 못했습니다."); }
     finally { busyRef.current = false; setBusy(false); }
   };
-  return <Dialog open onClose={onClose} title="파란 점과 정답·해설 연결" size="xl" className="solution-link-dialog" bodyClassName="solution-link-dialog__body" scrollMode="custom" closeDisabled={busy} busy={busy} footer={<><button type="button" onClick={onClose} disabled={busy}>취소</button><button type="button" className="btn-primary" onClick={() => void save()} disabled={busy}>{busy ? "저장 중…" : "확인한 연결 저장"}</button></>}>
+  return <Dialog open onClose={onClose} title="파란 점과 정답·해설 연결" size="xl" className="solution-link-dialog" bodyClassName="solution-link-dialog__body" scrollMode="custom" closeDisabled={busy} busy={busy} footer={<><button type="button" onClick={onClose} disabled={busy}>취소</button><Button type="button" variant="primary" onClick={() => void save()} disabled={busy}>{busy ? "저장 중…" : "확인한 연결 저장"}</Button></>}>
     <div className="solution-link-editor">
       <p>파란 점을 찾은 뒤 문항을 선택하고 연결을 확인하세요. 페이지를 누르면 점을 추가하고, 점을 끌면 위치를 옮깁니다.</p>
       <div className="solution-link-editor-toolbar"><label>원본 페이지 <select value={page} disabled={busy} onChange={event => { setError(null); setNotice(""); setPreviewZoom(1); setPage(event.target.value); }}>{pages.map((filename, index) => <option value={filename} key={filename}>{index + 1}페이지</option>)}</select></label><button type="button" onClick={detect} disabled={busy || !url}>이 페이지 파란 점 찾기</button></div>

@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useMemo, useState } from "react";
 import type { EntryFormData } from "../types";
 import type { ImportedStudyDocument } from "../utils/importStudyText";
@@ -98,7 +99,7 @@ export default function ImportEntriesPreviewModal({
                 <span>{entry.subject || document.subject || "기타"}</span>
               </div>
               <h3>{entry.title || `가져올 항목 ${index + 1}`}</h3>
-              <button type="button" className="btn-secondary btn-sm" onClick={() => setExcludedIndexes((current) => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next; })} disabled={saving || policy.blocking.length > 0}>{excludedIndexes.has(index) ? "저장 대상에 다시 포함" : "이 항목 제외"}</button>
+              <Button type="button" size="compact" onClick={() => setExcludedIndexes((current) => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next; })} disabled={saving || policy.blocking.length > 0}>{excludedIndexes.has(index) ? "저장 대상에 다시 포함" : "이 항목 제외"}</Button>
               <div className="import-entry-preview-counts">
                 {entry.entryKind === "problem_sheet" && <span>문항 {questionCount}</span>}
                 <span>답안 {entry.answerKey?.length ?? 0}</span>
@@ -121,15 +122,15 @@ export default function ImportEntriesPreviewModal({
         <p className="form-hint">전체 {rows.length}개 · 저장 {saveableRowCount}개 · 확인 필요 {confirmableRowCount}개 · 적용 불가 {blockedRowCount}개 · 직접 제외 {userExcludedCount}개</p>
 
         <footer className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>취소</button>
-          <button
+          <Button type="button" onClick={onClose} disabled={saving}>취소</Button>
+          <Button
             type="button"
-            className="btn-primary"
+            variant="primary"
             onClick={handleApply}
             disabled={!includedRows.length || saving}
           >
             {saving ? "저장 중..." : `${saveableRowCount}개 항목 저장`}
-          </button>
+          </Button>
         </footer>
     </Dialog>
   );

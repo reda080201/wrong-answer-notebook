@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import type { ChecklistItem, ReviewStrategy, WrongAnswerEntry } from "../types";
 import type { ConceptAnalyticsItem } from "../utils/conceptAnalytics";
 import { PRACTICE_MODE_LABELS, mistakeCauseLabel, summarizeMistakeAnalysis } from "../utils/mistakeAnalysis";
@@ -29,7 +30,7 @@ export function EntryImportAuditSection({ entry, onOpenReview }: EntryImportAudi
       {summary.handwritingNeedsReview && <p>손글씨 확인 필요</p>}
       {summary.rejectedItemCount > 0 && <p>제외된 가져오기 항목 {summary.rejectedItemCount}개</p>}
       {summary.rejectedNoteCount > 0 && <p>제외된 필기 {summary.rejectedNoteCount}개</p>}
-      {onOpenReview && <button type="button" className="btn-primary btn-sm" onClick={onOpenReview}>검토 열기</button>}
+      {onOpenReview && <Button type="button" variant="primary" size="compact" onClick={onOpenReview}>검토 열기</Button>}
       {entry.importAudit && (
         <>
           <details>
@@ -156,7 +157,7 @@ export function ConceptChecklistSection({
               if (event.key === "Enter") addItem();
             }}
           />
-          <button type="button" className="btn-secondary" onClick={addItem}>추가</button>
+          <Button type="button" onClick={addItem}>추가</Button>
         </div>
       </div>
     </CollapsibleSection>

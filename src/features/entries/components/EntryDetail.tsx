@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import QuestionMoveStatus from "../../../components/QuestionMoveStatus";
 import { getEntryTitle } from "../../../utils/entry";
 import AssessmentCard from "../../import/vision/AssessmentCard";
@@ -1292,7 +1293,7 @@ export default function EntryDetail({
     return <>{assessment}<div className="assessment-answer-confirmation">
       <p>AI 예상 답: <MathText text={provenance.proposedAnswer?.trim() || "제안 없음"} /></p>
       <p>현재 정답: <MathText text={item.answer || "정답 없음"} /></p>
-      <button type="button" className="btn-secondary btn-sm" disabled={answerConfirmationSaving} onClick={() => {
+      <Button type="button" size="compact" disabled={answerConfirmationSaving} onClick={() => {
         setAnswerConfirmationSaving(true);
         setAnswerConfirmationError(null);
         void (async () => {
@@ -1306,7 +1307,7 @@ export default function EntryDetail({
             setAnswerConfirmationSaving(false);
           }
         })();
-      }}>이 정답 확인</button>
+      }}>이 정답 확인</Button>
       {error && <p role="alert" className="form-error">{error}</p>}
     </div></>;
   };
@@ -1418,13 +1419,13 @@ export default function EntryDetail({
 
   const renderAnswerToolbar = () => (
     <div className="sheet-answer-toolbar">
-      <button
+      <Button
         type="button"
-        className={`btn-secondary btn-sm ${hideAnswers ? "active" : ""}`}
+        size="compact" className={`${hideAnswers ? "active" : ""}`}
         onClick={() => updateViewPreference("hideAnswers", !hideAnswers)}
       >
         {hideAnswers ? "정답 보이기" : "답 가리기"}
-      </button>
+      </Button>
       <div className="sheet-layout-toggle" aria-label="답안지 보기 방식">
         <button
           type="button"
@@ -1443,6 +1444,8 @@ export default function EntryDetail({
       </div>
     </div>
   );
+
+  const showFocusedGptButton = Boolean(focusedQuestion && chatGptPreferences && onChatGptPreferencesChange && onSyncExportContext);
 
   return (
     <EntryDetailProvider value={{
@@ -1468,7 +1471,7 @@ export default function EntryDetail({
                 <button type="button" className={(showOriginalStudy ? "exam" : problemSheetDisplayMode) === "questions" ? "active" : ""} aria-pressed={!showOriginalStudy && problemSheetDisplayMode === "questions"} onClick={() => changeProblemSheetDisplayMode("questions")}>문항별</button>
                 <button type="button" data-testid="problem-sheet-display-exam" className={(showOriginalStudy ? "exam" : problemSheetDisplayMode) === "exam" ? "active" : ""} aria-pressed={showOriginalStudy || problemSheetDisplayMode === "exam"} onClick={() => changeProblemSheetDisplayMode("exam")}>{entry.sourcePageImages?.length ? "원본 시험지" : "텍스트 시험지"}</button>
               </div>
-              {embeddedSheetReading && questionAnchors.length > 0 && <button type="button" className="btn-secondary btn-sm" aria-expanded={sheetTocOpen} aria-controls="sheet-question-toc" onClick={() => setSheetTocOpen(value => !value)}>문항 목록</button>}
+              {embeddedSheetReading && questionAnchors.length > 0 && <Button type="button" size="compact" aria-expanded={sheetTocOpen} aria-controls="sheet-question-toc" onClick={() => setSheetTocOpen(value => !value)}>문항 목록</Button>}
               <button type="button" className={`btn-icon ${selectionMode ? "active" : ""}`} aria-pressed={selectionMode} onClick={() => setSelectionMode((value) => {
                 const next = !value;
                 if (!next) {
@@ -1685,46 +1688,46 @@ export default function EntryDetail({
 
       <QuestionMoveStatus entryId={entry.id} label={questionIdentifier(focusedQuestion) ?? String(focusedQuestion?.displayNumber ?? "")} index={focusedQuestionIndex} total={questionAnchors.length} active={isSheet && !theaterQuestion} />
       {isFocusExpanded && isSheet && (
-        <div className="focused-sheet-nav" aria-label="문제 집중 보기 이동">
-          {focusedQuestion && chatGptPreferences && onChatGptPreferencesChange && onSyncExportContext && (
-            <button type="button" className="btn-secondary focused-sheet-gpt-button" data-testid="question-chatgpt-help" onClick={() => {
+        <div className={showFocusedGptButton ? "focused-sheet-nav focused-sheet-nav--with-gpt" : "focused-sheet-nav"} aria-label="문제 집중 보기 이동">
+          {showFocusedGptButton && focusedQuestion && (
+            <Button type="button" className="focused-sheet-gpt-button" data-testid="question-chatgpt-help" onClick={() => {
               gptQuestionReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
               setGptQuestionOpen(true);
             }}>
               GPT 질문 · {normalizeQuestionNumber(String(focusedQuestion.numberLabel ?? focusedQuestion.displayNumber))}번
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="button"
-            className="btn-secondary"
+
             onClick={() => moveFocusedQuestion(-1)}
             disabled={focusedQuestionIndex === 0}
           >
             이전
-          </button>
+          </Button>
           <strong>
             문제 {questionIdentifier(focusedQuestion) ?? 0}
             <span>{focusedQuestionIndex + 1} / {questionAnchors.length}</span>
           </strong>
-          <button
+          <Button
             type="button"
-            className="btn-secondary"
+
             onClick={() => moveFocusedQuestion(1)}
             disabled={focusedQuestionIndex >= questionAnchors.length - 1}
           >
             다음
-          </button>
-          <button type="button" className="btn-secondary" onClick={closeFocusView}>
+          </Button>
+          <Button type="button" onClick={closeFocusView}>
             나가기
-          </button>
+          </Button>
         </div>
       )}
       {isFocusExpanded && isWrongAnswer && (
         <div className="focused-sheet-nav focused-sheet-nav--single" aria-label="오답 집중 보기">
           <strong>{getEntryTitle(entry)}</strong>
-          <button type="button" className="btn-secondary" onClick={closeFocusView}>
+          <Button type="button" onClick={closeFocusView}>
             나가기
-          </button>
+          </Button>
         </div>
       )}
 
@@ -1746,19 +1749,19 @@ export default function EntryDetail({
                 aria-label="시험지 이름"
                 autoFocus
               />
-              <button type="button" className="btn-secondary" onClick={() => void handleTitleSave()}>
+              <Button type="button" onClick={() => void handleTitleSave()}>
                 저장
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="btn-secondary"
+
                 onClick={() => {
                   setTitleDraft(entry.title);
                   setTitleEditing(false);
                 }}
               >
                 취소
-              </button>
+              </Button>
             </div>
           ) : !embeddedSheetReading ? (
             <div className="detail-title-row">
@@ -1840,7 +1843,7 @@ export default function EntryDetail({
               </div>
               {questionAnchors.length > 0 && (
                 <>
-                  <button type="button" className="btn-secondary btn-sm" aria-expanded={sheetTocOpen} onClick={() => setSheetTocOpen((value) => !value)}>문항 목록</button>
+                  <Button type="button" size="compact" aria-expanded={sheetTocOpen} onClick={() => setSheetTocOpen((value) => !value)}>문항 목록</Button>
                   {sheetTocOpen && <nav className="sheet-toc" aria-label="문제 번호 목차">
                     {questionAnchors.map((block, index) => (
                       <button key={block.start} type="button" onClick={() => { setFocusedQuestionIndex(index); scrollToQuestion(block.start); }}>
@@ -2402,18 +2405,18 @@ export default function EntryDetail({
       {isSheet && selectionMode && selectedQuestionNumbers.length > 0 && (
         <div className="sheet-selection-action-bar" role="region" aria-label="선택 문항 작업">
           <strong>{selectedQuestionNumbers.length}문제 선택됨</strong>
-          <button type="button" className="btn-primary btn-sm" onClick={() => openExportHub("chatgpt-share", "selected", true)}>
+          <Button type="button" variant="primary" size="compact" onClick={() => openExportHub("chatgpt-share", "selected", true)}>
             MCP 보내기
-          </button>
-          <button type="button" className="btn-secondary btn-sm" onClick={() => void markSelectedImportant()}>
+          </Button>
+          <Button type="button" size="compact" onClick={() => void markSelectedImportant()}>
             중요 표시
-          </button>
-          <button type="button" className="btn-secondary btn-sm" onClick={startSelectedReviewQueue}>
+          </Button>
+          <Button type="button" size="compact" onClick={startSelectedReviewQueue}>
             복습 큐
-          </button>
-          <button type="button" className="btn-secondary btn-sm" onClick={() => setSelectedQuestionNumbers([])}>
+          </Button>
+          <Button type="button" size="compact" onClick={() => setSelectedQuestionNumbers([])}>
             선택 해제
-          </button>
+          </Button>
         </div>
       )}
       {isFocusable && focusMode === "closed" && (

@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import SubjectList from "./SubjectList";
 import type {
@@ -277,9 +278,9 @@ export default function AppSidebar({
           title={destinationSection === "problem_sheet" ? "시험지 가져오기" : destinationSection === "lecture" ? "특강 자료 가져오기" : newEntryLabel(destination.section)}
           onClick={destinationSection === "problem_sheet" ? openImport : destinationSection === "lecture" ? openLearningImport : openNew}
         ><Plus size={18} aria-hidden="true" /></button>}
-        {!collapsed && showCreateAction && <button type="button" data-import-launcher={destinationSection === "problem_sheet" ? "true" : undefined} className="btn-new" onClick={destinationSection === "problem_sheet" ? openImport : destinationSection === "lecture" ? openLearningImport : openNew}>
+        {!collapsed && showCreateAction && <Button type="button" data-import-launcher={destinationSection === "problem_sheet" ? "true" : undefined} variant="primary" className="sidebar-create-button" onClick={destinationSection === "problem_sheet" ? openImport : destinationSection === "lecture" ? openLearningImport : openNew}>
           + {destinationSection === "problem_sheet" ? "시험지 가져오기" : destinationSection === "lecture" ? "특강 자료 가져오기" : newEntryLabel(destination.section)}
-        </button>}
+        </Button>}
         {(destinationSection === "problem_sheet" || destinationSection === "lecture") && (
           <Menu key={destinationSection} className="sidebar-create-menu" label={collapsed ? <Plus size={18} aria-hidden="true" /> : <>새로 만들기 <ChevronDown size={15} aria-hidden="true" /></>} triggerAriaLabel="새로 만들기" triggerTitle="새로 만들기">
             <button type="button" onClick={openNew}>{newEntryLabel(destinationSection)}</button>

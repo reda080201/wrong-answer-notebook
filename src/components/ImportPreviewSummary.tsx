@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useRef } from "react";
 import type { ImportDetectedFormat } from "../utils/importStudyText";
 import { getEntryImportReviewSummary } from "../utils/importAudit";
@@ -104,12 +105,12 @@ export default function ImportPreviewSummary({
         <div><dt>메모</dt><dd>{hasMemo ? "있음" : "없음"}</dd></div>
         <div><dt>검사 안내</dt><dd>{validationReport?.issues.length ? `${validationReport.issues.length}건 · 아래 내용 확인` : "파일·구조 검사에서 발견된 문제 없음"}</dd></div>
       </dl>
-      {!!validationReport?.issues.length && <button type="button" className="btn-secondary" onClick={() => {
+      {!!validationReport?.issues.length && <Button type="button" onClick={() => {
         if (!reviewRef.current) return;
         reviewRef.current.open = true;
         reviewRef.current.querySelector("summary")?.focus();
         reviewRef.current.scrollIntoView({ block: "nearest" });
-      }}>검토 목록 보기</button>}
+      }}>검토 목록 보기</Button>}
 
       {validationReport && validationReport.issues.length > 0 && (
         <details ref={reviewRef} className="import-validation-report" open={reviewExpanded}>

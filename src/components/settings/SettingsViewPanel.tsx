@@ -24,13 +24,13 @@ export default function SettingsViewPanel({
       <p className="settings-label">문제지 배치</p>
       <div className="theme-options">
         {([['single', '한 단'], ['columns', '2단']] as const).map(([value, label]) => (
-          <button key={value} type="button" className={`theme-btn ${preferences.sheetLayout === value ? "active" : ""}`} onClick={() => patch({ sheetLayout: value })}>{label}</button>
+          <button key={value} type="button" className={`theme-btn ${preferences.sheetLayout === value ? "active" : ""}`} aria-pressed={preferences.sheetLayout === value} onClick={() => patch({ sheetLayout: value })}>{label}</button>
         ))}
       </div>
       <p className="settings-label">글자 크기</p>
       <div className="theme-options">
         {([['normal', '기본'], ['large', '크게'], ['xlarge', '아주 크게']] as const).map(([value, label]) => (
-          <button key={value} type="button" className={`theme-btn ${preferences.fontSize === value ? "active" : ""}`} onClick={() => patch({ fontSize: value })}>{label}</button>
+          <button key={value} type="button" className={`theme-btn ${preferences.fontSize === value ? "active" : ""}`} aria-pressed={preferences.fontSize === value} onClick={() => patch({ fontSize: value })}>{label}</button>
         ))}
       </div>
       <p className="settings-label">문제 크게 보기 해설</p>

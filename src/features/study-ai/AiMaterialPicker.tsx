@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/Button";
 import { useMemo, useState, type ReactNode } from "react";
 import type { AiMaterial, AiSharing } from "./model";
 import { Paperclip } from "lucide-react";
@@ -24,10 +25,10 @@ export default function AiMaterialPicker({ available, selected, sharing, disable
     <fieldset disabled={disabled}><legend>전송할 정보</legend>{Object.entries(SHARING_LABELS).map(([key, label]) => <label key={key}><input type="checkbox" checked={sharing[key as keyof AiSharing]} onChange={e => onChange(selected, { ...sharing, [key]: e.target.checked })}/>{label}</label>)}</fieldset>
     <p>선택한 문항의 출처·단원·난이도·중요도는 함께 전송합니다. 본문과 부가 정보는 위 옵션을 따르며 정답·해설은 허용 확인 후 포함됩니다.</p>
     {catalog === undefined ? <>
-    <div className="ai-material-search"><input aria-label="AI 첨부 자료 검색" placeholder="문제지·문항 검색" value={search} onChange={e => setSearch(e.target.value)}/>{search && <button type="button" className="btn-secondary btn-sm" onClick={() => setSearch("")}>검색 초기화</button>}</div>
+    <div className="ai-material-search"><input aria-label="AI 첨부 자료 검색" placeholder="문제지·문항 검색" value={search} onChange={e => setSearch(e.target.value)}/>{search && <Button type="button" size="compact" onClick={() => setSearch("")}>검색 초기화</Button>}</div>
     <div className="ai-inline-actions">
     {query ? <>
-        <button type="button" className="btn-primary" disabled={disabled || !matches.length} onClick={() => addMaterials(matches)}>검색 결과 추가 ({matches.length}문항)</button>
+        <Button type="button" variant="primary" disabled={disabled || !matches.length} onClick={() => addMaterials(matches)}>검색 결과 추가 ({matches.length}문항)</Button>
         <Menu className="ai-material-add-menu" label="전체 자료" triggerAriaLabel="검색과 무관한 전체 자료 추가">
           <button type="button" disabled={disabled} onClick={() => addMaterials(available)}>전체 문제은행 추가 ({available.length}문항 · 검색과 무관)</button>
         </Menu>

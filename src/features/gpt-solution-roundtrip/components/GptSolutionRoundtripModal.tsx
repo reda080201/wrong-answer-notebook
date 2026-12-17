@@ -1,5 +1,6 @@
+import { Button } from "../../../shared/ui/Button";
 import { X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import type { LearningBlock, SheetAnswerItem, WrongAnswerEntry } from "../../../types";
 import type { ChatGptSharePayload } from "../../export/types";
@@ -94,6 +95,7 @@ function hasValue(value: unknown): boolean {
 }
 
 export default function GptSolutionRoundtripModal({ entry, purpose, questionNumbers, payload, onClose, onApply, onImportedResponse, onApplied }: GptSolutionRoundtripModalProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [raw, setRaw] = useState("");
   const [response, setResponse] = useState<IncomingResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -180,14 +182,14 @@ export default function GptSolutionRoundtripModal({ entry, purpose, questionNumb
     <header className="form-header"><div><h2>선택 문항 GPT 해설</h2><p>{purposeLabel(purpose)} · {questionNumbers.join(", ")}번</p></div><button type="button" className="btn-icon" aria-label="GPT 해설 검토 닫기" onClick={onClose} disabled={saving}><X size={18} aria-hidden="true" /></button></header>
     <div className="form-body"><p className="form-hint">요청 snapshot {payload.questions.length}개 문항만 적용할 수 있습니다. 기존 값은 기본적으로 유지됩니다.</p>
       <textarea className="import-textarea" value={raw} onChange={(event) => { setRaw(event.target.value); setResponse(null); }} placeholder="ChatGPT 응답 JSON을 붙여넣으세요." />
-      <div className="form-row"><button type="button" className="btn-secondary" onClick={() => void readClipboard()}>클립보드에서 가져오기</button><label className="btn-secondary">JSON 파일 가져오기<input hidden type="file" accept="application/json,.json" onChange={(event) => void loadFile(event.target.files?.[0])} /></label><button type="button" className="btn-primary" onClick={parse}>응답 검토</button></div>
+      <div className="form-row"><Button type="button" onClick={() => void readClipboard()}>클립보드에서 가져오기</Button><Button onClick={() => fileInputRef.current?.click()}>JSON 파일 가져오기</Button><input ref={fileInputRef} hidden type="file" accept="application/json,.json" onChange={(event) => void loadFile(event.target.files?.[0])} /><Button type="button" variant="primary" onClick={parse}>응답 검토</Button></div>
       {error ? <p className="form-save-error" role="alert">{error}</p> : null}
       {duplicate ? <p className="form-save-error">중복 문항 번호가 있어 저장할 수 없습니다.</p> : null}
       {ignored.length ? <p className="form-hint">요청하지 않은 {ignored.map((item) => item.questionNumber).join(", ")}번 결과는 폐기됩니다.</p> : null}
       {response && <p role="status">답안 필드 {changeCount}개 변경 예정 · 학습 카드는 승인한 문항에서 중복을 제외하고 추가합니다.</p>}
-      {applicable.length > 0 && <div className="form-row">{(["fill", "incoming"] as const).map(mode => <button type="button" className="btn-secondary" key={mode} onClick={() => setFieldModes(current => { const next = { ...current }; for (const solution of applicable) { const number = normalizeQuestionNumber(solution.questionNumber); if (approved[number]) for (const field of FIELDS) if (solution[field] !== undefined) next[number + ":" + field] = mode; } return next; })}>{mode === "fill" ? "선택 문항의 빈 항목만 채우기" : "선택 문항의 새 값 사용"}</button>)}</div>}
+      {applicable.length > 0 && <div className="form-row">{(["fill", "incoming"] as const).map(mode => <Button type="button" key={mode} onClick={() => setFieldModes(current => { const next = { ...current }; for (const solution of applicable) { const number = normalizeQuestionNumber(solution.questionNumber); if (approved[number]) for (const field of FIELDS) if (solution[field] !== undefined) next[number + ":" + field] = mode; } return next; })}>{mode === "fill" ? "선택 문항의 빈 항목만 채우기" : "선택 문항의 새 값 사용"}</Button>)}</div>}
       {applicable.map((solution) => { const number = normalizeQuestionNumber(solution.questionNumber); const existing = entry.answerKey?.find((item) => normalizeQuestionNumber(item.questionNumber) === number); return <section key={number} className="import-answer-preview"><label><input type="checkbox" checked={approved[number] ?? false} onChange={(event) => setApproved((current) => ({ ...current, [number]: event.target.checked }))} /> {number}번 적용 승인</label><p>기존 정답: {existing?.answer || "없음"} · 새 정답: {solution.answer || "없음"}</p>{FIELDS.filter((field) => solution[field] !== undefined).map((field) => <label key={field}>{FIELD_LABELS[field]}<p>기존: {JSON.stringify(existing?.[field] ?? "없음")} · 새 값: {JSON.stringify(solution[field])}</p><select value={fieldModes[`${number}:${field}`] ?? "keep"} onChange={(event) => setFieldModes((current) => ({ ...current, [`${number}:${field}`]: event.target.value as FieldMode }))}><option value="keep">기존 유지</option><option value="incoming">새 값 사용</option><option value="fill">빈 필드만 채우기</option></select></label>)}</section>; })}
     </div>
-    <footer className="form-footer"><button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>취소</button><button type="button" className="btn-primary" disabled={saving || duplicate || !applicable.some((solution) => approved[normalizeQuestionNumber(solution.questionNumber)])} onClick={() => void apply()}>{saving ? "저장 중..." : "승인한 문항 저장"}</button></footer>
+    <footer className="form-footer"><Button type="button" onClick={onClose} disabled={saving}>취소</Button><Button type="button" variant="primary" disabled={saving || duplicate || !applicable.some((solution) => approved[normalizeQuestionNumber(solution.questionNumber)])} onClick={() => void apply()}>{saving ? "저장 중..." : "승인한 문항 저장"}</Button></footer>
   </Dialog>;
 }

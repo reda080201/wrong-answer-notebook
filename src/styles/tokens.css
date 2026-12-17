@@ -19,6 +19,8 @@
   --font-content: "Pretendard Variable", Pretendard, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "Cascadia Mono", Consolas, monospace;
   --font-math: KaTeX_Main, "Cambria Math", "Times New Roman", serif;
+  --sidebar-width: 220px;
+  --sidebar-width-collapsed: 60px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -52,6 +54,10 @@
   --state-warning-border: #d4a443;
   --state-warning-text: #704900;
   --state-unanswered: #6f747b;
+  --type-control: var(--text-ui)/1.4 var(--font-ui);
+  --type-control-compact: var(--text-helper)/1.4 var(--font-ui);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
   --type-page: 1.375rem/1.3 var(--font-ui);
   --type-section: 1.0625rem/1.4 var(--font-ui);
   --type-question: 1rem/1.65 var(--font-content);

@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useLayoutEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import type { EntryFormData, EntryKind, EntryTemplate, MemoTemplate, MistakeCauseType, ReviewStrategy, WrongAnswerEntry } from "../../../types";
@@ -483,8 +484,8 @@ export default function EntryForm({
         busy={saving}
         footer={<div className="form-footer">
           {visibleSaveError && <p className="form-save-error" role="alert">{visibleSaveError}</p>}
-          <button type="button" className="btn-secondary" onClick={handleClose} disabled={saving}>취소</button>
-          <button type="submit" form="entry-edit-form" className="btn-primary" disabled={saving}>{saving ? "저장 중…" : "저장"}</button>
+          <Button type="button" onClick={handleClose} disabled={saving}>취소</Button>
+          <Button type="submit" form="entry-edit-form" variant="primary" disabled={saving}>{saving ? "저장 중…" : "저장"}</Button>
         </div>}
       >
         <form id="entry-edit-form" onFocusCapture={event => { lastField.current = event.target; }} onSubmit={handleSubmit} onInvalidCapture={(event) => {
@@ -686,15 +687,15 @@ export default function EntryForm({
                 }
               />
               {hasCanonicalQuestions ? <p id="entry-question-source-help">{questionEditingBlocked ? "문항 연결을 먼저 확인해 주세요. 확인 전에는 원문을 보존하며 본문 수정을 막습니다." : "본문·조건·수식·선택지는 위 문항별 편집에서 수정하세요. 이 원문은 저장할 때 함께 갱신됩니다. 연결이 모호하면 원문을 보존하고 저장 전에 안내합니다."}</p> : <div className="textarea-actions">
-                <button
+                <Button
                   type="button"
-                  className="btn-secondary btn-sm"
+                  size="compact"
                   onClick={() =>
                     setForm((f) => ({ ...f, question: cleanQuestionText(f.question) }))
                   }
                 >
                   텍스트 정리
-                </button>
+                </Button>
               </div>}
             </div>
 
@@ -744,13 +745,13 @@ export default function EntryForm({
               <div className="answer-key-editor">
                 <div className="explanation-parts-header">
                   <h3 className="form-section-title">답안지</h3>
-                  <button
+                  <Button
                     type="button"
-                    className="btn-secondary btn-sm"
+                    size="compact"
                     onClick={addAnswerKeyItem}
                   >
                     + 답안 추가
-                  </button>
+                  </Button>
                 </div>
                 <p className="form-hint">
                   GPT가 연결한 문항별 정답과 상세 풀이를 저장합니다.
@@ -983,13 +984,13 @@ export default function EntryForm({
 
             <div className="explanation-parts-header">
               <h3 className="form-section-title">해설</h3>
-              <button
+              <Button
                 type="button"
-                className="btn-secondary btn-sm"
+                size="compact"
                 onClick={addExplanationPart}
               >
                 + 해설 블록 추가
-              </button>
+              </Button>
             </div>
             <p className="form-hint">
               해설을 여러 블록으로 나누면, 복습 화면에서 해설 1, 해설 2로
@@ -1099,16 +1100,16 @@ export default function EntryForm({
                         }}
                         aria-label="난이도 점수 숫자 입력"
                       />
-                      <button
+                      <Button
                         type="button"
-                        className="btn-secondary btn-sm"
+                        size="compact"
                         onClick={() => {
                           setDifficultyScoreTouched(false);
                           setForm((f) => ({ ...f, difficultyScore: undefined }));
                         }}
                       >
                         자동
-                      </button>
+                      </Button>
                     </div>
                     <p className="form-hint">높을수록 어려움. 직접 입력하면 상/중/하 제안값보다 우선합니다.</p>
                   </div>
@@ -1134,9 +1135,9 @@ export default function EntryForm({
                   </div>
                   <div className="form-field form-field--button">
                     <label aria-hidden="true">&nbsp;</label>
-                    <button type="button" className="btn-secondary" onClick={saveCurrentTemplate}>
+                    <Button type="button" onClick={saveCurrentTemplate}>
                       현재 내용 템플릿 저장
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
@@ -1342,17 +1343,17 @@ export default function EntryForm({
                   }}
                   placeholder="태그 입력 후 Enter"
                 />
-                <button type="button" className="btn-secondary" onClick={addTag}>
+                <Button type="button" onClick={addTag}>
                   추가
-                </button>
+                </Button>
                 {form.entryKind === "problem_sheet" && form.tags.length > 0 && (
-                  <button
+                  <Button
                     type="button"
-                    className="btn-secondary"
+
                     onClick={() => setForm((f) => ({ ...f, tags: [] }))}
                   >
                     태그 전체 삭제
-                  </button>
+                  </Button>
                 )}
               </div>
               {form.tags.length > 0 && (
@@ -1391,7 +1392,7 @@ export default function EntryForm({
         title="작성 중인 내용이 있습니다"
         ariaLabel="작성 중인 내용 확인"
         onClose={continueEditing}
-        footer={<><button type="button" className="btn-secondary" onClick={continueEditing}>계속 작성</button><button type="button" className="btn-danger" onClick={discardDraft}>변경사항 버리고 닫기</button></>}
+        footer={<><Button type="button" onClick={continueEditing}>계속 작성</Button><Button type="button" variant="danger" onClick={discardDraft}>변경사항 버리고 닫기</Button></>}
       >
         <p>아직 저장하지 않은 내용이 사라집니다.</p>
       </Dialog>

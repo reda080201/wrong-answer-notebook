@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useMemo, useState } from "react";
 import type { EntryFormData, WrongAnswerEntry } from "../../../types";
 import Dialog from "../../../shared/ui/Dialog";
@@ -165,14 +166,14 @@ export default function SupplementalMergeModal({ target, imported, mode, assetFi
         {cleanupError && (
           <div className="app-error-banner" role="alert">
             <p>{cleanupError}</p>
-            {onRetryCleanup && <button type="button" className="btn-secondary" onClick={onRetryCleanup} disabled={cleanupBusy}>임시 자산 정리 다시 시도</button>}
+            {onRetryCleanup && <Button type="button" onClick={onRetryCleanup} disabled={cleanupBusy}>임시 자산 정리 다시 시도</Button>}
           </div>
         )}
         {error && <p className="form-error" role="alert">{error}</p>}
       </div>
       <div className="form-footer">
-        <button type="button" className="btn-secondary" onClick={onClose} disabled={saving || cleanupBusy}>취소</button>
-        <button type="button" className="btn-primary" onClick={() => void save()} disabled={!canSave}>병합 저장</button>
+        <Button type="button" onClick={onClose} disabled={saving || cleanupBusy}>취소</Button>
+        <Button type="button" variant="primary" onClick={() => void save()} disabled={!canSave}>병합 저장</Button>
       </div>
     </Dialog>
   );

@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import type { CanonicalAnnotationContext } from "../utils/canonicalAnnotations";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Maximize2 } from "lucide-react";
@@ -689,19 +690,19 @@ function QuestionDifficultyEditor({
             onChange={(event) => setDraftScore(event.target.value)}
             placeholder="1~100"
           />
-          <button
+          <Button
             type="button"
-            className="btn-secondary btn-sm"
+            size="compact"
             onClick={() => {
               onChange(questionNumber, normalizeDifficultyScore(draftScore));
               setEditingScore(false);
             }}
           >
             저장
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="btn-secondary btn-sm"
+            size="compact"
             onClick={() => {
               onChange(questionNumber, undefined);
               setDraftScore("");
@@ -709,7 +710,7 @@ function QuestionDifficultyEditor({
             }}
           >
             자동
-          </button>
+          </Button>
         </div>
       )}
     </>
@@ -1268,7 +1269,7 @@ export default function AnnotatableQuestion({
 
   return (
     <div className={`annotatable-question annotatable-question--${presentation} ${memoMode ? "memo-mode" : ""}`}>
-      {hasText && memoMode && activeTool !== "erase" && <button type="button" className="btn-secondary btn-sm" onPointerDown={event => event.preventDefault()} onClick={applyTextAnnotation}>선택한 텍스트에 필기 적용</button>}
+      {hasText && memoMode && activeTool !== "erase" && <Button type="button" size="compact" onPointerDown={event => event.preventDefault()} onClick={applyTextAnnotation}>선택한 텍스트에 필기 적용</Button>}
       {hasText && (
         <div
           ref={textRef}
@@ -1287,7 +1288,7 @@ export default function AnnotatableQuestion({
               {canonicalAnnotationContext && !canonicalAnnotationContext.questionKey && <p role="status">문항 번호와 구분 정보가 중복되어 필기를 연결할 수 없습니다. 문항 정보를 먼저 확인해 주세요.</p>}
               {unresolved.length > 0 && <button type="button" className="text-button" onClick={() => setShowOriginalAnnotations(true)}>기존 필기 {unresolved.length}개를 원문 보기에서 확인</button>}
               {unresolved.filter(annotation => annotation.canonicalAnchors?.length).length > 0 && <p role="status">문항 연결을 확인할 수 없는 기존 필기는 자동 표시하지 않습니다.</p>}
-              {canonicalAnnotationContext?.questionKey && unresolved.filter(annotation => annotation.canonicalAnchors?.length).map(annotation => <button key={annotation.id} type="button" className="btn-secondary btn-sm" onClick={() => onAnnotationsChange(annotations.map(item => item.id === annotation.id ? { ...item, canonicalQuestionKey: canonicalAnnotationContext.questionKey } : item))}>기존 필기를 이 문항에 연결</button>)}
+              {canonicalAnnotationContext?.questionKey && unresolved.filter(annotation => annotation.canonicalAnchors?.length).map(annotation => <Button key={annotation.id} type="button" size="compact" onClick={() => onAnnotationsChange(annotations.map(item => item.id === annotation.id ? { ...item, canonicalQuestionKey: canonicalAnnotationContext.questionKey } : item))}>기존 필기를 이 문항에 연결</Button>)}
               <QuestionContentView referencedPassage={canonicalPassage} annotationContext={canonicalAnnotationContext} text={question} segments={normalized} figures={figures} appendUnreferencedFigures={false} choices={presentation.choices} annotations={textAnns} legacyQuestion={question} />
             </>;
           })() : <StructuredQuestionText

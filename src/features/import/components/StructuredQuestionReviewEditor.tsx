@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useMemo, useState } from "react";
 import MathText from "../../../components/MathText";
 import type { QuestionContentSegment, StructuredQuestion } from "../../../types";
@@ -70,7 +71,7 @@ export default function StructuredQuestionReviewEditor({
         <strong>문항별 구조화 검수</strong>
         <span>본문·조건·수식은 원래 순서대로 편집하고 그림과 표 배치는 유지됩니다.</span>
       </div>
-      {questions.length > 1 && <nav className="structured-question-review-navigation" aria-label="편집 문항 이동"><button type="button" className="btn-secondary" disabled={activeIndex === 0} onClick={() => setSelectedIndex(activeIndex - 1)}>이전 문항</button><label>편집할 문항 <select value={activeIndex} onChange={event => setSelectedIndex(Number(event.target.value))}>{questions.map((question, index) => <option key={index} value={index}>{question.questionNumber}번</option>)}</select></label><span>{activeIndex + 1} / {questions.length}</span><button type="button" className="btn-secondary" disabled={activeIndex === questions.length - 1} onClick={() => setSelectedIndex(activeIndex + 1)}>다음 문항</button></nav>}
+      {questions.length > 1 && <nav className="structured-question-review-navigation" aria-label="편집 문항 이동"><Button type="button" disabled={activeIndex === 0} onClick={() => setSelectedIndex(activeIndex - 1)}>이전 문항</Button><label>편집할 문항 <select value={activeIndex} onChange={event => setSelectedIndex(Number(event.target.value))}>{questions.map((question, index) => <option key={index} value={index}>{question.questionNumber}번</option>)}</select></label><span>{activeIndex + 1} / {questions.length}</span><Button type="button" disabled={activeIndex === questions.length - 1} onClick={() => setSelectedIndex(activeIndex + 1)}>다음 문항</Button></nav>}
       <div className="structured-question-review-list">
         {renderedQuestions.map(({ question, segments }) => {
           const questionIndex = activeIndex;
@@ -146,10 +147,10 @@ export default function StructuredQuestionReviewEditor({
                           : item,
                       ))}
                     />
-                    <button type="button" className="btn-secondary btn-sm" aria-label={`${question.questionNumber}번 선택지 ${choiceIndex + 1} 삭제`} onClick={() => onChange(questions.map((item, index) => index === questionIndex ? { ...item, choices: item.choices.filter((_, index) => index !== choiceIndex) } : item))}>선택지 삭제</button>
+                    <Button type="button" size="compact" aria-label={`${question.questionNumber}번 선택지 ${choiceIndex + 1} 삭제`} onClick={() => onChange(questions.map((item, index) => index === questionIndex ? { ...item, choices: item.choices.filter((_, index) => index !== choiceIndex) } : item))}>선택지 삭제</Button>
                   </label>
                 )) : <p className="structured-question-review-empty">연결된 선택지가 없습니다.</p>}
-                <button type="button" className="btn-secondary btn-sm" aria-label={`${question.questionNumber}번 선택지 추가`} onClick={() => onChange(questions.map((item, index) => index === questionIndex ? { ...item, choices: [...item.choices, newChoice(item.choices)] } : item))}>선택지 추가</button>
+                <Button type="button" size="compact" aria-label={`${question.questionNumber}번 선택지 추가`} onClick={() => onChange(questions.map((item, index) => index === questionIndex ? { ...item, choices: [...item.choices, newChoice(item.choices)] } : item))}>선택지 추가</Button>
                 <small>선택지를 추가하거나 삭제했다면 정답 연결도 확인해 주세요.</small>
               </fieldset>
             </article>

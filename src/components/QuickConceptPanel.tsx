@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useState, type FormEvent } from "react";
 import type { EntryFormData, Subject } from "../types";
 
@@ -111,9 +112,9 @@ export default function QuickConceptPanel({ subject, onCreate }: QuickConceptPan
           onChange={(event) => setTags(event.target.value)}
           placeholder="태그, 쉼표로 구분"
         />
-        <button type="submit" className="btn-primary" disabled={!canCreate || saving}>
+        <Button type="submit" variant="primary" disabled={!canCreate || saving}>
           {saving ? "추가 중..." : "추가"}
-        </button>
+        </Button>
       </div>
       {error && (
         <p className="quick-concept-error" role="alert">

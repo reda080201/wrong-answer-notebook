@@ -1,3 +1,4 @@
+import { Button, IconButton } from "../shared/ui";
 import { useRef, useState } from "react";
 import { normalizeRemoteMcpBaseUrl } from "../features/chatgpt/services/chatGptConnection";
 import type {
@@ -228,15 +229,15 @@ export default function SettingsModal({
             <h2>설정</h2>
             <p className="form-hint">보기, 시험, 연결과 데이터 동작을 관리합니다.</p>
           </div>
-          <button type="button" className="btn-icon" aria-label="닫기" title="닫기" onClick={() => void closeSettings()}>
+          <IconButton label="닫기" title="닫기" onClick={() => void closeSettings()}>
             <X size={18} aria-hidden="true" />
-          </button>
+          </IconButton>
         </header>
 
         {(settingsError || settingsMessage) && (
           <div className="settings-message">
             <span>{settingsError || settingsMessage}</span>
-            {dataActions.restoreReloadPending && dataActions.retryRestoreReload && <button type="button" className="btn-secondary" onClick={() => void dataActions.retryRestoreReload?.()}>다시 불러오기</button>}
+            {dataActions.restoreReloadPending && dataActions.retryRestoreReload && <Button onClick={() => void dataActions.retryRestoreReload?.()}>다시 불러오기</Button>}
             <button
               type="button"
               onClick={() => {
@@ -249,7 +250,7 @@ export default function SettingsModal({
           </div>
         )}
         {settingsSaveState === "saving" && <p className="form-hint" role="status">설정 저장 중...</p>}
-        {settingsSaveState === "error" && retrySettingsSave && <button type="button" className="btn-secondary" onClick={() => void retrySettingsSave()}>설정 다시 저장</button>}
+        {settingsSaveState === "error" && retrySettingsSave && <Button onClick={() => void retrySettingsSave()}>설정 다시 저장</Button>}
 
         <div className="settings-modal-body">
           <div className="settings-modal-tabs">
@@ -326,7 +327,7 @@ export default function SettingsModal({
               <>
               <SettingsAdvancedPanel />
               <SettingsUpdatesPanel state={updateState} onCheck={() => void onCheckForUpdate()} onInstall={() => void onInstallUpdate()} onRestart={() => void onRestartAfterUpdate()} onOpenRelease={onOpenReleasePage} preferences={settings.updatePreferences} onPatch={(patch) => void onPatchUpdatePreferences(patch)} />
-              {onReplayOnboarding && <section className="settings-panel-section"><h3>도움말</h3><p className="form-hint">핵심 화면과 가져오기 흐름을 다시 안내합니다.</p><button type="button" className="btn-secondary" onClick={onReplayOnboarding}>시작 안내 다시 보기</button></section>}
+              {onReplayOnboarding && <section className="settings-panel-section"><h3>도움말</h3><p className="form-hint">핵심 화면과 가져오기 흐름을 다시 안내합니다.</p><Button onClick={onReplayOnboarding}>시작 안내 다시 보기</Button></section>}
               </>
             )}
           </section>

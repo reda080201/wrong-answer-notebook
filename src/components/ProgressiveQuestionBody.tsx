@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Reading-list optimization only. A mounted editor stays mounted as it scrolls away. */
@@ -17,6 +18,6 @@ export default function ProgressiveQuestionBody({ eager, label, children }: { ea
     return () => observer.disconnect();
   }, [eager, mounted]);
   return <div ref={host} className="progressive-question-body" data-question-body={mounted || eager ? "mounted" : "deferred"}>
-    {mounted || eager ? children : <div className="progressive-question-placeholder"><span>{label}</span><button type="button" className="btn-secondary" onClick={() => setMounted(true)}>문항 내용 불러오기</button></div>}
+    {mounted || eager ? children : <div className="progressive-question-placeholder"><span>{label}</span><Button type="button" onClick={() => setMounted(true)}>문항 내용 불러오기</Button></div>}
   </div>;
 }

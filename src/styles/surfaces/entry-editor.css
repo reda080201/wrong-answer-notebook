@@ -230,30 +230,6 @@
   margin-bottom: 0.35rem;
 }
 
-.form-field input,
-.form-field textarea,
-.form-field select {
-  width: 100%;
-  padding: 0.65rem 0.85rem;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text);
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.form-field input:focus,
-.form-field textarea:focus,
-.form-field select:focus {
-  border-color: var(--accent);
-}
-
-.form-field textarea {
-  min-height: 80px;
-  resize: vertical;
-}
-
 .form-field.full {
   grid-column: 1 / -1;
 }
@@ -341,27 +317,6 @@
   color: var(--danger);
   font-size: 0.82rem;
   line-height: 1.4;
-}
-
-.btn-secondary {
-  padding: 0.6rem 1.2rem;
-  border-radius: 8px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-weight: 500;
-}
-
-.btn-primary {
-  padding: 0.6rem 1.2rem;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-on-primary);
-  font-weight: 600;
-}
-
-.btn-primary:hover {
-  background: var(--accent-hover);
 }
 
 .checkbox-field {

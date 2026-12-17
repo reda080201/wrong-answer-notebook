@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { X as CloseIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { WrongAnswerEntry } from "../types";
@@ -162,12 +163,12 @@ export default function GptExportModal({
         </div>
 
         <footer className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={downloadTxt}>
+          <Button type="button" onClick={downloadTxt}>
             .txt 다운로드
-          </button>
-          <button type="button" className="btn-primary" onClick={copyOutput}>
+          </Button>
+          <Button type="button" variant="primary" onClick={copyOutput}>
             복사
-          </button>
+          </Button>
         </footer>
     </Dialog>
   );

@@ -1,3 +1,4 @@
+import { Button } from "./Button";
 interface FilterDialogActionsProps {
   onReset(): void;
   onCancel(): void;
@@ -7,8 +8,8 @@ interface FilterDialogActionsProps {
 
 export default function FilterDialogActions({ onReset, onCancel, onApply, disabled }: FilterDialogActionsProps) {
   return <>
-    <button type="button" className="btn-secondary" onClick={onReset} disabled={disabled}>초기화</button>
-    <button type="button" className="btn-secondary" onClick={onCancel}>취소</button>
-    <button type="button" className="btn-primary" onClick={onApply} disabled={disabled}>적용</button>
+    <Button onClick={onReset} disabled={disabled}>초기화</Button>
+    <Button onClick={onCancel}>취소</Button>
+    <Button variant="primary" onClick={onApply} disabled={disabled}>적용</Button>
   </>;
 }

@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import type { ExamPrintPreferences, ExamPrintPreset, ExportScopeMode } from "../../../types";
 import type { ResolveExportQuestionNumbersResult } from "../services/resolveExportQuestionNumbers";
 
@@ -40,16 +41,16 @@ export default function ExamPdfOptions(props: ExamPdfOptionsProps) {
           <h3>다시 풀기용 시험지 만들기</h3>
           <p>종이에 출력하거나 PDF로 저장해 다시 풀기 위한 시험지를 만듭니다. 기존 답과 해설은 기본적으로 제외됩니다.</p>
         </div>
-        <button type="button" className="btn-secondary" onClick={onBack}>뒤로</button>
+        <Button type="button" onClick={onBack}>뒤로</Button>
       </header>
       <section>
         <h4>프리셋</h4>
         <div className="export-preset-grid">
           {PRESETS.map((preset) => (
-            <button key={preset.id} type="button" className={`btn-secondary${preferences.preset === preset.id ? " active" : ""}`} onClick={() => onPreferencesChange({ preset: preset.id })}>
+            <Button key={preset.id} type="button" className={`${preferences.preset === preset.id ? " active" : ""}`} onClick={() => onPreferencesChange({ preset: preset.id })}>
               <strong>{preset.label}</strong>
               <span>{preset.description}</span>
-            </button>
+            </Button>
           ))}
         </div>
       </section>
@@ -80,7 +81,7 @@ export default function ExamPdfOptions(props: ExamPdfOptionsProps) {
         </div>
       </details>
       <footer className="export-panel-footer">
-        <button type="button" className="btn-primary" onClick={onPreview} disabled={!scopeResult.questionNumbers.length || Boolean(scopeResult.disabledReason)}>미리보기</button>
+        <Button type="button" variant="primary" onClick={onPreview} disabled={!scopeResult.questionNumbers.length || Boolean(scopeResult.disabledReason)}>미리보기</Button>
       </footer>
     </div>
   );

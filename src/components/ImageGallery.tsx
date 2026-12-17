@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useEffect, useRef, useState } from "react";
 import Dialog from "../shared/ui/Dialog";
 import { useImagePreviewResolver } from "../shared/ui/ImagePreviewContext";
@@ -31,7 +32,7 @@ function ImageThumb({ filename, variant, alt, resolveImageUrl, returnFocusFallba
   const retry = () => setAttempt(value => value + 1);
   const errorContent = <div role="alert" className={variant === "fill" ? "image-fill-error" : "image-thumb image-thumb--error"}>
     <p>이미지를 불러올 수 없습니다</p><p>저장된 연결은 유지됩니다.</p>
-    <button type="button" className="btn-secondary btn-sm" onClick={retry}>이미지 다시 불러오기</button>
+    <Button type="button" size="compact" onClick={retry}>이미지 다시 불러오기</Button>
   </div>;
   const loading = <div role="status" data-image-loading="true" className={variant === "fill" ? "image-fill-loading" : "image-thumb image-thumb--loading"}>이미지를 불러오는 중…</div>;
   return <>

@@ -2,7 +2,7 @@
 .learning-hub-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); margin: 0 auto var(--space-4); max-width: 1320px; }
 .learning-hub-heading span { color: var(--accent); font-size: 12px; font-weight: 700; text-transform: uppercase; }
 .learning-hub-heading h2 { margin: var(--space-1) 0; font: 650 var(--type-page); }
-.learning-hub-heading > div > .btn-secondary { padding: var(--space-2) var(--space-3); }
+.learning-hub-heading > div > .ui-button--secondary { padding: var(--space-2) var(--space-3); }
 .learning-hub-heading p { display: none; }
 .learning-hub-heading strong { color: var(--text-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .learning-hub-heading__actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); flex-wrap: wrap; }
@@ -31,7 +31,7 @@
 .learning-hub-content { line-height: 1.65; }
 .learning-hub-content--preview { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .learning-hub-disclosure { margin-top: var(--space-2); }
-.learning-hub-card :is(.learning-hub-disclosure, footer .btn-sm) { padding: var(--space-1) var(--space-3); }
+.learning-hub-card :is(.learning-hub-disclosure, footer .ui-button--compact) { padding: var(--space-1) var(--space-3); }
 .learning-hub-card-details { min-width: 0; }
 .learning-hub-menu { display: flex; flex: 0 0 auto; }
 .learning-hub-quality-flag { margin-left: var(--space-2); color: var(--warning); font-size: 12px; font-weight: 600; }

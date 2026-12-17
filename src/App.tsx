@@ -1,3 +1,4 @@
+import { Button } from "./shared/ui/Button";
 import { flushSync } from "react-dom";
 import { entryAiMaterials } from "./features/study-ai/model";
 import { hydrateSessionSourceReferences } from "./features/exam-builder/services/questionSource";
@@ -964,7 +965,7 @@ function AppContent() {
         {destination === "section" && activeSection === "problem_sheet" && (
           <div className="problem-sheet-library-actions">
             <strong>시험지</strong>
-            <button type="button" className="btn-secondary" onClick={() => requestWorkspaceIntent("generated")}>생성한 모의고사 열기</button>
+            <Button type="button" onClick={() => requestWorkspaceIntent("generated")}>생성한 모의고사 열기</Button>
           </div>
         )}
 
@@ -1107,13 +1108,13 @@ function AppContent() {
             <section className="detail-panel empty-state" aria-label="실전 시험 기록">
               {examSessionsLoading ? <p role="status">이 시험지의 풀이 기록을 불러오는 중…</p> : examSessionsLoadError ? <p role="alert">{examSessionsLoadError}</p> : (
                 savedExamSessions.find(item => item.entryId === selectedId && item.mode === "real" && item.status === "in_progress")
-                  ? <button type="button" className="btn-primary" onClick={() => {
+                  ? <Button type="button" variant="primary" onClick={() => {
                     const session = savedExamSessions.find(item => item.entryId === selectedId && item.mode === "real" && item.status === "in_progress");
                     if (session) setExamSession(session);
-                  }}>실전 이어서</button>
+                  }}>실전 이어서</Button>
                   : <p role="status">이 시험지에 이어 풀 실전 시험이 없습니다.</p>
               )}
-              <button type="button" className="btn-secondary" onClick={() => setResumeScopeId(null)}>자료 미리보기로 돌아가기</button>
+              <Button type="button" onClick={() => setResumeScopeId(null)}>자료 미리보기로 돌아가기</Button>
             </section>
           ) : browsing && (!selectedId || scopedId !== selectedId) ? (
             <section className="detail-panel empty-state catalog-preview">
@@ -1123,16 +1124,16 @@ function AppContent() {
                 : <p>{browse.preview ? "실전 시험이 진행 중인 동안에는 문제 미리보기가 제한됩니다. 자료를 열어 이용 가능 여부를 확인할 수 있습니다."
                   : selectedId ? (browse.preview === undefined ? "선택한 자료를 불러오는 중…" : "미리보기를 불러오지 못했습니다. 자세히 열어 자료를 확인하세요.")
                   : catalogCount ? "왼쪽 목록에서 자료를 선택하세요." : "목록에 자료가 표시됩니다."}</p>}
-              {(selectedId || browse.error) && <button type="button" className="btn-primary" onClick={() => {
+              {(selectedId || browse.error) && <Button type="button" variant="primary" onClick={() => {
                 if (selectedId && browse.preview?.question != null) setReaderEntryId(selectedId);
                 else if (selectedId) { scopedWork.setEntry(null); setResumeScopeId(selectedId); }
                 else browse.retry();
-              }}>자세히 열기</button>}
+              }}>자세히 열기</Button>}
               {!selectedId && !browse.error && browse.page?.total === 0 && (catalogCount > 0
-                ? <button type="button" className="btn-secondary" onClick={() => setSubjectFilter(null)}>전체 과목 보기</button>
-                : <button type="button" className="btn-primary" onClick={() => requestWorkspaceIntent(
+                ? <Button type="button" onClick={() => setSubjectFilter(null)}>전체 과목 보기</Button>
+                : <Button type="button" variant="primary" onClick={() => requestWorkspaceIntent(
                     activeSection === "problem_sheet" ? "import" : activeSection === "lecture" ? "lecture" : "new"
-                  )}>{activeSection === "problem_sheet" ? "시험지 가져오기" : newEntryLabel(activeSection)}</button>)}
+                  )}>{activeSection === "problem_sheet" ? "시험지 가져오기" : newEntryLabel(activeSection)}</Button>)}
             </section>
           ) : selected && selectedIsVisible ? (
             <>
@@ -1164,8 +1165,8 @@ function AppContent() {
                     }
                   }}><span>{item.updatedAt ? new Date(item.updatedAt).toLocaleDateString("ko-KR") : "날짜 없음"}</span><strong>{item.percentCorrect ?? 0}%</strong><small>{item.correctCount ?? 0} / {item.totalQuestions ?? 0}</small></button>)}</div>
                   {Boolean(scopedExamHistory.page?.total && scopedExamHistory.page.total > 20) && <div className="dialog-actions">
-                    <button type="button" className="btn-secondary" disabled={openingExamResult || !scopedExamHistory.offset} onClick={() => scopedExamHistory.move(scopedExamHistory.offset - 20)}>이전 기록</button>
-                    <button type="button" className="btn-secondary" disabled={openingExamResult || scopedExamHistory.offset + 20 >= (scopedExamHistory.page?.total ?? 0)} onClick={() => scopedExamHistory.move(scopedExamHistory.offset + 20)}>다음 기록</button>
+                    <Button type="button" disabled={openingExamResult || !scopedExamHistory.offset} onClick={() => scopedExamHistory.move(scopedExamHistory.offset - 20)}>이전 기록</Button>
+                    <Button type="button" disabled={openingExamResult || scopedExamHistory.offset + 20 >= (scopedExamHistory.page?.total ?? 0)} onClick={() => scopedExamHistory.move(scopedExamHistory.offset + 20)}>다음 기록</Button>
                   </div>}
                 </> : <div className="exam-session-history-list">{selectedExamHistory.map((item) => <button type="button" key={item.id} onClick={() => { setExamHistoryOpen(false); setExamSession(item); }}><span>{new Date(item.submittedAt ?? item.updatedAt).toLocaleDateString("ko-KR")}</span><strong>{item.score?.percentCorrect ?? 0}%</strong><small>{item.score?.correctCount ?? 0} / {item.score?.totalQuestions ?? item.questions.length}</small></button>)}</div>}
               </Dialog>}
@@ -1333,15 +1334,15 @@ function AppContent() {
                   : hasActiveSectionEntries ? `왼쪽 목록에서 ${entryKindWithParticle(activeSection, "object")} 선택하세요.` : `아직 등록된 ${entryKindWithParticle(activeSection, "subject")} 없습니다.`}
                 {!selected && !hasActiveSectionEntries && <><br />{activeSection === "problem_sheet" ? "파일·ZIP을 가져오거나 직접 입력해 시작하세요." : "첫 자료를 추가해 학습을 시작하세요."}</>}
               </p>
-              {hasActiveSectionEntries && filtered.length === 0 && <button type="button" className="btn-primary" onClick={() => { setSearch(""); setSubjectFilter(null); setListFilter("all"); setDifficultyScoreFilter("all"); }}>검색·필터 초기화</button>}
+              {hasActiveSectionEntries && filtered.length === 0 && <Button type="button" variant="primary" onClick={() => { setSearch(""); setSubjectFilter(null); setListFilter("all"); setDifficultyScoreFilter("all"); }}>검색·필터 초기화</Button>}
               {!selected && !(hasActiveSectionEntries && filtered.length === 0) && (activeSection === "problem_sheet" ? (
-                <button type="button" className="btn-primary" onClick={() => actions.openImport()}>{hasActiveSectionEntries ? "새 시험지 가져오기" : "첫 시험지 가져오기"}</button>
+                <Button type="button" variant="primary" onClick={() => actions.openImport()}>{hasActiveSectionEntries ? "새 시험지 가져오기" : "첫 시험지 가져오기"}</Button>
               ) : activeSection === "lecture" ? (
-                <button type="button" className="btn-primary" onClick={() => actions.setShowLearningImportModal(true)}>{hasActiveSectionEntries ? "새 특강 가져오기" : "첫 특강 가져오기"}</button>
+                <Button type="button" variant="primary" onClick={() => actions.setShowLearningImportModal(true)}>{hasActiveSectionEntries ? "새 특강 가져오기" : "첫 특강 가져오기"}</Button>
               ) : activeSection === "concept" ? (
-                <button type="button" className="btn-primary" onClick={() => actions.openNew()}>{hasActiveSectionEntries ? "새 개념 만들기" : "첫 개념 만들기"}</button>
+                <Button type="button" variant="primary" onClick={() => actions.openNew()}>{hasActiveSectionEntries ? "새 개념 만들기" : "첫 개념 만들기"}</Button>
               ) : (
-                <button type="button" className="btn-primary" onClick={() => actions.openNew()}>{hasActiveSectionEntries ? "새 오답 추가" : "첫 오답 추가"}</button>
+                <Button type="button" variant="primary" onClick={() => actions.openNew()}>{hasActiveSectionEntries ? "새 오답 추가" : "첫 오답 추가"}</Button>
               ))}
             </div>
           )}
@@ -1519,10 +1520,10 @@ function AppContent() {
             <label className="settings-checkbox"><input type="checkbox" checked={selectedRealSession?.answerSheetOpen ?? realExamAnswerSheetOpen} disabled={Boolean(selectedRealSession)} aria-describedby={selectedRealSession ? resumeSettingsId : undefined} onChange={(event) => setRealExamAnswerSheetOpen(event.target.checked)} /> 답안지 열기</label>
             <p className="form-hint">선택한 설정으로 시험을 시작합니다. 답안지는 시험 중에도 펼치거나 접을 수 있습니다. 시험 중에는 정답과 해설을 표시하지 않습니다.</p>
             <div className="dialog-actions">
-              <button type="button" className="btn-secondary" onClick={() => setRealExamStartEntry(null)}>취소</button>
-              <button
+              <Button type="button" onClick={() => setRealExamStartEntry(null)}>취소</Button>
+              <Button
                 type="button"
-                className="btn-primary"
+                variant="primary"
                 disabled={!selectedRealSession && Boolean(customTimeError)}
                 onClick={() => {
                   const entry = realExamStartEntry;
@@ -1532,16 +1533,16 @@ function AppContent() {
                 }}
               >
                 {selectedRealSession ? "이어서 풀기" : "실전 모드 시작"}
-              </button>
+              </Button>
             </div>
           </div>
         )}
       </Dialog>
       <Dialog open={Boolean(closeFlushError)} onClose={clearCloseFlushError} title="일부 변경을 저장하지 못했습니다" closeDisabled={closeFlushSaving} busy={closeFlushSaving} footer={
         <div className="dialog-actions">
-          <button type="button" className="btn-secondary" onClick={clearCloseFlushError} disabled={closeFlushSaving}>종료 취소</button>
-          <button type="button" className="btn-danger" onClick={() => void closeWithoutSaving(true)} disabled={closeFlushSaving}>저장하지 않고 종료</button>
-          <button type="button" className="btn-primary" onClick={() => void retryClose.current?.()} disabled={closeFlushSaving}>다시 저장 후 종료</button>
+          <Button type="button" onClick={clearCloseFlushError} disabled={closeFlushSaving}>종료 취소</Button>
+          <Button type="button" variant="danger" onClick={() => void closeWithoutSaving(true)} disabled={closeFlushSaving}>저장하지 않고 종료</Button>
+          <Button type="button" variant="primary" onClick={() => void retryClose.current?.()} disabled={closeFlushSaving}>다시 저장 후 종료</Button>
         </div>
       }>
         <p>{closeFlushError}</p>

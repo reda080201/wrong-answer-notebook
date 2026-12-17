@@ -52,15 +52,3 @@
 .exam-result-actions button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 @media (max-width: 900px) { .exam-session-body .exam-question-paper { margin-block: 12px; padding: 20px 16px; } .scroll-to-top-button { right: 12px; bottom: 64px; } .scroll-to-top-button--detail { bottom: 12px; } }
 @media (max-width: 768px) { .exam-session-header .exam-header-actions { width: 100%; justify-content: flex-start; } }
-
-.exam-session-view .exam-question-navigation > button,
-.real-exam-session .real-exam-navigation > button,
-.exam-session-view .exam-header-actions > button,
-.real-exam-header-status > button:not(.ui-icon-button) {
-  min-height: 38px; padding: 7px 12px; border: 1px solid var(--border);
-  border-radius: 8px; background: var(--surface); color: var(--text); font: inherit;
-}
-:is(.exam-question-navigation, .real-exam-navigation) > button:disabled { opacity: .45; cursor: default; }
-.exam-session-view .exam-question-navigation > button,
-.real-exam-session .real-exam-navigation > button { font: 400 var(--text-ui)/20px var(--font-ui); border-radius: var(--radius-control); }
-:is(.exam-question-navigation, .real-exam-navigation) > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
