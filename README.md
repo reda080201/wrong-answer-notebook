@@ -1,29 +1,31 @@
-# wrong-answer-notebook
+# 오답노트
 
-React + Tauri로 만든 로컬 학습·오답노트 앱입니다. 단일 오답, 시험지, 개념노트, 특강자료를 한곳에 저장하고 문제별 복습 흐름으로 다시 볼 수 있습니다.
+오답, 시험지, 개념노트, 특강자료를 한곳에 모아 문항별로 복습하는 Windows용 로컬 학습 앱입니다. 틀린 이유를 기록하고, 저장한 문제를 다시 풀거나 모의고사로 묶어 볼 수 있습니다.
+
+[Windows 설치 파일 받기](https://github.com/reda080201/wrong-answer-notebook/releases/latest)
 
 ## 주요 기능
 
-- 문제, 내 답, 정답, 단계별 해설, 메모, 이미지 저장
-- 시험지 문항별 중요 표시, 난이도 점수, 복습 상태, 오답 원인 분석
-- 문제지 / 해설지 / 특강 / 분석 보기와 문제별 집중·극장 모드
-- GPT 결과 JSON, Gemini Vision 결과, JSON+PNG 올인원 가져오기
-- import audit, 예상 문제 번호, 손글씨 제외, 도표 연결 검증
-- `described_only` 도표와 React SVG 학습 다이어그램
-- KaTeX 수식, 이미지 확대·주석, 시험지 문항 선택 및 GPT 보내기
-- 문항별 복습과 장기 점검, 오답 원인별 복습 전략
-- 개념노트·특강자료 라이브러리와 개념 링크
-- 다크모드, 자동 백업, 백업 복원, 무결성 검사, 미사용 이미지 정리
+- **오답 기록과 복습:** 문제, 내 답, 정답, 단계별 해설, 메모, 이미지를 저장합니다. 중요 표시와 난이도를 매기고 오답 원인과 복습 상태를 문항별로 기록할 수 있습니다.
+- **시험지와 모의고사:** 문제지·해설지·분석 보기를 오가고, 집중 모드에서 한 문항씩 살펴봅니다. 저장한 문항을 골라 모의고사를 구성할 수 있습니다.
+- **개념노트와 특강자료:** 개념과 자료를 정리하고 관련 문항을 연결합니다. KaTeX 수식과 이미지 확대·주석, 학습용 도표를 지원합니다.
+- **AI 학습과 가져오기:** ChatGPT나 Gemini에서 만든 JSON을 붙여넣거나, JSON과 이미지가 담긴 ZIP을 가져옵니다. 가져오기 전에 예상 문항 번호, 손글씨 제외 여부, 문항과 도표의 연결을 확인할 수 있습니다.
+- **로컬 데이터 관리:** 다크 모드, 자동 백업과 복원, 데이터 무결성 검사, 미사용 이미지 정리를 지원합니다.
+
+### v1.0.3 이후 개발판 변경 사항
+
+아래 변경은 `main`에 반영되어 있으며 [v1.0.3 설치본](https://github.com/reda080201/wrong-answer-notebook/releases/tag/app-v1.0.3)에는 포함되지 않습니다.
+
+- 오답·시험지·학습 자료를 필요한 만큼 나눠 불러오고, 긴 시험지는 화면 주변 페이지만 그립니다.
+- AI 학습 기록을 로컬 SQLite에 저장합니다. AI 대화 화면의 입력과 첨부 흐름을 정리했습니다.
+- 학습 탭의 키보드 탐색과 다크 모드 대비를 개선했습니다. 시험지 집중 보기에서도 AI 대화창을 열 수 있습니다.
 
 ## 설치 및 실행
 
-일반 사용자는 Git, Node.js, npm, Rust를 설치할 필요가 없습니다.
+1. [최신 공개 릴리스](https://github.com/reda080201/wrong-answer-notebook/releases/latest)에서 Windows용 NSIS 설치 파일(`.exe`)을 내려받아 실행합니다. Git, Node.js, npm, Rust를 따로 설치할 필요는 없습니다.
+2. 설치가 끝나면 Windows 시작 메뉴에서 **오답노트**를 엽니다.
 
-1. [GitHub Releases](https://github.com/reda080201/wrong-answer-notebook/releases)에서 최신 NSIS 설치 파일을 내려받아 설치합니다.
-2. 시작 메뉴의 `오답노트`로 앱을 실행합니다.
-3. source 폴더에 남아 있는 `run.bat`은 호환용 launcher이며, 설치된 시작 메뉴 바로가기만 실행합니다. source build나 dependency 설치를 하지 않습니다.
-
-업데이트는 앱 내부 updater가 서명된 릴리스만 내려받아 설치합니다. 앱 데이터는 `%APPDATA%\com.wronganswer.notebook`에 저장되며 설치·업데이트·제거 과정에서 유지됩니다.
+앱 내 업데이트는 서명된 릴리스를 내려받아 설치합니다. 앱 데이터는 `%APPDATA%\com.wronganswer.notebook`에 저장됩니다. 소스 폴더의 `run.bat`은 설치된 앱을 실행하는 호환용 파일이며, 소스를 빌드하지 않습니다.
 
 ### 개발자 실행
 
@@ -87,7 +89,8 @@ npm run tauri build
 
 Tauri 앱은 OS 앱 데이터 폴더에 다음 데이터를 저장합니다.
 
-- `entries.json`: 학습 항목과 복습 기록
+- **v1.0.3:** 학습 항목과 복습 기록은 `entries.json`에 저장합니다.
+- **v1.0.3 이후 개발판:** 학습 데이터와 AI 학습 기록은 로컬 SQLite(`notebook-v1.sqlite3`)를 사용합니다.
 - `settings.json`: 공개 앱 설정
 - `images/`: 첨부 이미지
 - AI 비밀 키: 일반 설정 JSON이 아니라 OS keyring 우선 사용
@@ -161,5 +164,5 @@ npm run test:e2e
 
 - React 19 + TypeScript + Vite
 - Tauri 2 + Rust
-- JSON 파일 저장 및 브라우저 localStorage
+- 데스크톱 로컬 저장소(공개 v1.0.3은 JSON, 이후 개발판은 SQLite), 격리 브라우저 미리보기는 localStorage
 - KaTeX, JSZip, Gemini generateContent 연동
