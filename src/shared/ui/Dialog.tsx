@@ -120,7 +120,7 @@ function OpenDialog({
       }, null);
       if (topmost !== dialog) return;
       if (event.key === "Escape") {
-        if (closeDisabledRef.current) return;
+        if (closeDisabledRef.current || event.isComposing || event.keyCode === 229) return;
         event.preventDefault();
         event.stopPropagation();
         onCloseRef.current();

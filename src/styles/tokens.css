@@ -63,6 +63,23 @@
   --z-dialog: 80;
   --z-confirm: 1400;
   --z-toast: 100;
+  --action-bg: #2859a8;
+  --action-hover: #224c91;
+  --action-text: #fff;
+  --control-bg: rgba(248, 250, 252, 0.96);
+  --success: #1a9d5c;
+  --warning: #c47d0e;
+  --danger: #d94444;
+  --shadow: 0 4px 20px rgba(26, 35, 50, 0.08);
+  --status-success-bg: #f0fdf4;
+  --status-success-border: #bbf7d0;
+  --status-success-text: #166534;
+  --status-error-bg: #fff1f2;
+  --status-error-border: #fecaca;
+  --status-error-text: #991b1b;
+  --focus-nav-bg: rgba(248, 250, 252, 0.96);
+  --surface-hovered: #efeee9;
+  --accent-ink: #1849aa;
 }
 
 [data-theme="dark"] {
@@ -83,4 +100,53 @@
   --state-warning-border: #92713a;
   --state-warning-text: #f3cf89;
   --state-unanswered: #aeb4bc;
+  --control-bg: rgba(17, 24, 39, 0.94);
+  --success: #3dd68c;
+  --warning: #f5a623;
+  --danger: #ff6b6b;
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  --status-success-bg: rgba(61, 214, 140, 0.14);
+  --status-success-border: rgba(61, 214, 140, 0.42);
+  --status-success-text: #8af0b7;
+  --status-error-bg: rgba(255, 107, 107, 0.14);
+  --status-error-border: rgba(255, 107, 107, 0.42);
+  --status-error-text: #ffaaaa;
+  --focus-nav-bg: rgba(18, 24, 32, 0.96);
+  --surface-hovered: #2b3036;
+  --accent-ink: #aecbfa;
+}
+
+:root,
+[data-theme] {
+  /* Shared aliases for existing surfaces. Paper and solution renderers can override them locally. */
+  --app-bg: var(--surface-canvas);
+  --bg: var(--surface-canvas);
+  --panel-bg: var(--surface-secondary);
+  --surface: var(--surface-primary);
+  --surface-soft: var(--surface-secondary);
+  --surface-muted: var(--surface-secondary);
+  --surface-hover: var(--surface-hovered);
+  --text: var(--ink-primary);
+  --text-muted: var(--ink-secondary);
+  --border: var(--line-subtle);
+  --accent: var(--accent-primary);
+  --accent-hover: var(--accent-primary-hover);
+  --accent-soft: var(--surface-selected);
+  --accent-strong: var(--accent-ink);
+  --accent-contrast: var(--accent-on-primary);
+  --text-on-accent: var(--accent-on-primary);
+  --detail-bg: var(--surface-secondary);
+  --focus-bg: var(--surface-canvas);
+  --focus-card-bg: var(--surface-primary);
+  --focus-card-border: var(--line-subtle);
+  --paper-bg: var(--surface-primary);
+  --paper-elevated: var(--surface-primary);
+  --paper-border: var(--line-subtle);
+  --paper-label-bg: var(--surface-selected);
+  --paper-label-text: var(--accent-ink);
+  --paper-subtle-bg: var(--surface-secondary);
+  --control-border: var(--line-strong);
+  --concept: var(--accent-ink);
+  --concept-bg: var(--surface-selected);
+  --radius: var(--radius-dialog);
 }

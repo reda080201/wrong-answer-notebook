@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PendingDeletion, WrongAnswerEntry } from "../types";
 vi.mock("../services/storageBackend", () => ({ getStorageBackend: vi.fn() }));
@@ -36,13 +36,23 @@ const pending = (id: string, entryId: string, imageReferences: string[]): Pendin
 
 describe("pending deletion asset protection", () => {
   it("reports a scheduled cleanup read failure while retaining its ledger", async () => {
-    const record = { ...pending("scheduled", "entry-a", []), finalizeAfter: new Date(Date.now() + 150).toISOString() };
-    const load = vi.fn().mockResolvedValueOnce([record]).mockResolvedValueOnce([record]).mockRejectedValue(new Error("scheduled read failed"));
-    vi.mocked(getStorageBackend).mockReturnValue({ loadPendingDeletions: load, savePendingDeletions: vi.fn().mockResolvedValue(undefined) } as never);
-    const view = renderHook(() => usePendingDeletionCoordinator({ entries: [], restore: vi.fn(), setSelectedId: vi.fn() }));
-    await waitFor(() => expect(view.result.current.error).toBe("scheduled read failed"));
-    expect(view.result.current.pending).toEqual([record]);
-    view.unmount();
+    vi.useFakeTimers();
+    try {
+      const record = { ...pending("scheduled", "entry-a", []), finalizeAfter: new Date(Date.now() + 150).toISOString() };
+      const load = vi.fn().mockResolvedValueOnce([record]).mockResolvedValueOnce([record]).mockRejectedValue(new Error("scheduled read failed"));
+      vi.mocked(getStorageBackend).mockReturnValue({ loadPendingDeletions: load, savePendingDeletions: vi.fn().mockResolvedValue(undefined) } as never);
+      const view = renderHook(() => usePendingDeletionCoordinator({ entries: [], restore: vi.fn(), setSelectedId: vi.fn() }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(view.result.current.pending).toEqual([record]);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(170); });
+      expect(view.result.current.error).toBe("scheduled read failed");
+      expect(view.result.current.pending).toEqual([record]);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   beforeEach(() => vi.clearAllMocks());
 

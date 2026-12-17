@@ -15,7 +15,7 @@
 .detail-panel--original-immersive .detail-toolbar,
 .detail-panel--original-immersive .study-mode-tabs { display: none; }
 .detail-panel--original-immersive .study-control-bar { position: absolute; right: 0; bottom: 0; left: 0; }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .detail-panel--original-reading .detail-scroll { padding: 4px 6px; }
   .detail-panel--original-reading .original-page-study__tools { gap: 4px; margin-bottom: 4px; }
   .detail-panel--original-reading .original-page-study__tools button,

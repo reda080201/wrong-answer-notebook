@@ -12,9 +12,9 @@ const STEPS = [
 interface OnboardingTourProps {
   open: boolean;
   onDismiss(dontShowAgain: boolean): void;
-  onStartNew?: () => void;
-  onImport?: () => void;
-  onOpenQuestionBank?: () => void;
+  onStartNew?: (dontShowAgain: boolean) => void;
+  onImport?: (dontShowAgain: boolean) => void;
+  onOpenQuestionBank?: (dontShowAgain: boolean) => void;
 }
 
 export default function OnboardingTour({ open, onDismiss, onStartNew, onImport, onOpenQuestionBank }: OnboardingTourProps) {
@@ -22,9 +22,14 @@ export default function OnboardingTour({ open, onDismiss, onStartNew, onImport, 
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const [title, body] = STEPS[step];
   const last = step === STEPS.length - 1;
-  const dismiss = () => { onDismiss(dontShowAgain); setStep(0); };
+  const finish = (next: (dontShowAgain: boolean) => void) => {
+    next(dontShowAgain);
+    setStep(0);
+    setDontShowAgain(false);
+  };
+  const dismiss = () => finish(onDismiss);
   const action = step === 0 ? onStartNew : step === 1 ? onOpenQuestionBank : step === 3 ? onImport : undefined;
-  return <Dialog open={open} size="sm" ariaLabel="시작 안내" title="오답노트 시작 안내" onClose={dismiss} footer={<><button type="button" className="btn-secondary" onClick={dismiss}>건너뛰기</button>{step > 0 && <button type="button" className="btn-secondary" onClick={() => setStep((current) => current - 1)}>이전</button>}{step > 0 && action && <button type="button" className="btn-secondary" onClick={() => { setStep(0); action(); }}>{step === 1 ? "문제 은행 열기" : "가져오기 열기"}</button>}<button type="button" className="btn-primary" onClick={() => last ? dismiss() : setStep((current) => current + 1)}>{last ? "완료" : "다음"}</button></>}>
-    <section className="onboarding-tour"><p className="form-hint">{step + 1} / {STEPS.length}</p><h3>{step === 0 ? "무엇부터 할까요?" : title}</h3><p>{body}</p>{step === 0 && <div className="onboarding-tour-actions"><button type="button" className="btn-secondary" onClick={onStartNew}>첫 오답 추가</button><button type="button" className="btn-secondary" onClick={onImport}>시험지 가져오기</button><button type="button" className="btn-secondary" onClick={onOpenQuestionBank}>문제 은행 둘러보기</button></div>}<label><input type="checkbox" checked={dontShowAgain} onChange={(event) => setDontShowAgain(event.target.checked)} /> 다시 보지 않기</label></section>
+  return <Dialog open={open} size="sm" ariaLabel="시작 안내" title="오답노트 시작 안내" onClose={dismiss} footer={<><button type="button" className="btn-secondary" onClick={dismiss}>건너뛰기</button>{step > 0 && <button type="button" className="btn-secondary" onClick={() => setStep((current) => current - 1)}>이전</button>}{step > 0 && action && <button type="button" className="btn-secondary" onClick={() => { finish(action); }}>{step === 1 ? "문제 은행 열기" : "가져오기 열기"}</button>}<button type="button" className="btn-primary" onClick={() => last ? dismiss() : setStep((current) => current + 1)}>{last ? "완료" : "다음"}</button></>}>
+    <section className="onboarding-tour"><p className="form-hint">{step + 1} / {STEPS.length}</p><h3>{step === 0 ? "무엇부터 할까요?" : title}</h3><p>{body}</p>{step === 0 && <div className="onboarding-tour-actions"><button type="button" className="btn-secondary" onClick={() => { if (onStartNew) finish(onStartNew); }}>첫 오답 추가</button><button type="button" className="btn-secondary" onClick={() => { if (onImport) finish(onImport); }}>시험지 가져오기</button><button type="button" className="btn-secondary" onClick={() => { if (onOpenQuestionBank) finish(onOpenQuestionBank); }}>문제 은행 둘러보기</button></div>}<label><input type="checkbox" checked={dontShowAgain} onChange={(event) => setDontShowAgain(event.target.checked)} /> 다시 보지 않기</label></section>
   </Dialog>;
 }

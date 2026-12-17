@@ -496,7 +496,12 @@ function AppContent() {
     void reconcileQuestionLinks(notebookQuestionItems, protectedEntryIds).catch(() => undefined);
   }, [notebookQuestionItems, entriesInitialLoadStatus, knowledgeGraphLoadStatus, knowledgeGraphMaintenanceBlocked, knowledgeGraphReady, pendingDeletions.initialLoadStatus, pendingDeletions.pending, reconcileQuestionLinks]);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingSeen, setOnboardingSeen] = useState(false);
+  const showFirstRunTour = isTauri() && settingsCtx.settingsLoaded && !settingsCtx.settingsError
+    && !onboardingSeen && !settings.viewPreferences.onboarding?.dismissed
+    && browsing && Boolean(browse.page) && catalogCount === 0 && !showSettings;
   const dismissOnboarding = useCallback((dontShowAgain: boolean) => {
+    setOnboardingSeen(true);
     setOnboardingOpen(false);
     if (dontShowAgain) void patchViewPreferences({ onboarding: { dismissed: true } });
   }, [patchViewPreferences]);
@@ -1470,7 +1475,7 @@ function AppContent() {
             restart: async () => { await updater.restart(); },
             openReleasePage: () => openExternalUrl(GITHUB_RELEASES_URL),
           }}
-          onReplayOnboarding={() => setOnboardingOpen(true)}
+          onReplayOnboarding={() => { setShowSettings(false); setOnboardingOpen(true); }}
           onClose={() => {
             setShowSettings(false);
             setSettingsInitialTab(undefined);
@@ -1543,18 +1548,18 @@ function AppContent() {
         <p className="form-hint">아직 종료하지 않았습니다. 다시 저장하거나 앱으로 돌아갈 수 있습니다. ‘저장하지 않고 종료’를 선택하면 미저장 변경이 사라질 수 있으며, 추가 확인 없이 종료합니다.</p>
       </Dialog>
       <OnboardingTour
-        open={onboardingOpen}
+        open={onboardingOpen || showFirstRunTour}
         onDismiss={dismissOnboarding}
-        onStartNew={() => {
-          dismissOnboarding(false);
+        onStartNew={(dontShowAgain) => {
+          dismissOnboarding(dontShowAgain);
           requestWorkspaceIntent("new");
         }}
-        onImport={() => {
-          dismissOnboarding(false);
+        onImport={(dontShowAgain) => {
+          dismissOnboarding(dontShowAgain);
           requestWorkspaceIntent("import");
         }}
-        onOpenQuestionBank={() => {
-          dismissOnboarding(false);
+        onOpenQuestionBank={(dontShowAgain) => {
+          dismissOnboarding(dontShowAgain);
           void appNavigationController.openQuestionBank();
         }}
       />

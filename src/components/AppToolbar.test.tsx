@@ -10,7 +10,6 @@ describe("AppToolbar", () => {
     const setDifficultyScoreFilter = vi.fn();
     const setListFilter = vi.fn();
     const startReview = vi.fn();
-    const onOpenSettings = vi.fn();
 
     render(
       <AppToolbar
@@ -27,7 +26,6 @@ describe("AppToolbar", () => {
         setListFilter={setListFilter}
         todayReviewCount={2}
         startReview={startReview}
-        onOpenSettings={onOpenSettings}
       />,
     );
 
@@ -50,7 +48,6 @@ describe("AppToolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "적용" }));
     fireEvent.click(screen.getByRole("button", { name: "복습 메뉴" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "중요 문제 복습" }));
-    fireEvent.click(screen.getByRole("button", { name: /설정/ }));
 
     expect(setSearch).toHaveBeenCalledWith("함수");
     expect(setSortKey).toHaveBeenCalledWith("title-asc");
@@ -58,6 +55,5 @@ describe("AppToolbar", () => {
     expect(setDifficultyScoreFilter).toHaveBeenCalledWith("very-hard");
     expect(setListFilter).toHaveBeenCalledWith("pending");
     expect(startReview).toHaveBeenCalledWith("important");
-    expect(onOpenSettings).toHaveBeenCalled();
   });
 });

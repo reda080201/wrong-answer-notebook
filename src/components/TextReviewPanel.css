@@ -99,7 +99,7 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .text-review-panel--structured { width: calc(100vw - 1rem); height: calc(100vh - 1rem); }
   .text-review-structured-layout,
   .text-review-structured-layout.has-source { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; }

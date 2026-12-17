@@ -468,8 +468,10 @@ fn ai_provider_status(app: &tauri::AppHandle) -> AiProviderStatus {
         available,
         message: if available {
             None
+        } else if !config.enabled || matches!(config.provider_type, AiProviderType::Manual) {
+            Some("AI 연결 설정에서 AI 제공자를 선택하고 ‘API 사용’을 켜세요.".into())
         } else {
-            Some("manual provider 대기 상태입니다.".into())
+            Some("AI 대화를 사용하려면 선택한 서비스의 API 키를 설정하세요.".into())
         },
     }
 }

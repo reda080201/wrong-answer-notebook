@@ -1187,7 +1187,7 @@ export default function ImportFromGptModal({
         title={isSolutionMode ? "GPT 해설 빠른 가져오기" : isSupplementalMode ? `${supplementalModeLabel(supplementalMode)} · ${sourceEntry?.title ?? "문제지"}` : "시험지 가져오기"}
         ariaLabel={isSolutionMode ? "GPT 해설 빠른 가져오기" : isSupplementalMode ? "기존 문제지에 추가 자료 연결" : "시험지 가져오기"}
         scrollMode="custom"
-        closeDisabled={saving || aiGenerating}
+        closeDisabled={saving}
         busy={saving || aiGenerating}
         header={<div className="import-modal-header-actions">
             <button type="button" className="btn-secondary btn-sm" onClick={() => setHelpOpen(true)}>

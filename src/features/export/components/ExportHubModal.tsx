@@ -77,12 +77,9 @@ export default function ExportHubModal(props: ExportHubModalProps) {
   const [scope, setScope] = useState<ExportScopeMode>(initialScope ?? (selectedQuestionNumbers.length ? "selected" : "current"));
   const [manualRange, setManualRange] = useState(selectedQuestionNumbers.join(", "));
   const [pngOptions, setPngOptions] = useState<QuestionPngOptions>(DEFAULT_QUESTION_PNG_OPTIONS);
-  const [pngPreviewUrl, setPngPreviewUrl] = useState<string | null>(null);
-  const [pngBlob, setPngBlob] = useState<Blob | null>(null);
+  const [pngPreview, setPngPreview] = useState<{ url: string; blob: Blob; signature: QuestionPngPreviewSignature } | null>(null);
   const [pngError, setPngError] = useState<string | null>(null);
   const [pngBusy, setPngBusy] = useState(false);
-  const [pngFingerprint, setPngFingerprint] = useState<string | null>(null);
-  const [pngPreviewSignature, setPngPreviewSignature] = useState<QuestionPngPreviewSignature | null>(null);
   const scopeResult = useMemo(() => resolveExportQuestionNumbers({ entry, scope, selectedNumbers: selectedQuestionNumbers, currentQuestionNumber, manualInput: manualRange, examSession }), [entry, scope, selectedQuestionNumbers, currentQuestionNumber, manualRange, examSession]);
   const printModel = useMemo(() => buildExamPrintModel({ entry, questionNumbers: scopeResult.questionNumbers, preferences: examPrintPreferences, preset: examPrintPreferences.preset, scope }), [entry, scopeResult.questionNumbers, examPrintPreferences, scope]);
   const resolvedQuestionNumber = normalizeQuestionNumber(currentQuestionNumber ?? scopeResult.questionNumbers[0] ?? "");
@@ -97,17 +94,19 @@ export default function ExportHubModal(props: ExportHubModalProps) {
   const currentSignature: QuestionPngPreviewSignature = useMemo(() => ({ questionNumber: resolvedQuestionNumber, scope: pngOptions.scope, rendererVersion: QUESTION_PNG_RENDERER_VERSION, fingerprint: currentRenderFingerprint }), [currentRenderFingerprint, pngOptions.scope, resolvedQuestionNumber]);
   const currentSignatureRef = useRef(currentSignature);
   useEffect(() => { currentSignatureRef.current = currentSignature; }, [currentSignature]);
-  const signatureMatches = pngPreviewSignature && Object.keys(currentSignature).every((key) => currentSignature[key as keyof QuestionPngPreviewSignature] === pngPreviewSignature[key as keyof QuestionPngPreviewSignature]);
-  if (pngPreviewSignature && !signatureMatches) {
-      setPngPreviewUrl(null);
-      setPngBlob(null);
-      setPngFingerprint(null);
-      setPngPreviewSignature(null);
-  }
+  const matchingPreview = pngPreview && Object.keys(currentSignature).every((key) => currentSignature[key as keyof QuestionPngPreviewSignature] === pngPreview.signature[key as keyof QuestionPngPreviewSignature]) ? pngPreview : null;
+  const pngPreviewUrl = matchingPreview?.url;
+  const pngBlob = matchingPreview?.blob;
+  const pngPreviewSignature = matchingPreview?.signature;
+  const pngFingerprint = pngPreviewSignature?.fingerprint;
 
   const copyText = async (text: string, message: string) => {
-    await navigator.clipboard.writeText(text);
-    onToast?.(message);
+    try {
+      await navigator.clipboard.writeText(text);
+      onToast?.(message);
+    } catch {
+      onToast?.("클립보드에 복사하지 못했습니다. 권한을 확인한 뒤 다시 시도하세요.");
+    }
   };
 
   const exportPlainText = async () => {
@@ -131,11 +130,15 @@ export default function ExportHubModal(props: ExportHubModalProps) {
   const exportQuestionZip = async () => {
     const numbers = scopeResult.questionNumbers.length ? scopeResult.questionNumbers : [currentQuestionNumber ?? ""].filter(Boolean);
     const questions = entryToQuestionExport(entry, numbers, true).questions;
-    const blob = await buildQuestionExportZip({ title: entry.title, subject: entry.subject, questions, options: { includeSourceReferences: true } });
-    downloadBlob(blob, `${entry.title.replace(/[^a-zA-Z0-9가-힣_-]/g, "_")}_문항.zip`);
-    onToast?.("문항 ZIP을 저장했습니다.");
+    try {
+      const blob = await buildQuestionExportZip({ title: entry.title, subject: entry.subject, questions, options: { includeSourceReferences: true } });
+      downloadBlob(blob, `${entry.title.replace(/[^a-zA-Z0-9가-힣_-]/g, "_")}_문항.zip`);
+      onToast?.("문항 ZIP을 저장했습니다.");
+    } catch {
+      onToast?.("문항 ZIP을 만들지 못했습니다. 다시 시도하세요.");
+    }
   };
-  useEffect(() => () => { if (pngPreviewUrl) URL.revokeObjectURL(pngPreviewUrl); }, [pngPreviewUrl]);
+  useEffect(() => () => { if (pngPreview) URL.revokeObjectURL(pngPreview.url); }, [pngPreview]);
   const renderQuestionPng = async () => {
     const number = resolvedQuestionNumber;
     if (!number || !resolvedQuestion) { setPngError("현재 canonical 문항을 찾지 못했습니다."); return; }
@@ -147,10 +150,7 @@ export default function ExportHubModal(props: ExportHubModalProps) {
       const blob = await renderCanonicalQuestionToPng({ question: resolvedQuestion, figures: renderFigures, answer: answer?.answer, explanation: answer?.explanation, resolveImageUrl: getImageUrl }, pngOptions);
       const current = currentSignatureRef.current;
       if (!Object.keys(capturedSignature).every((key) => capturedSignature[key as keyof QuestionPngPreviewSignature] === current[key as keyof QuestionPngPreviewSignature])) return;
-      setPngBlob(blob);
-      setPngFingerprint(capturedSignature.fingerprint);
-      setPngPreviewSignature(capturedSignature);
-      setPngPreviewUrl(URL.createObjectURL(blob));
+      setPngPreview({ blob, signature: capturedSignature, url: URL.createObjectURL(blob) });
     } catch (error) { setPngError(error instanceof Error ? error.message : "문항 PNG를 만들지 못했습니다."); } finally { setPngBusy(false); }
   };
   if (protection.unavailable || protection.sourceIds.has(entry.id)) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">진행 중 실전 시험의 자료는 제출 후 공유·내보내기할 수 있습니다.</p><button type="button" onClick={onClose}>닫기</button></Dialog>;

@@ -1,0 +1,273 @@
+.detail-panel--focus-expanded .detail-scroll {
+  max-width: 900px;
+  padding: 0.55rem 1.25rem 8.5rem;
+}
+
+.detail-panel--focus-expanded .detail-title-block,
+.detail-panel--focus-expanded .detail-question-section > .section-heading {
+  display: none;
+}
+
+.detail-panel--focus-expanded .focused-sheet-nav {
+  top: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  max-width: 900px;
+  margin: 0 auto;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--focus-nav-bg);
+  backdrop-filter: blur(12px);
+}
+
+.detail-panel--focus-expanded .focused-sheet-nav strong {
+  font-size: 1.05rem;
+  color: var(--text);
+}
+
+.focused-sheet-nav--single {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.detail-panel--focus-expanded .focused-question-view {
+  max-width: 860px;
+  gap: 0.75rem;
+}
+
+.wrong-focus-question {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.detail-panel--focus-expanded .wrong-focus-question .structured-question-text {
+  max-width: 860px;
+}
+
+.detail-panel--focus-expanded .focused-passage,
+.detail-panel--focus-expanded .focused-question-card,
+.detail-panel--focus-expanded .focused-image-panel,
+.detail-panel--focus-expanded .focused-answer-card,
+.detail-panel--focus-expanded .focused-empty-panel,
+.detail-panel--focus-expanded .sheet-study-panel {
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+}
+
+.detail-panel--focus-expanded .focused-question-card {
+  padding: 1.65rem 1.85rem;
+  border: 1px solid var(--focus-card-border);
+  background: var(--focus-card-bg);
+}
+
+.detail-panel--focus-expanded .focused-question-body {
+  max-width: 800px;
+  line-height: 1.95;
+}
+
+.detail-panel--focus-expanded.detail-panel--focus-text-normal .focused-question-body,
+.detail-panel--focus-expanded.detail-panel--focus-text-normal .focused-question-choice,
+.detail-panel--focus-expanded.detail-panel--focus-text-normal .focused-passage {
+  font-size: 1.13rem;
+}
+
+.detail-panel--focus-expanded.detail-panel--focus-text-large .focused-question-body,
+.detail-panel--focus-expanded.detail-panel--focus-text-large .focused-question-choice,
+.detail-panel--focus-expanded.detail-panel--focus-text-large .focused-passage {
+  font-size: 1.32rem;
+}
+
+.detail-panel--focus-expanded.detail-panel--focus-text-xlarge .focused-question-body,
+.detail-panel--focus-expanded.detail-panel--focus-text-xlarge .focused-question-choice,
+.detail-panel--focus-expanded.detail-panel--focus-text-xlarge .focused-passage {
+  font-size: 1.48rem;
+}
+
+.detail-panel--focus-expanded .focused-question-choices {
+  gap: 0.35rem;
+}
+
+.detail-panel--focus-expanded .focused-question-choice {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  padding: 0.75rem 0.1rem;
+  line-height: 1.8;
+}
+
+.detail-panel--focus-expanded .focused-choice-marker {
+  margin-top: 0.2rem;
+}
+
+.focus-panel-tabs {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 0.55rem auto 0;
+  padding: 0.35rem;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.focus-panel-tabs button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 700;
+  padding: 0.6rem 0.95rem;
+  cursor: pointer;
+}
+
+.focus-panel-tabs button.active {
+  background: var(--accent);
+  color: var(--accent-on-primary);
+}
+
+.focus-panel-tabs button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.detail-panel--focus-expanded .sheet-study-panel {
+  max-width: 860px;
+  margin: 0 auto;
+  background: white;
+}
+
+.focus-study-hints {
+  display: grid;
+  gap: 0.55rem;
+  max-width: 860px;
+  margin: 0.55rem auto 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.focus-study-hints header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.focus-study-hints header span,
+.focus-study-hint-list span {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.focus-study-hints header strong {
+  color: #1d4ed8;
+  font-size: 0.92rem;
+}
+
+.focus-study-hint-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.45rem;
+}
+
+.focus-study-hint-list p,
+.focus-study-hint-empty {
+  margin: 0;
+  line-height: 1.65;
+}
+
+.focus-study-hint-list p {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-soft);
+}
+
+.focus-floating-controls {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 260;
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.focus-floating-controls button,
+.focus-mini-actions button {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  padding: 0.55rem 0.75rem;
+  cursor: pointer;
+}
+
+.focus-floating-controls button:disabled,
+.focus-mini-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.focus-mini-player {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 210;
+  width: min(380px, calc(100vw - 2rem));
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.focus-mini-main {
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0;
+}
+
+.focus-mini-main strong {
+  font-size: 0.95rem;
+}
+
+.focus-mini-main span {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.focus-mini-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.import-tags-edit {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}

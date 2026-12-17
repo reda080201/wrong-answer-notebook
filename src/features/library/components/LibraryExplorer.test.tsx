@@ -35,6 +35,17 @@ describe("LibraryExplorer", () => {
     expect(handlers.onCreateFolder).toHaveBeenCalledWith("math");
   });
 
+  it("returns to the library when the active folder is removed", () => {
+    const handlers = props();
+    const { rerender } = render(<LibraryExplorer {...handlers} />);
+    fireEvent.click(screen.getByRole("button", { name: "수학 폴더" }));
+    rerender(<LibraryExplorer {...handlers} folders={[]} />);
+    expect(screen.queryByText("단원 탐색으로 돌아가기")).not.toBeInTheDocument();
+    expect(screen.getByText("미분")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "새 폴더" }));
+    expect(handlers.onCreateFolder).toHaveBeenCalledWith(undefined);
+  });
+
   it("renders file mode and persists favorite without opening the entry", async () => {
     const handlers = { ...props(), onUpdateEntries: vi.fn().mockResolvedValue(undefined) };
     render(<LibraryExplorer {...handlers} preferences={{ separateMockExams: false, defaultUnitView: "home", listDensity: "standard", showUserFolders: true, displayMode: "file" }} />);

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppSettings } from "../types";
 import type { SettingsContextValue } from "../contexts/SettingsContext";
 import SettingsModal from "./SettingsModal";
+import { SettingsUpdatesPanel } from "./settings/SettingsOperationalPanels";
 
 const settings: AppSettings = {
   templates: [],
@@ -151,6 +152,30 @@ const mockCtx = {
 } as unknown as SettingsContextValue;
 
 describe("SettingsModal", () => {
+  it("keeps the installed version and update controls in place during a check", () => {
+    const actions = {
+      onCheck: vi.fn(), onInstall: vi.fn(), onRestart: vi.fn(), onOpenRelease: vi.fn(), onPatch: vi.fn(),
+      preferences: settings.updatePreferences,
+    };
+    const { rerender } = render(<SettingsUpdatesPanel {...actions} state={{ status: "up_to_date", currentVersion: "1.0.3", checkedAt: "" }} />);
+    const button = screen.getByRole("button", { name: "업데이트 확인" });
+    fireEvent.click(button);
+
+    rerender(<SettingsUpdatesPanel {...actions} state={{ status: "checking", currentVersion: "1.0.3" }} />);
+    expect(screen.getByText("현재 버전: 1.0.3")).toBeVisible();
+    expect(screen.getByRole("button", { name: "업데이트 확인" })).toBe(button);
+    expect(screen.getByRole("status")).toHaveTextContent("업데이트를 확인하는 중입니다");
+    expect(button.compareDocumentPosition(screen.getByRole("status")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(button);
+    expect(actions.onCheck).toHaveBeenCalledOnce();
+
+    rerender(<SettingsUpdatesPanel {...actions} state={{ status: "error", currentVersion: "1.0.3", code: "check_failed", message: "업데이트 서버에 연결하지 못했습니다." }} />);
+    expect(screen.getByText("현재 버전: 1.0.3")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("업데이트 서버에 연결하지 못했습니다.");
+    fireEvent.click(button);
+    expect(actions.onCheck).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the shared settings layout and explains maintenance effects", () => {
     const runIntegrity = vi.fn().mockResolvedValue(undefined);
     render(<SettingsModal initialTab="data" dataActions={{ integrityReport: null, backup: vi.fn(), restore: vi.fn(), runIntegrity, cleanupOrphans: vi.fn() }} updateActions={{ state: { status: "idle" }, check: vi.fn(), install: vi.fn(), restart: vi.fn(), openReleasePage: vi.fn() }} onClose={vi.fn()} />);

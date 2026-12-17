@@ -51,7 +51,7 @@
 .exam-result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .exam-result-actions button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 @media (max-width: 900px) { .exam-session-body .exam-question-paper { margin-block: 12px; padding: 20px 16px; } .scroll-to-top-button { right: 12px; bottom: 64px; } .scroll-to-top-button--detail { bottom: 12px; } }
-@media (max-width: 760px) { .exam-session-header .exam-header-actions { width: 100%; justify-content: flex-start; } }
+@media (max-width: 768px) { .exam-session-header .exam-header-actions { width: 100%; justify-content: flex-start; } }
 
 .exam-session-view .exam-question-navigation > button,
 .real-exam-session .real-exam-navigation > button,

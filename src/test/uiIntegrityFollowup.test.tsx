@@ -14,6 +14,24 @@ const mocks = vi.hoisted(() => ({ image: vi.fn() }));
 vi.mock("../api", () => ({ getImageUrl: mocks.image }));
 
 describe("UI integrity follow-up", () => {
+  it("resolves simultaneous confirm and prompt requests in order", async () => {
+    const settled = vi.fn();
+    function Consumer() {
+      const { confirm, prompt } = useAppDialog();
+      return <button onClick={() => {
+        void confirm({ title: "첫 요청", message: "내용을 확인하세요." }).then(settled);
+        void prompt({ title: "둘째 요청", message: "이름을 입력하세요.", defaultValue: "초안" }).then(settled);
+      }}>두 창 요청</button>;
+    }
+    render(<AppDialogProvider><Consumer /></AppDialogProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "두 창 요청" }));
+    expect(screen.getByRole("dialog", { name: "첫 요청" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "확인" }));
+    expect(screen.getByRole("textbox", { name: "둘째 요청" })).toHaveValue("초안");
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    await waitFor(() => expect(settled.mock.calls).toEqual([[true], [null]]));
+  });
+
   it("allocates painting and focus order when a pre-mounted dialog actually opens", () => {
     const view = render(<><Dialog open={false} onClose={vi.fn()} title="미리 준비한 창">내용</Dialog><Dialog open onClose={vi.fn()} title="해설"><button>해설 작업</button></Dialog></>);
     view.rerender(<><Dialog open onClose={vi.fn()} title="미리 준비한 창"><button>확대 작업</button></Dialog><Dialog open onClose={vi.fn()} title="해설"><button>해설 작업</button></Dialog></>);

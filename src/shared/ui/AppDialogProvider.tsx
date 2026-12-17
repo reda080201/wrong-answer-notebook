@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Dialog from "./Dialog";
 
 interface ConfirmOptions {
@@ -33,25 +33,45 @@ const AppDialogContext = createContext<AppDialogContextValue>({
 
 export function AppDialogProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<Request | null>(null);
+  const [dialogKey, setDialogKey] = useState(0);
+  const pending = useRef<Request[]>([]);
   const [promptValue, setPromptValue] = useState("");
   const promptInputRef = useRef<HTMLInputElement>(null);
 
+  const showRequest = useCallback((next: Request | null) => {
+    setPromptValue(next?.kind === "prompt" ? next.options.defaultValue ?? "" : "");
+    setRequest(next);
+    if (next) setDialogKey(key => key + 1);
+  }, []);
+
+  const enqueue = useCallback((next: Request) => {
+    pending.current.push(next);
+    if (pending.current.length === 1) showRequest(next);
+  }, [showRequest]);
+
   const close = useCallback((value: boolean | string | null) => {
-    const current = request;
-    setRequest(null);
-    if (!current) return;
+    const current = pending.current[0];
+    if (!current || current !== request) return;
+    pending.current.shift();
+    showRequest(pending.current[0] ?? null);
     if (current.kind === "confirm" && typeof value === "boolean") current.resolve(value);
     if (current.kind === "prompt" && (typeof value === "string" || value === null)) current.resolve(value);
-  }, [request]);
+  }, [request, showRequest]);
 
   const confirm = useCallback((options: ConfirmOptions) => new Promise<boolean>((resolve) => {
-    setRequest({ kind: "confirm", options, resolve });
-  }), []);
+    enqueue({ kind: "confirm", options, resolve });
+  }), [enqueue]);
 
   const prompt = useCallback((options: PromptOptions) => new Promise<string | null>((resolve) => {
-    setPromptValue(options.defaultValue ?? "");
-    setRequest({ kind: "prompt", options, resolve });
-  }), []);
+    enqueue({ kind: "prompt", options, resolve });
+  }), [enqueue]);
+
+  useEffect(() => () => {
+    for (const request of pending.current.splice(0)) {
+      if (request.kind === "confirm") request.resolve(false);
+      else request.resolve(null);
+    }
+  }, []);
 
   const value = useMemo(() => ({ confirm, prompt }), [confirm, prompt]);
   const title = request?.options.title ?? (request?.kind === "prompt" ? "입력" : "확인");
@@ -61,6 +81,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
       {children}
       {request && (
         <Dialog
+          key={dialogKey}
           open
           onClose={() => close(request.kind === "confirm" ? false : null)}
           title={title}

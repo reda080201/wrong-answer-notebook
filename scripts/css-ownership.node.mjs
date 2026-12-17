@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -7,14 +7,16 @@ import test from "node:test";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src", "styles");
 const read = (relativePath) => readFile(resolve(root, relativePath), "utf8");
 
-test("migrated entry and toolbar selectors stay out of legacy CSS", async () => {
-  const legacy = (await Promise.all([
-    read("legacy/00-app-styles.css"),
-    read("legacy/07-app-styles.css"),
-    read("legacy/10-app-styles.css"),
-  ])).join("\n");
-  assert.doesNotMatch(legacy, /\.entry-card(?:[\s:{>])/);
-  assert.doesNotMatch(legacy, /\.detail-toolbar(?:[\s:{>_-])/);
+const listSurfaces = async () => (await readdir(resolve(root, "surfaces"))).filter(path => path.endsWith(".css"));
+const readSurfaces = async () => (await Promise.all((await listSurfaces()).map(path => read(`surfaces/${path}`)))).join("\n");
+
+test("feature styles are loaded once and do not redefine entry and toolbar selectors", async () => {
+  const [imports, files, surfaces] = await Promise.all([read("../App.css"), listSurfaces(), readSurfaces()]);
+  assert.doesNotMatch(imports, /styles\/legacy\//);
+  const loaded = [...imports.matchAll(/"\.\/styles\/surfaces\/([^"]+)"/g)].map(match => match[1]).sort();
+  assert.deepEqual(loaded, files.sort());
+  assert.doesNotMatch(surfaces, /\.entry-card(?:[\s:{>])/);
+  assert.doesNotMatch(surfaces, /\.detail-toolbar(?:[\s:{>_-])/);
 });
 
 test("current feature layers own the migrated selectors", async () => {
@@ -26,13 +28,17 @@ test("current feature layers own the migrated selectors", async () => {
 
 test("shell geometry has one owner and the documented breakpoint contract", async () => {
   const foundation = await read("ui-foundation.css");
-  const legacy = (await Promise.all([
-    read("legacy/00-app-styles.css"),
-    read("legacy/03-app-styles.css"),
-    read("legacy/07-app-styles.css"),
-    read("legacy/10-app-styles.css"),
-  ])).join("\n");
+  const surfaces = await readSurfaces();
   assert.equal((foundation.match(/\.app-sidebar\s*\{/g) ?? []).length, 1);
-  assert.doesNotMatch(legacy, /\.app-sidebar\s*\{/);
+  assert.doesNotMatch(surfaces, /\.app-sidebar\s*\{/);
   assert.doesNotMatch(foundation, /@media\s*\([^)]*(?:960|820|760|720|680)px/);
+});
+
+test("shared colors have one theme source and the reset stays in the base layer", async () => {
+  const [index, tokens, base] = await Promise.all([read("../index.css"), read("tokens.css"), read("base.css")]);
+  assert.doesNotMatch(index, /\[data-theme/);
+  assert.match(tokens, /--surface:\s*var\(--surface-primary\)/);
+  assert.match(tokens, /--text:\s*var\(--ink-primary\)/);
+  assert.match(tokens, /--accent:\s*var\(--accent-primary\)/);
+  assert.match(base, /@layer base\s*\{\s*\*, \*::before, \*::after/);
 });

@@ -1,3 +1,4 @@
+import { ImagePlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getImageUrl, pickImages, saveImageFiles } from "../api";
 
@@ -72,7 +73,7 @@ export default function ImageField({
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
       >
-        📷 이미지 추가 · 드래그 앤 드롭
+        <ImagePlus size={16} aria-hidden="true" /> 이미지 추가 · 드래그 앤 드롭
       </button>
       {uploadError && (
         <p className="image-field-error" role="alert">

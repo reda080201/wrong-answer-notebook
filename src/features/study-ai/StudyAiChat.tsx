@@ -519,7 +519,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     const prompts = materialCount
         ? ["첫 단계의 힌트만 줘", "이 문제에 필요한 개념을 설명해 줘"]
         : ["오답을 복습하는 방법을 알려 줘", "일차함수의 기울기를 예시로 설명해 줘"];
-    const panel = open && (!canRead ? <aside ref={panelRef} tabIndex={-1} role="dialog" aria-label="AI 학습 대화" aria-modal={compact} className="study-ai-panel">
+    const panel = open && (!canRead ? <aside ref={panelRef} tabIndex={-1} role="dialog" aria-label="AI 학습 대화" aria-modal={compact} className="study-ai-panel" onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.stopPropagation(); close(); } }}>
         <p role="status">{!gateResult ? "시험 기록을 확인하는 중…" : gateResult.blocked ? "실전 시험을 마친 뒤 대화를 열 수 있습니다." : "시험 기록을 확인하지 못했습니다."}</p>
         {gateResult && <button type="button" onClick={() => setOpenAttempt(value => value + 1)}>다시 확인</button>}
         <button type="button" onClick={close}>닫기</button>

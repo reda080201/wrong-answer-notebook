@@ -1,0 +1,257 @@
+.solution-book-list {
+  display: grid;
+  gap: 18px;
+}
+
+.solution-book-card {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.solution-book-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #1d4ed8;
+  font-weight: 900;
+}
+
+.solution-book-row {
+  display: grid;
+  grid-template-columns: 128px 1fr;
+  gap: 18px;
+  padding: 12px 0;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.solution-book-row:last-child {
+  border-bottom: 0;
+}
+
+.solution-book-label {
+  color: #475569;
+  font-size: 0.84rem;
+  font-weight: 900;
+}
+
+.solution-book-content {
+  min-width: 0;
+  line-height: 1.8;
+}
+
+.solution-book-row--muted {
+  background: #fbfdff;
+}
+
+.solution-concepts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.solution-concepts button {
+  padding: 4px 8px;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.solution-steps,
+.solution-points {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.solution-steps li,
+.solution-points li {
+  margin: 0.35rem 0;
+}
+
+.solution-empty,
+.solution-empty-panel {
+  color: var(--text-muted);
+}
+
+.solution-explanation-parts {
+  display: grid;
+  gap: 14px;
+}
+
+.study-analysis {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.study-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.study-analysis-card {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.study-analysis-card--wide {
+  grid-column: 1 / -1;
+}
+
+.study-analysis-card h4 {
+  margin: 0 0 12px;
+  color: var(--text);
+}
+
+.study-analysis-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.study-analysis-stats div {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.study-analysis-stats dt {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.study-analysis-stats dd {
+  margin: 3px 0 0;
+  font-weight: 900;
+}
+
+.study-analysis-danger {
+  color: #b42318;
+  font-weight: 800;
+}
+
+.study-analysis-empty {
+  color: var(--text-muted);
+}
+
+.study-analysis-list,
+.study-review-history {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.study-cause-list {
+  display: grid;
+  gap: 10px;
+}
+
+.study-cause {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border-left: 4px solid #94a3b8;
+  border-radius: 6px;
+  background: var(--surface-soft);
+}
+
+.study-cause--high {
+  border-left-color: #dc2626;
+}
+
+.study-cause--low {
+  border-left-color: #16a34a;
+}
+
+.study-cause p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.study-analysis-note,
+.study-analysis-strategy {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.study-review-history li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 7px 0;
+}
+
+@media (max-width: 768px) {
+  .study-paper,
+  .solution-book,
+  .study-analysis {
+    padding: 12px;
+  }
+
+  .study-paper-sheet,
+  .solution-book {
+    padding: 16px;
+  }
+
+  .study-paper-cover,
+  .solution-book-cover,
+  .study-analysis-cover {
+    flex-direction: column;
+  }
+
+  .solution-book-row,
+  .study-analysis-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .solution-book-label {
+    padding-bottom: 4px;
+    border-bottom: 1px solid #eef2f7;
+  }
+
+  .study-paper .question-choices {
+    grid-template-columns: 1fr;
+    margin-inline: 14px;
+  }
+
+  .study-paper .question-body {
+    padding-inline: 14px;
+  }
+}
+
+.study-mode-tabs {
+  padding: 2px;
+  border-color: var(--paper-border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  box-shadow: none;
+}
+
+.study-mode-tabs button {
+  min-width: auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.study-mode-tabs button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}

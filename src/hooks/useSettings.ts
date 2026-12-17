@@ -18,6 +18,7 @@ import { useSerialTaskQueue } from "./useSerialTaskQueue";
 
 export function useSettings() {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsSaveState, setSettingsSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const settingsRef = useRef(settings);
@@ -60,6 +61,7 @@ export function useSettings() {
     pendingRecipesRef.current.clear();
     settingsRef.current = result.settings;
     setSettings(result.settings);
+    setSettingsLoaded(true);
     setSettingsError(null);
     loadedRef.current = true;
     return true;
@@ -325,6 +327,7 @@ export function useSettings() {
   return useMemo(() => ({
     settings,
     settingsError,
+    settingsLoaded,
     settingsSaveState,
     setSettings: updateSettings,
     patchSettings,
@@ -351,6 +354,7 @@ export function useSettings() {
   }), [
     settings,
     settingsError,
+    settingsLoaded,
     settingsSaveState,
     updateSettings,
     patchSettings,

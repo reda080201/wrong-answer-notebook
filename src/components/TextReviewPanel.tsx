@@ -59,6 +59,7 @@ export default function TextReviewPanel({
   );
   const [text, setText] = useState(entry.question);
   const [saving, setSaving] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
   const [selectedQuestionNumber, setSelectedQuestionNumber] = useState(
@@ -246,8 +247,10 @@ export default function TextReviewPanel({
     ].join("\n");
     try {
       await navigator.clipboard.writeText(body);
-      setError("GPT 교정용 텍스트를 복사했습니다.");
+      setError(null);
+      setCopyStatus("GPT 교정용 텍스트를 복사했습니다.");
     } catch {
+      setCopyStatus(null);
       setError("클립보드 복사에 실패했습니다.");
     }
   };
@@ -364,7 +367,7 @@ export default function TextReviewPanel({
             <section className="text-review-editor" aria-label="문제 텍스트 수정">
               <h3>문제 본문 편집</h3>
               <textarea ref={textareaRef} id="text-review-question" value={text} onChange={(event) => setText(event.target.value)} aria-label="검수할 문제 텍스트" />
-              {error && <div className="form-error">{error}</div>}
+              {error ? <div className="form-error" role="alert">{error}</div> : copyStatus && <p role="status">{copyStatus}</p>}
             </section>
 
           <aside className="text-review-segments" aria-label="의심 구간 목록">

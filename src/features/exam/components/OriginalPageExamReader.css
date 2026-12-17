@@ -30,7 +30,7 @@
 .original-page-no-selection { display: grid; align-content: center; justify-items: center; gap: 8px; width: 100%; min-height: 180px; color: var(--text-muted); text-align: center; }
 .original-page-no-selection h3, .original-page-no-selection p { margin: 0; }
 .original-page-no-selection h3 { color: var(--text); }
-@media (max-width: 720px) { .original-page-toolbar { justify-content: flex-start; } .original-page-toolbar strong { flex: 1; } .original-page-toolbar__separator { display: none; } }
+@media (max-width: 768px) { .original-page-toolbar { justify-content: flex-start; } .original-page-toolbar strong { flex: 1; } .original-page-toolbar__separator { display: none; } }
 
 .original-page-settings { min-height: 0; max-height: min(35dvh, 260px); overflow: auto; border-bottom: 1px solid var(--border); }
 .original-page-settings[hidden] { display: none; }

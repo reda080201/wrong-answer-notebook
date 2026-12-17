@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import type { AppSettings } from "../../../types";
 import type { AppUpdateState, AvailableUpdate } from "../model/appUpdate";
@@ -7,9 +7,19 @@ import { sanitizeReleaseNotes } from "../services/updateNotes";
 
 export function useAppUpdater(settings: AppSettings, patchSettings: (patch: Partial<AppSettings>) => Promise<void>, beforeInstall?: (update: AvailableUpdate) => Promise<boolean>) {
   const [state, setState] = useState<AppUpdateState>({ status: "idle" });
+  const [installedVersion, setInstalledVersion] = useState<string>();
   const updateRef = useRef<AvailableUpdate | null>(null);
   const checkingRef = useRef(false);
   const installingRef = useRef(false);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    void tauriUpdater.getCurrentVersion().then(version => {
+      if (active) setInstalledVersion(version);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
 
   const checkForUpdate = useCallback(async (options?: { ignoreSkipped?: boolean }) => {
     if (checkingRef.current) return state;
@@ -21,7 +31,8 @@ export function useAppUpdater(settings: AppSettings, patchSettings: (patch: Part
         setState({ status: "offline", message: "자동 업데이트는 설치된 데스크톱 앱에서 사용할 수 있습니다.", checkedAt: now });
         return { status: "offline" } as const;
       }
-      const currentVersion = await tauriUpdater.getCurrentVersion();
+      const currentVersion = installedVersion ?? await tauriUpdater.getCurrentVersion();
+      setInstalledVersion(currentVersion);
       const update = await tauriUpdater.check();
       await patchSettings({ updatePreferences: { ...settings.updatePreferences, lastCheckedAt: now } });
       if (!update) { setState({ status: "up_to_date", currentVersion, checkedAt: now }); return { status: "up_to_date" } as const; }
@@ -35,7 +46,7 @@ export function useAppUpdater(settings: AppSettings, patchSettings: (patch: Part
       setState({ status: "error", code, message: updaterErrorMessage(code) });
       return { status: "error", code } as const;
     } finally { checkingRef.current = false; }
-  }, [patchSettings, settings, state]);
+  }, [installedVersion, patchSettings, settings, state]);
 
   const installUpdate = useCallback(async () => {
     const update = updateRef.current;
@@ -74,5 +85,8 @@ export function useAppUpdater(settings: AppSettings, patchSettings: (patch: Part
     schedule(UPDATE_STARTUP_DELAY_MS);
     return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); };
   }, [checkForUpdate, settings.updatePreferences]);
-  return { state, checkForUpdate, installUpdate, restart };
+  const displayState = useMemo<AppUpdateState>(() => installedVersion && !state.currentVersion
+    ? { ...state, currentVersion: installedVersion }
+    : state, [installedVersion, state]);
+  return { state: displayState, checkForUpdate, installUpdate, restart };
 }
