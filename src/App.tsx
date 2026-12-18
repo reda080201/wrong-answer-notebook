@@ -55,22 +55,26 @@ import { getEntryQuestions, renderStructuredQuestionsCompatibilityText } from ".
 import { useUiShellPreferences } from "./hooks/useUiShellPreferences";
 import { useAppModalController } from "./hooks/useAppModalController";
 import { getRemainingExamSeconds } from "./features/exam/services/realExam";
-import { getStorageBackendKind } from "./services/storageBackend";
 import { useNotebookBrowse } from "./hooks/useNotebookBrowse";
 import { useLibraryFolderActions } from "./features/library/hooks/useLibraryFolderActions";
 import { useReviewSessions } from "./hooks/useReviewSessions";
 import { canResumeReviewSession } from "./features/review/storage/reviewSessionIdentity";
-import { useNavigationHistory, type NavigationDestination } from "./hooks/useNavigationHistory";
+import { useNavigationHistory } from "./hooks/useNavigationHistory";
+import { useNotebookWorkspace } from "./hooks/useNotebookWorkspace";
 import { usePendingDeletionCoordinator } from "./hooks/usePendingDeletionCoordinator";
 import Snackbar from "./shared/ui/Snackbar";
 import { prefersCompactExamLayout } from "./features/exam/services/examLayout";
 import OnboardingTour from "./shared/ui/OnboardingTour";
 import CommandPalette, { type AppCommand } from "./shared/ui/CommandPalette";
-import { NotificationProvider, NotificationRegion } from "./shared/ui/NotificationProvider";
+import { NotificationProvider, NotificationRegion, useNotification } from "./shared/ui/NotificationProvider";
 import { useKnowledgeGraph } from "./hooks/useKnowledgeGraph";
 import { canReconcileKnowledgeGraph } from "./utils/knowledgeGraphReconciliationGate";
 
-const SettingsModal = deferDialog(() => import("./components/SettingsModal"), "설정");
+const SettingsModal = deferDialog(() => import("./components/SettingsModal"), "설정", {
+  className: "settings-modal settings-modal--loading",
+  size: "xl",
+  scrollMode: "custom",
+});
 const ExamSessionOverlay = lazy(() => import("./components/ExamSessionOverlay"));
 const GeneratedExamsDialog = deferDialog(() => import("./features/exam-builder/components/GeneratedExamsDialog"), "생성한 모의고사");
 const NotebookKnowledgeWorkspace = lazy(() => import("./components/NotebookKnowledgeWorkspace"));
@@ -91,16 +95,19 @@ type WorkspaceIntent = "new" | "import" | "lecture" | "builder" | "generated"
   | { review: "today" | "random" | "difficult" | "important" };
 
 function AppContent() {
+  const { notify } = useNotification();
   useEffect(() => {
     const prune = () => discardExpiredFileUrls();
     document.addEventListener("visibilitychange", prune);
     return () => document.removeEventListener("visibilitychange", prune);
   }, []);
-  const [destination, setDestination] = useState<NavigationDestination>("section");
+  const {
+    storageBackendKind, destination, changeDestination, readerEntryId, setReaderEntryId,
+    workspaceRequested, examDataRequested, setExamDataRequested, activateWorkspace, activateExamWorkspace,
+  } = useNotebookWorkspace();
   const showLearningHub = destination === "learning_hub";
   const showQuestionBank = destination === "question_bank";
   const showLibraryExplorer = destination === "library";
-  const storageBackendKind = getStorageBackendKind();
   const [generatedSessionScope, setGeneratedSessionScope] = useState<string | null>(null);
   const [generatedStart, setGeneratedStart] = useState<{
     exam: GeneratedExam;
@@ -111,26 +118,8 @@ function AppContent() {
   const [resumeScopeId, setResumeScopeId] = useState<string | null>(null);
   const scopedWork = useScopedNotebookWork();
   const [sqlQuestionCounts, setSqlQuestionCounts] = useState<Record<string, number>>({});
-  const [readerEntryId, setReaderEntryId] = useState<string | null>(null);
   const sqlQuestionBank = showQuestionBank && storageBackendKind === "tauri";
-  const [workspaceRequested, setWorkspaceRequested] = useState(storageBackendKind !== "tauri");
-  const [examDataRequested, setExamDataRequested] = useState(storageBackendKind !== "tauri");
   const [workspaceIntent, setWorkspaceIntent] = useState<WorkspaceIntent | null>(null);
-  const activateWorkspace = useCallback(() => setWorkspaceRequested(true), []);
-  const activateExamWorkspace = useCallback(() => {
-    activateWorkspace();
-    setExamDataRequested(true);
-  }, [activateWorkspace]);
-  const changeDestination: typeof setDestination = useCallback((next) => {
-    if ((next === "question_bank" || next === "learning_hub") && storageBackendKind === "tauri") {
-      // The SQL bank owns its filters and bounded review selection.
-    } else {
-      if (typeof next !== "string" || next !== "section") activateWorkspace();
-      if (next === "question_bank" || next === "learning_hub") setExamDataRequested(true);
-    }
-    if (next !== "section") setReaderEntryId(null);
-    setDestination(next);
-  }, [activateWorkspace, storageBackendKind]);
   const browsing = !workspaceRequested && destination === "section";
   const knowledgeGraph = useKnowledgeGraph(workspaceRequested || showLearningHub);
   const { confirm, prompt } = useAppDialog();
@@ -420,7 +409,7 @@ function AppContent() {
   const selectWorkspaceEntry: typeof setSelectedId = useCallback((next) => {
     if (next !== null && workspaceRequested) setExamDataRequested(true);
     setSelectedId(next);
-  }, [setSelectedId, workspaceRequested]);
+  }, [setExamDataRequested, setSelectedId, workspaceRequested]);
   const activateForFilter = () => {
     if (selectedId) activateExamWorkspace();
     else activateWorkspace();
@@ -632,7 +621,7 @@ function AppContent() {
     }
     setWorkspaceIntent(intent);
     activateWorkspace();
-  }, [activateWorkspace, confirm, entriesInitialLoadStatus, runWorkspaceIntent, selectedId, startScopedReview, storageBackendKind, subjectFilter, workspaceRequested]);
+  }, [activateWorkspace, confirm, entriesInitialLoadStatus, runWorkspaceIntent, selectedId, setExamDataRequested, startScopedReview, storageBackendKind, subjectFilter, workspaceRequested]);
   useEffect(() => {
     if (!workspaceIntent || entriesInitialLoadStatus !== "ready") return;
     const timer = window.setTimeout(() => {
@@ -705,7 +694,17 @@ function AppContent() {
     runMaintenanceOperation,
   });
 
+  const settingsOpener = useRef<HTMLElement | null>(null);
+  const getSettingsReturnTarget = useCallback(() => {
+    return settingsOpener.current?.isConnected
+      ? settingsOpener.current
+      : document.querySelector<HTMLElement>(".sidebar-settings");
+  }, []);
   const openSettings = useCallback((tab?: SettingsTab) => {
+    const target = document.activeElement;
+    if (target instanceof HTMLElement && !target.closest(".settings-modal")) {
+      settingsOpener.current = target === document.body ? null : target;
+    }
     setSettingsInitialTab(tab);
     setShowSettings(true);
   }, [setSettingsInitialTab, setShowSettings]);
@@ -1365,7 +1364,10 @@ function AppContent() {
       <AppModals
         modalController={modalController}
         workspaceActions={{ registerDraftFlush: registerWorkspaceDraftFlush }}
-        form={{ transitionRef: entryTransition, show: actions.showForm, editingEntry: actions.editingEntry, handleSave: actions.handleSave, close: actions.closeForm, activeSection, prefilledTitle: actions.prefilledTitle, importedInitialData: actions.importedInitialData }}
+        form={{ transitionRef: entryTransition, show: actions.showForm, editingEntry: actions.editingEntry, handleSave: async (data, removedImages) => {
+          await actions.handleSave(data, removedImages);
+          notify({ message: "자료를 저장했습니다.", tone: "success" });
+        }, close: actions.closeForm, activeSection, prefilledTitle: actions.prefilledTitle, importedInitialData: actions.importedInitialData }}
         settings={{ value: settings, saveTemplate: actions.saveTemplate, aiProviderStatus, setLastImportTemplate, savePromptTemplate: actions.savePromptTemplate, open: openSettings }}
         importFlow={{ show: actions.showImportModal, mode: actions.importMode, solutionSourceEntry: actions.solutionSourceEntry, fallbackSubject: actions.importFallbackSubject, close: actions.closeImportModal, apply: actions.handleImportApply, applyEntries: actions.handleImportedEntriesApply, cancelPending: cancelUncommittedImport }}
         learningImport={{ show: actions.showLearningImportModal, setShow: actions.setShowLearningImportModal, apply: actions.handleLearningImportApply }}
@@ -1460,6 +1462,7 @@ function AppContent() {
       {showSettings && (
         <SettingsModal
           initialTab={settingsInitialTab}
+          returnFocusFallback={getSettingsReturnTarget}
           dataActions={{
             integrityReport: actions.integrityReport,
             backup: actions.handleBackup,

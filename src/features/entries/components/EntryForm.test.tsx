@@ -39,10 +39,15 @@ describe("EntryForm", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
 
+    const title = screen.getByLabelText("제목");
     expect(screen.getByRole("alert")).toHaveTextContent("제목, 문제, 이미지 또는 학습 내용");
+    expect(title).toHaveAttribute("aria-invalid", "true");
+    expect(title).toHaveAccessibleDescription(/제목, 문제, 이미지 또는 학습 내용/);
+    expect(title).toHaveFocus();
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("제목"), { target: { value: "입력한 제목" } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(title).not.toHaveAttribute("aria-invalid");
   });
 
   it("recognizes a lecture with learning blocks as editable content", async () => {

@@ -1,9 +1,9 @@
 .app-shell { display: grid; grid-template-columns: auto minmax(0, 1fr); width: 100%; height: 100dvh; min-width: 0; min-height: 0; overflow: hidden; }
 .app-main, .main, .content, .detail, .detail-content, .detail-panel { min-width: 0; min-height: 0; }
 .app-shell > .main, .app-shell .content, .app-shell .detail-panel, .app-shell .entry-list { min-width: 0; }
-.app-sidebar { position: relative; display: flex; --sidebar-rendered-width: var(--sidebar-width); width: var(--sidebar-rendered-width); min-width: var(--sidebar-rendered-width); height: 100dvh; min-height: 0; flex-direction: column; padding: 16px; overflow: hidden; transition: width 160ms ease, min-width 160ms ease, padding 160ms ease; }
+.app-sidebar { position: relative; display: flex; --sidebar-rendered-width: var(--sidebar-width); width: var(--sidebar-rendered-width); min-width: var(--sidebar-rendered-width); height: 100dvh; min-height: 0; flex-direction: column; padding: 16px; overflow: hidden; transition: width var(--motion-standard) ease, min-width var(--motion-standard) ease, padding var(--motion-standard) ease; }
 .app-sidebar--collapsed { --sidebar-rendered-width: var(--sidebar-width-collapsed); padding: 12px 8px; }
-.app-sidebar-backdrop { position: fixed; inset: 0; z-index: 59; border: 0; border-radius: 0; background: rgb(0 0 0 / 30%); cursor: pointer; }
+.app-sidebar-backdrop { position: fixed; inset: 0; z-index: var(--z-sidebar-backdrop); border: 0; border-radius: 0; background: rgb(0 0 0 / 30%); cursor: pointer; }
 .app-sidebar .logo { min-height: 40px; margin-bottom: 16px; }
 .app-sidebar-collapse { margin-left: auto; flex: 0 0 auto; }
 .app-sidebar--collapsed .logo { flex-direction: column; gap: 8px; }
@@ -11,7 +11,7 @@
 .app-sidebar .section-tab-btn { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 8px 10px; font-size: var(--text-ui); }
 .app-sidebar--collapsed .section-tab-btn { justify-content: center; width: 100%; padding: 8px; }
 .app-sidebar--collapsed .sidebar-footer { border-top: 0; }
-.app-sidebar:has(.sidebar-create-menu [aria-expanded="true"]) { overflow: visible; z-index: 60; }
+.app-sidebar:has(.sidebar-create-menu [aria-expanded="true"]) { overflow: visible; z-index: var(--z-sidebar); }
 .sidebar-create-menu { position: relative; }
 .sidebar-create-menu > .btn-icon,
 .app-sidebar .sidebar-settings {
@@ -64,6 +64,16 @@
 .ui-button--primary:enabled:hover { background: var(--action-hover); }
 .ui-icon-button { display: inline-grid; width: 36px; height: var(--control-height); min-width: 36px; place-items: center; }
 .ui-icon-button--compact { width: 32px; height: 32px; min-width: 32px; }
+@media (pointer: coarse) {
+  .ui-icon-button, .app-sidebar-collapse {
+    min-width: var(--control-height-touch);
+    min-height: var(--control-height-touch);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar { transition: none; }
+}
 .ui-surface { min-width: 0; border: 1px solid var(--border); background: var(--surface); }
 .ui-surface--panel { padding: 16px; }
 .ui-toolbar { display: flex; min-width: 0; align-items: center; gap: 8px; }
@@ -93,6 +103,7 @@
 
 .form-field textarea { min-height: 80px; resize: vertical; }
 :is(.form-field, .settings-modal-panel, .ui-filter-fields) :where(select, textarea, input):disabled { cursor: not-allowed; }
+:is(.form-field, .settings-modal-panel, .ui-filter-fields) :where(input, textarea)[readonly] { background: var(--surface-secondary); }
 :is(.form-field, .settings-modal-panel, .ui-filter-fields) :where(select, textarea, input):where([aria-invalid="true"]) { border-color: var(--danger); }
 :is(.settings-checkbox, .checkbox-field) > :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent-primary); }
 
@@ -129,7 +140,7 @@
 @media (max-width: 768px) {
   .app-shell .toolbar { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   .app-shell .toolbar .search-input { grid-column: 1 / -1; }
-  .app-sidebar:not(.app-sidebar--collapsed) { position: fixed; inset: 0 auto 0 0; z-index: 60; box-shadow: var(--shadow); }
+  .app-sidebar:not(.app-sidebar--collapsed) { position: fixed; inset: 0 auto 0 0; z-index: var(--z-sidebar); box-shadow: var(--shadow); }
   .app-shell:not(.app-shell--sidebar-collapsed) { grid-template-columns: minmax(0, 1fr); }
   .entry-list { --entry-pane-rendered-width: var(--entry-pane-min-width); }
   .entry-pane-resizer { display: none; }
@@ -255,7 +266,7 @@
 
 .app-snackbar {
   position: fixed;
-  z-index: 1300;
+  z-index: var(--z-snackbar);
   left: 50%;
   bottom: max(20px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
