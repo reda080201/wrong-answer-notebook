@@ -24,10 +24,18 @@ test("300 synthetic entries use batches and native keyboard activation", async (
   await search.fill("");
   await expect(page.locator(".entry-card")).toHaveCount(30);
   const first = page.locator(".entry-card__main").first();
-  await first.focus(); await page.keyboard.press("Enter");
+  await first.focus();
+  await page.keyboard.press("End");
+  await expect(page.locator(".entry-card__main").last()).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(first).toHaveAttribute("aria-current", "page");
   const second = page.locator(".entry-card__main").nth(1);
-  await second.focus(); await page.keyboard.press("Space");
+  await first.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("Space");
   await expect(second).toHaveAttribute("aria-current", "page");
   for (const width of [680, 768, 1024, 1100, 1200]) {
     await page.setViewportSize({ width, height: 750 });

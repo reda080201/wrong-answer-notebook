@@ -90,6 +90,12 @@
   white-space: nowrap;
 }
 .toolbar-filter-button[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
+@media (pointer: coarse) {
+  .toolbar-filter-button {
+    min-width: var(--control-height-touch);
+    min-height: var(--control-height-touch);
+  }
+}
 .toolbar-settings-button.btn-icon { min-height: 32px; width: var(--control-height); min-width: var(--control-height); padding: 0; }
 .toolbar-active-chips { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-1); }
 .toolbar-active-chips button { min-height: 28px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: 999px; background: var(--surface-soft); color: var(--text); font-size: 12px; }

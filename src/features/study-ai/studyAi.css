@@ -111,6 +111,7 @@ body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer
 .ai-conversation-management label { display: flex; align-items: center; gap: 6px; }
 .ai-conversation-management p { margin: 4px 0 12px; color: var(--ink-secondary); font-size: var(--text-helper); }
 .ai-messages { padding: 16px; }
+.ai-transcript-content { display: flow-root; }
 .ai-message {
     overflow-wrap: anywhere;
     width: fit-content;

@@ -121,5 +121,17 @@ for (const [width, height, theme] of [[1100, 750, "light"], [390, 640, "dark"]] 
         }
         expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         await panel.screenshot({ path: testInfo.outputPath("chat.png") });
+        if (width === 390) {
+            await log.hover();
+            await page.mouse.wheel(0, -1000);
+            await expect.poll(() => log.evaluate(element => element.scrollTop)).toBe(0);
+            await log.evaluate(async element => {
+                const lastMessage = element.querySelector<HTMLElement>("article:last-child");
+                if (!lastMessage) throw new Error("Expected a transcript to resize");
+                lastMessage.style.paddingBottom = "160px";
+                await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+            });
+            expect(await log.evaluate(element => element.scrollTop)).toBe(0);
+        }
     });
 }

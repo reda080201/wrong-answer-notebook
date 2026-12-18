@@ -1416,6 +1416,8 @@ export default function ImportFromGptModal({
                 <textarea
                   id="gpt-import-text"
                   className="import-textarea"
+                  aria-invalid={Boolean(parsedResult.error && !commitLocked) || undefined}
+                  aria-describedby={parsedResult.error && !commitLocked ? "gpt-import-text-error" : undefined}
                   value={rawText}
                   onChange={(event) => {
                     setHasUnsavedInput(true);
@@ -1639,7 +1641,7 @@ export default function ImportFromGptModal({
                     </button>
                   </div>
               {error && !commitLocked && importInputMode !== "visual" && (
-                <div><OperationError message={error} />
+                <div id={parsedResult.error ? "gpt-import-text-error" : undefined}><OperationError message={error} />
                   {parsedResult.error?.startsWith("JSON 구문") && <Button type="button" onClick={() => setTextFallbackInput(rawText)}>JSON 대신 일반 텍스트로 검토</Button>}
                 </div>
               )}

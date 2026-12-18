@@ -97,9 +97,8 @@ for (const viewport of [
     const initialWidth = (await detail.boundingBox())?.width ?? 0;
 
     await page.getByRole("button", { name: "항목 목록 접기" }).click();
-    const afterEntryCollapse = (await detail.boundingBox())?.width ?? 0;
-    expect(afterEntryCollapse).toBeGreaterThan(initialWidth);
     await expect(page.getByRole("button", { name: "항목 목록 펼치기" })).toBeVisible();
+    await expect.poll(async () => (await detail.boundingBox())?.width ?? 0).toBeGreaterThan(initialWidth);
 
     await page.getByRole("button", { name: "앱 사이드바 접기" }).click();
     await expect(page.getByRole("button", { name: "앱 사이드바 펼치기" })).toBeVisible();

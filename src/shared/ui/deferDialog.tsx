@@ -11,6 +11,7 @@ class DialogModuleLoadError extends Error {
 export function deferDialog<Props extends { onClose: () => void }>(
   load: () => Promise<{ default: ComponentType<Props> }>,
   label: string,
+  placeholderLayout?: Pick<ComponentProps<typeof Dialog>, "className" | "size" | "scrollMode">,
 ) {
   const createView = () => lazy(() => load().catch(cause => { throw new DialogModuleLoadError(cause); }));
   let sharedView = createView();
@@ -30,7 +31,7 @@ export function deferDialog<Props extends { onClose: () => void }>(
     };
 
     private placeholder(failed = false) {
-      return <Dialog open size="sm" title={label} ariaLabel={`${label} 불러오기`} onClose={this.props.onClose}>
+      return <Dialog open size="sm" {...placeholderLayout} title={label} ariaLabel={`${label} 불러오기`} busy={!failed} onClose={this.props.onClose}>
         <p role={failed ? "alert" : "status"}>{failed ? this.state.error?.message : `${label} 화면을 불러오는 중입니다…`}</p>
         {failed && <button type="button" onClick={this.retry}>다시 불러오기</button>}
         <button type="button" onClick={this.props.onClose}>닫기</button>

@@ -19,6 +19,7 @@ import { getSheetResourceStatus } from "../features/supplemental-resources/utils
 import { ChevronLeft, ChevronRight, FileText, GripVertical, MoreHorizontal, Plus, Star } from "lucide-react";
 import Dialog from "../shared/ui/Dialog";
 import type { NotebookBrowsePage } from "../services/storageBackend";
+import { getListNavigationIndex } from "../shared/ui/listKeyboardNavigation";
 
 interface EntryListPaneProps {
   viewKey?: string;
@@ -248,7 +249,17 @@ export default function EntryListPane({
     );
   };
   return (
-    <aside className="entry-list" style={{ "--entry-pane-width": `${width}px`, "--entry-pane-min-width": `${ENTRY_PANE_MIN_WIDTH}px` } as CSSProperties} aria-label="항목 목록">
+    <aside className="entry-list" style={{ "--entry-pane-width": `${width}px`, "--entry-pane-min-width": `${ENTRY_PANE_MIN_WIDTH}px` } as CSSProperties} aria-label="항목 목록" onKeyDown={(event) => {
+      if (event.defaultPrevented) return;
+      const selector = ".entry-card__main, .entry-file-row__main, .sheet-group-card-head, .sheet-group-part-chips > button";
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement) || !target.matches(selector)) return;
+      const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(selector));
+      const index = getListNavigationIndex(event, items.indexOf(target), items.length);
+      if (index === undefined) return;
+      event.preventDefault();
+      items[index]?.focus();
+    }}>
       <div className="entry-pane-controls">
         {activeSection === "concept" && entries.some(entry => entry.entryKind === "concept") && <button type="button" className="ui-icon-button" aria-label="새 개념" title="새 개념" onClick={() => setConceptCreateOpen(true)}><Plus size={17} /></button>}
         <button
@@ -312,7 +323,7 @@ export default function EntryListPane({
           <div aria-busy={!catalog.page && !catalog.error || catalog.loadingMore}>
             {catalog.error && <div className="list-empty" role="alert"><p>{catalog.error}</p><button type="button" onClick={catalog.retry}>다시 불러오기</button></div>}
             {!catalog.page && !catalog.error && <div className="list-empty" role="status">자료 목록을 불러오는 중…</div>}
-            {catalog.page?.items.length === 0 && <div className="list-empty">표시할 자료가 없습니다.</div>}
+            {catalog.page?.items.length === 0 && <div className="list-empty" role="status">표시할 자료가 없습니다.</div>}
             {catalog.page && <NotebookCatalogRows key={listKey} items={catalog.page.items} selectedId={selectedId} onSelect={selectEntry} />}
             {catalog.page && catalog.page.items.length < catalog.page.total && <div className="entry-list-pagination">
               <Button type="button" onClick={catalog.onMore} disabled={catalog.loadingMore}>
@@ -323,7 +334,7 @@ export default function EntryListPane({
       ) : loading ? (
         <div className="list-empty" role="status" aria-busy="true">불러오는 중…<div className="entry-list-placeholder" aria-hidden="true" /></div>
       ) : filtered.length === 0 ? (
-        <div className="list-empty">
+        <div className="list-empty" role="status">
           {entries.filter((entry) => entry.entryKind === activeSection).length === 0
             ? `아직 등록된 ${entryKindWithParticle(activeSection, "subject")} 없습니다.`
             : "현재 검색 또는 필터 조건에 맞는 결과가 없습니다."}

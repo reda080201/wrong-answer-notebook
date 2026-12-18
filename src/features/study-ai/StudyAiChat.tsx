@@ -106,6 +106,8 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const followLatest = useRef(true);
     const scroll = useRef<HTMLDivElement>(null);
+    const transcriptContent = useRef<HTMLDivElement>(null);
+    const latestScrollTop = useRef<number | null>(null);
     const [transcriptWindow, setTranscriptWindow] = useState({ id: "", limit: 32 });
     const transcriptAnchor = useRef<{ height: number; top: number } | null>(null);
     const active = store.conversations.find(c => c.id === activeId);
@@ -290,7 +292,11 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         followLatest.current = false;
         setTranscriptWindow({ id: activeId, limit: visibleMessageLimit + MESSAGE_PAGE });
     };
-    useLayoutEffect(() => { followLatest.current = true; transcriptAnchor.current = null; }, [activeId, open]);
+    useLayoutEffect(() => {
+        followLatest.current = true;
+        transcriptAnchor.current = null;
+        latestScrollTop.current = null;
+    }, [activeId, open]);
     useLayoutEffect(() => {
         const list = scroll.current;
         const anchor = transcriptAnchor.current;
@@ -300,9 +306,22 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         }
     }, [visibleMessageLimit]);
     useLayoutEffect(() => {
-        if (open && !materialsOpen && followLatest.current && scroll.current)
-            scroll.current.scrollTo({ top: scroll.current.scrollHeight });
-    }, [open, materialsOpen, active?.messages]);
+        const list = scroll.current;
+        const content = transcriptContent.current;
+        if (!open || materialsOpen || !list || !content) return;
+        const scrollToLatest = () => {
+            if (!followLatest.current) return;
+            list.scrollTop = list.scrollHeight;
+            latestScrollTop.current = list.scrollTop;
+        };
+        scrollToLatest();
+        if (typeof ResizeObserver === "undefined") return;
+        // Lazy math rendering and font loading can change the transcript after React commits.
+        const observer = new ResizeObserver(scrollToLatest);
+        observer.observe(content);
+        observer.observe(list);
+        return () => observer.disconnect();
+    }, [open, materialsOpen, activeId]);
     const publishConversation = (next: AiConversation) => {
         const retained = native ? { ...next, messages: next.messages.slice(-visibleMessageLimit) } : next;
         if (native) rememberUnseen(next.messages.length - retained.messages.length);
@@ -579,8 +598,10 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
     </details>}
     <div className="ai-messages" ref={scroll} role="log" aria-label="대화 메시지" onScroll={event => {
         const list = event.currentTarget;
+        if (followLatest.current && list.scrollTop === latestScrollTop.current) return;
         followLatest.current = list.scrollHeight - list.clientHeight - list.scrollTop < 48;
     }}>
+    <div className="ai-transcript-content" ref={transcriptContent}>
     {loading && <p>대화 불러오는 중…</p>}
     {scopeNotice && <p className="ai-scope-notice" role="status">{scopeNotice}</p>}
     {!loading && loaded && !active?.messages.length && <div className="ai-chat-welcome">
@@ -607,6 +628,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         </article>;
     })}
     {!busy && retryMessage && active && <button type="button" disabled={!connection?.available || connection.pending || scopeBusy || maintenance} onClick={() => void send(retryMessage.text, { conversationId: active.id, contextId: active.contextId, messageId: retryMessage.id })}>마지막 질문 재시도</button>}
+    </div>
     </div>
     <div className="ai-chat-controls">
     {materialsOpen && <div className="ai-inline-actions"><button disabled={busy || maintenance || !currentMaterials.length} onClick={() => run(changeScope([...new Map([...(active?.materials ?? []), ...currentMaterials].map(m => [m.id, m])).values()], active?.sharing ?? DEFAULT_AI_SHARING))}>현재 문항 추가</button><button disabled={busy || maintenance || !selection?.selectedNumbers.length || selection.entryId !== selectedEntryId} onClick={() => run(changeScope([...new Map([...(active?.materials ?? []), ...available.filter(m => m.source.sourceEntryId === selection?.entryId && selection.selectedNumbers.map(normalizeQuestionNumber).includes(normalizeQuestionNumber(m.source.sourceQuestionNumber)))].map(m => [m.id, m])).values()], active?.sharing ?? DEFAULT_AI_SHARING))}>선택 문항 추가</button></div>}
