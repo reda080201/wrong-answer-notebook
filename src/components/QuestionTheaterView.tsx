@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import QuestionMoveStatus from "./QuestionMoveStatus";
 import { getEntryCanonicalAnnotationContext } from "../utils/canonicalAnnotations";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -253,19 +254,19 @@ export default function QuestionTheaterView({
               onChange={(event) => setDraftScore(event.target.value)}
               placeholder="1~100"
             />
-            <button
+            <Button
               type="button"
-              className="btn-secondary"
+
               onClick={() => {
                 onDifficultyScoreChange(normalizeDifficultyScore(draftScore));
                 setScoreEditorOpen(false);
               }}
             >
               저장
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn-secondary"
+
               onClick={() => {
                 onDifficultyScoreChange(undefined);
                 setDraftScore("");
@@ -273,7 +274,7 @@ export default function QuestionTheaterView({
               }}
             >
               자동
-            </button>
+            </Button>
           </div>
         )}
 
@@ -335,13 +336,13 @@ export default function QuestionTheaterView({
               />
               <aside ref={solutionPaneRef} className="question-theater-solution-pane" aria-label="현재 문제 해설">
                 <div className="question-theater-solution-actions">
-                  <button type="button" className="btn-secondary" onClick={onToggleAnswers}>
+                  <Button type="button" onClick={onToggleAnswers}>
                     {hideAnswers ? "정답 보기" : "정답 가리기"}
-                  </button>
+                  </Button>
                   {onOpenGptExport && (
-                    <button type="button" className="btn-secondary" onClick={onOpenGptExport}>
+                    <Button type="button" onClick={onOpenGptExport}>
                       GPT에게 이 문제 보내기
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {answer ? (
@@ -367,9 +368,9 @@ export default function QuestionTheaterView({
         <footer className="question-theater-dock">
           <div className="question-theater-dock__primary">
             <button type="button" onClick={onPrevious} disabled={questionIndex <= 0}>이전</button>
-            <button type="button" className="btn-primary" aria-expanded={solutionOpen} onClick={() => setSolutionOpen((value) => !value)}>
+            <Button type="button" variant="primary" aria-expanded={solutionOpen} onClick={() => setSolutionOpen((value) => !value)}>
               {solutionOpen ? "해설 닫기" : "해설 보기"}
-            </button>
+            </Button>
             <button type="button" onClick={onNext} disabled={questionIndex >= questionCount - 1}>다음</button>
           </div>
           <div className="question-theater-dock__secondary">
@@ -394,7 +395,7 @@ export default function QuestionTheaterView({
         footer={<button type="button" className="ui-button ui-button--primary" onClick={() => setSolutionOpen(false)}>문제로 돌아가기</button>}
       >
         <div className="question-theater-solution-actions">
-          <button type="button" className="btn-secondary" onClick={onToggleAnswers}>{hideAnswers ? "정답 보기" : "정답 가리기"}</button>
+          <Button type="button" onClick={onToggleAnswers}>{hideAnswers ? "정답 보기" : "정답 가리기"}</Button>
         </div>
         {answer ? hideAnswers ? <p>정답과 해설이 가려져 있습니다.</p> : (
           <TheaterSolutionContent answer={answer} conceptContext={conceptContext} onWikiLinkClick={onWikiLinkClick} existingTargets={existingTargets} />

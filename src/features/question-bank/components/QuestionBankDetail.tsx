@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useEffect, useRef, useState } from "react";
 import MathText from "../../../components/MathText";
 import QuestionContentView from "../../../components/QuestionContentView";
@@ -132,11 +133,11 @@ function QuestionBankDetailFields({ item, onClose, onOpenQuestion, onPatchClassi
         <label>출처 유형<select value={sourceType} onChange={(event) => setSourceType(event.target.value as ProblemSourceType)}>{Object.entries(PROBLEM_SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>단원<input value={unit} onChange={(event) => setUnit(event.target.value)} /></label><label>소단원<input value={subunit} onChange={(event) => setSubunit(event.target.value)} /></label><label>개념 (쉼표)<input value={concepts} onChange={(event) => setConcepts(event.target.value)} /></label><label>태그 (쉼표)<input value={tags} onChange={(event) => setTags(event.target.value)} /></label>
         {conflicts.length > 0 && <p role="alert">원본도 변경된 항목: {conflicts.map(key => fieldLabels[key] ?? key).join(", ")}. 입력은 유지했습니다. 저장하면 현재 편집값을 적용합니다.</p>}
-        {saveError && <p className="form-error" role="alert">{saveError}<button type="button" className="btn-secondary" onClick={() => { const failed = failedPatchRef.current; if (failed) void saveClassification(failed); }} disabled={saving || !hasFailedPatch}>다시 저장</button></p>}
-        <button type="button" className="btn-secondary" onClick={() => void saveClassification()} disabled={saving}>{saving ? "저장 중..." : conflicts.length ? "내 편집값으로 저장" : "분류 저장"}</button>
+        {saveError && <p className="form-error" role="alert">{saveError}<Button type="button" onClick={() => { const failed = failedPatchRef.current; if (failed) void saveClassification(failed); }} disabled={saving || !hasFailedPatch}>다시 저장</Button></p>}
+        <Button type="button" onClick={() => void saveClassification()} disabled={saving}>{saving ? "저장 중..." : conflicts.length ? "내 편집값으로 저장" : "분류 저장"}</Button>
         </div>}
       </section>}
-      <footer className="dialog-actions"><button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>닫기</button><button type="button" className="btn-primary" onClick={() => { onOpenQuestion(item); onClose(); }} disabled={saving}>문제 열기</button></footer>
+      <footer className="dialog-actions"><Button type="button" onClick={onClose} disabled={saving}>닫기</Button><Button type="button" variant="primary" onClick={() => { onOpenQuestion(item); onClose(); }} disabled={saving}>문제 열기</Button></footer>
     </div>;
   if (inline) return content ? <aside className="question-bank-inspector" aria-label="문항 검사기">{content}</aside> : null;
   return <Dialog open={Boolean(item)} onClose={onClose} title={item ? `${item.entryTitle} ${item.questionNumber}번` : "문항 상세"} ariaLabel="문제 은행 문항 상세" closeDisabled={saving} busy={saving}>{content}</Dialog>;

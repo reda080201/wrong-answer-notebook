@@ -117,6 +117,34 @@ for (const viewport of [
   });
 }
 
+test("entry pane resize controls match the rendered width across the compact breakpoint", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await seedEntries(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "시험지함" }).click();
+  await page.locator(".entry-card", { hasText: "합성 UI 시험지" }).click();
+  await page.getByRole("button", { name: "항목 목록 접기" }).click();
+  await page.getByRole("button", { name: "항목 목록 펼치기" }).click();
+
+  const pane = page.getByRole("complementary", { name: "항목 목록", exact: true });
+  const handle = page.getByRole("separator", { name: "항목 목록 너비 조절" });
+  const width = async () => Math.round((await pane.boundingBox())?.width ?? 0);
+  await expect(handle).toHaveAttribute("aria-valuenow", "300");
+  await expect.poll(width).toBe(300);
+  await handle.focus();
+  await handle.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", "316");
+  await expect.poll(width).toBe(316);
+
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect(handle).toBeHidden();
+  await expect.poll(width).toBe(240);
+
+  await page.setViewportSize({ width: 769, height: 800 });
+  await expect(handle).toHaveAttribute("aria-valuenow", "316");
+  await expect.poll(width).toBe(316);
+});
+
 test("problem sheet pane auto-collapses transiently and restores only explicit per-sheet choices", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 750 });
   await seedEntries(page);

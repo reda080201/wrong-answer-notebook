@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import type { QuestionBankPreferences, QuestionBankSort, WrongAnswerEntry } from "../../../types";
@@ -76,7 +77,7 @@ export function NotebookEntryReader({ entryId, questionNumber, hideAnswers, onOp
   return <section className="detail-panel notebook-sql-reader" aria-label="자료 상세">
     <header className="notebook-sql-heading">
       <div><p>{entry?.subject}</p><h2>{entry?.title || "자료 상세"}</h2></div>
-      <button type="button" className="btn-secondary" disabled={!entry} onClick={() => onOpenWorkspace(entry)}>풀이·편집 도구 열기</button>
+      <Button type="button" disabled={!entry} onClick={() => onOpenWorkspace(entry)}>풀이·편집 도구 열기</Button>
     </header>
     {error ? <p role="alert">{error}</p> : !entry ? <p role="status">자료를 불러오는 중…</p> : <>
       {questionNumber !== undefined && !target && entry.entryKind === "problem_sheet" ? <p role="status">문항 번호를 확인하려면 풀이·편집 도구를 여세요.</p> : null}
@@ -92,19 +93,19 @@ export function NotebookEntryReader({ entryId, questionNumber, hideAnswers, onOp
       {questions.length === 0 && (questionNumber === undefined || entry.entryKind !== "problem_sheet") && <p className="notebook-sql-plain"><MathText text={entry.question} /></p>}
       <div className="notebook-sql-actions">
         {questionNumber === undefined && questions.length > SHEET_PAGE_SIZE && <>
-          <button type="button" className="btn-secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>이전 문항</button>
+          <Button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>이전 문항</Button>
           <span>{page + 1} / {Math.ceil(questions.length / SHEET_PAGE_SIZE)}</span>
-          <button type="button" className="btn-secondary" disabled={(page + 1) * SHEET_PAGE_SIZE >= questions.length} onClick={() => setPage(page + 1)}>다음 문항</button>
+          <Button type="button" disabled={(page + 1) * SHEET_PAGE_SIZE >= questions.length} onClick={() => setPage(page + 1)}>다음 문항</Button>
         </>}
-        {!hideAnswers && Boolean(entry.answerKey?.length) && <button type="button" className="btn-secondary" aria-expanded={showAnswers} onClick={() => setShowAnswers(!showAnswers)}>정답·해설</button>}
-        {originals.length > 0 && <button type="button" className="btn-secondary" aria-expanded={showOriginal} onClick={() => setShowOriginal(!showOriginal)}>원본 이미지</button>}
+        {!hideAnswers && Boolean(entry.answerKey?.length) && <Button type="button" aria-expanded={showAnswers} onClick={() => setShowAnswers(!showAnswers)}>정답·해설</Button>}
+        {originals.length > 0 && <Button type="button" aria-expanded={showOriginal} onClick={() => setShowOriginal(!showOriginal)}>원본 이미지</Button>}
       </div>
       {showOriginal && activeImage && <>
         <ZoomableImageViewer filenames={[activeImage]} />
         {originals.length > 1 && <nav className="notebook-sql-actions" aria-label="원본 이미지 페이지">
-          <button type="button" className="btn-secondary" disabled={imagePage === 0} onClick={() => setImagePage(imagePage - 1)}>이전 이미지</button>
+          <Button type="button" disabled={imagePage === 0} onClick={() => setImagePage(imagePage - 1)}>이전 이미지</Button>
           <span>{Math.min(imagePage + 1, originals.length)} / {originals.length}</span>
-          <button type="button" className="btn-secondary" disabled={imagePage + 1 >= originals.length} onClick={() => setImagePage(imagePage + 1)}>다음 이미지</button>
+          <Button type="button" disabled={imagePage + 1 >= originals.length} onClick={() => setImagePage(imagePage + 1)}>다음 이미지</Button>
         </nav>}
       </>}
     </>}
@@ -182,11 +183,11 @@ export default function NotebookSqlQuestionBank({ subject, hideAnswers, onReview
   };
   const rowEquals = (a: QuestionRow, b: QuestionRow) => a.entryId === b.entryId && a.number === b.number;
   return <section className="question-bank-view" aria-label="문제 은행">
-    <header className="question-bank-view__header"><h2>문제 은행</h2><button type="button" className="btn-secondary" onClick={() => setDraft({ filters: { ...filters, search: query }, sort })}>고급 필터·복습</button></header>
+    <header className="question-bank-view__header"><h2>문제 은행</h2><Button type="button" onClick={() => setDraft({ filters: { ...filters, search: query }, sort })}>고급 필터·복습</Button></header>
     {draft && <Dialog open title="문제 은행 필터" size="lg" onClose={() => setDraft(undefined)}
       footer={<div className="dialog-actions">
-        <button type="button" className="btn-secondary" onClick={() => setDraft({ filters: DEFAULT_QUESTION_BANK_FILTERS, sort: "updated" })}>초기화</button>
-        <button type="button" className="btn-primary" onClick={applyDraft}>적용</button>
+        <Button type="button" onClick={() => setDraft({ filters: DEFAULT_QUESTION_BANK_FILTERS, sort: "updated" })}>초기화</Button>
+        <Button type="button" variant="primary" onClick={applyDraft}>적용</Button>
       </div>}>
       <label className="question-bank-filter">정렬<select value={draft.sort} onChange={event => setDraft({ ...draft, sort: event.target.value as QuestionBankSort })}>
         {Object.entries(QUESTION_BANK_SORT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -200,24 +201,24 @@ export default function NotebookSqlQuestionBank({ subject, hideAnswers, onReview
     </Dialog>}
     <SearchField value={query} onChange={value => { setQuery(value); setOffset(0); setSelected(undefined); setReviewSelection([]); }} ariaLabel="문제 은행 빠른 검색" placeholder="문제 본문·자료명 검색" />
     {actionError && <p role="alert">{actionError}</p>}
-    {current?.error && <p role="alert">{current.error} <button type="button" className="btn-secondary" onClick={() => setRequestVersion(value => value + 1)}>다시 불러오기</button></p>}
+    {current?.error && <p role="alert">{current.error} <Button type="button" onClick={() => setRequestVersion(value => value + 1)}>다시 불러오기</Button></p>}
     {!current && <p role="status">문항을 불러오는 중…</p>}
     {page?.protected && <p role="status">진행 중인 실전 시험을 제출한 후 검색과 복습을 이용할 수 있습니다.</p>}
     {selected && page && !page.protected ? <>
-      <button type="button" className="btn-secondary" onClick={() => setSelected(undefined)}>검색 결과로 돌아가기</button>
+      <Button type="button" onClick={() => setSelected(undefined)}>검색 결과로 돌아가기</Button>
       <NotebookEntryReader key={JSON.stringify([selected.entryId, selected.number])} entryId={selected.entryId} questionNumber={selected.number} hideAnswers={hideAnswers}
         onOpenWorkspace={entry => { if (entry) onOpenWorkspace(entry, selected.number); }} />
     </> : page && !page.protected && <>
       <p aria-live="polite">문항 {page.total.toLocaleString()}개</p>
       <div className="notebook-sql-actions">
-        <button type="button" className="btn-secondary" disabled={!page.total || actionPending} onClick={() => runAction(async () => {
+        <Button type="button" disabled={!page.total || actionPending} onClick={() => runAction(async () => {
           const groups = parseSearchQuery(query).groups.map(group => group.map(({ value, field }) => ({ value, field })));
           const sample = await invoke<Page>("browse_notebook_questions", { groups, subject, offset: 0, limit: 10, filters: { ...sqlFilters, includeFacets: false, sample: true } });
           if (sample.protected) throw new Error("실전 시험 진행 중에는 복습 문항을 추출할 수 없습니다.");
           setReviewSelection(sample.items);
-        })}>10개 추출</button>
-        <button type="button" className="btn-primary" disabled={!reviewSelection.length || actionPending} onClick={() => runAction(() => onReview(reviewSelection))}>선택한 {reviewSelection.length}개 복습</button>
-        {reviewSelection.length > 0 && <button type="button" className="btn-secondary" onClick={() => setReviewSelection([])}>선택 지우기</button>}
+        })}>10개 추출</Button>
+        <Button type="button" variant="primary" disabled={!reviewSelection.length || actionPending} onClick={() => runAction(() => onReview(reviewSelection))}>선택한 {reviewSelection.length}개 복습</Button>
+        {reviewSelection.length > 0 && <Button type="button" onClick={() => setReviewSelection([])}>선택 지우기</Button>}
       </div>
       <div className="question-bank-list">
         {page.items.map((item, index) => <article key={index} className="question-bank-card">
@@ -231,9 +232,9 @@ export default function NotebookSqlQuestionBank({ subject, hideAnswers, onReview
         </article>)}
       </div>
       <nav className="notebook-sql-actions" aria-label="검색 결과 페이지">
-        <button type="button" className="btn-secondary" disabled={offset === 0} onClick={() => { setExpectedRevision(page.revision); setOffset(Math.max(0, offset - PAGE_SIZE)); }}>이전 페이지</button>
+        <Button type="button" disabled={offset === 0} onClick={() => { setExpectedRevision(page.revision); setOffset(Math.max(0, offset - PAGE_SIZE)); }}>이전 페이지</Button>
         <span>{page.total ? Math.floor(offset / PAGE_SIZE) + 1 : 0} / {Math.ceil(page.total / PAGE_SIZE)}</span>
-        <button type="button" className="btn-secondary" disabled={offset + PAGE_SIZE >= page.total} onClick={() => { setExpectedRevision(page.revision); setOffset(offset + PAGE_SIZE); }}>다음 페이지</button>
+        <Button type="button" disabled={offset + PAGE_SIZE >= page.total} onClick={() => { setExpectedRevision(page.revision); setOffset(offset + PAGE_SIZE); }}>다음 페이지</Button>
       </nav>
     </>}
   </section>;

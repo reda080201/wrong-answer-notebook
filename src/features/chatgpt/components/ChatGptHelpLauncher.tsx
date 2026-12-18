@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useMemo, useState, type RefObject } from "react";
 import type { ChatGptMcpPreferences } from "../../../types";
 import Dialog from "../../../shared/ui/Dialog";
@@ -149,12 +150,12 @@ export default function ChatGptHelpLauncher({
 
   return (
     <div className="chatgpt-help-launcher">
-      {!onOpenChange && <button type="button" className="btn-secondary" onClick={() => setDialogOpen(!dialogOpen)}>{label}</button>}
+      {!onOpenChange && <Button type="button" onClick={() => setDialogOpen(!dialogOpen)}>{label}</Button>}
       <Dialog open={dialogOpen} size="xl" ariaLabel="ChatGPT에서 도움받기" title="ChatGPT에서 도움받기" onClose={closeDialog} header={<button type="button" className="btn-icon" aria-label="ChatGPT 도움 닫기" onClick={closeDialog}>닫기</button>} footer={<div className="chatgpt-help-actions">
-        <button type="button" className="btn-secondary" onClick={() => void copyPrompt()}>질문 복사</button>
-        <button type="button" className="btn-secondary" onClick={() => void handleSendToMcpTunnel()}>MCP 동기화</button>
+        <Button type="button" onClick={() => void copyPrompt()}>질문 복사</Button>
+        <Button type="button" onClick={() => void handleSendToMcpTunnel()}>MCP 동기화</Button>
         <ExternalLinkAction url={CHATGPT_URL} label="ChatGPT 열기" onOpen={openChatGpt} />
-        {onOpenSettings && <button type="button" className="btn-secondary" onClick={onOpenSettings}>연결 설정</button>}
+        {onOpenSettings && <Button type="button" onClick={onOpenSettings}>연결 설정</Button>}
       </div>}>
         <section className="chatgpt-help-panel">
           <p>현재 문항과 선택한 질문을 복사합니다. MCP 동기화와 메시지 전송은 자동으로 하지 않습니다.</p>
@@ -181,7 +182,7 @@ export default function ChatGptHelpLauncher({
           <p className="chatgpt-help-note">ChatGPT의 MCP 기능은 계정, 워크스페이스 및 단계적 출시 상태에 따라 다를 수 있습니다.</p>
         </section>
       </Dialog>
-      <Dialog open={shareConfirmOpen} size="sm" ariaLabel="정답과 해설 공유 확인" title="정답과 해설을 공유할까요?" onClose={() => setShareConfirmOpen(false)} footer={<div className="chatgpt-help-actions"><button type="button" className="btn-secondary" onClick={() => setShareConfirmOpen(false)}>취소</button><button type="button" className="btn-primary" onClick={() => { setShareExistingAnswersAndExplanations(true); setShareConfirmOpen(false); }}>공유 허용</button></div>}>
+      <Dialog open={shareConfirmOpen} size="sm" ariaLabel="정답과 해설 공유 확인" title="정답과 해설을 공유할까요?" onClose={() => setShareConfirmOpen(false)} footer={<div className="chatgpt-help-actions"><Button type="button" onClick={() => setShareConfirmOpen(false)}>취소</Button><Button type="button" variant="primary" onClick={() => { setShareExistingAnswersAndExplanations(true); setShareConfirmOpen(false); }}>공유 허용</Button></div>}>
         <p>정답과 해설이 질문 복사 및 MCP 동기화 문맥에 포함될 수 있습니다.</p>
       </Dialog>
     </div>

@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { getEntryTitle } from "../utils/entry";
 import StudyChecklist from "./StudyChecklist";
 import { useMemo, useState } from "react";
@@ -114,8 +115,8 @@ function LectureReaderContent({
         <nav className="lecture-toc" aria-label="특강 목차">
           <strong>목차</strong>
           <div className="lecture-reader-actions">
-            <button type="button" className="btn-secondary btn-sm" onClick={() => setOpenBlockIds(new Set(blocks.map((block) => block.id)))}>모두 펼치기</button>
-            <button type="button" className="btn-secondary btn-sm" onClick={() => setOpenBlockIds(new Set())}>모두 접기</button>
+            <Button type="button" size="compact" onClick={() => setOpenBlockIds(new Set(blocks.map((block) => block.id)))}>모두 펼치기</Button>
+            <Button type="button" size="compact" onClick={() => setOpenBlockIds(new Set())}>모두 접기</Button>
           </div>
           <ol>{blocks.map((block, index) => <li key={block.id}><a href={`#lecture-block-${block.id}`}>{index + 1}. {block.title || blockLabel(block.type)}</a></li>)}</ol>
         </nav>

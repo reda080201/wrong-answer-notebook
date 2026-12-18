@@ -173,13 +173,6 @@
   .quick-view-settings__menu { position: fixed; top: auto; bottom: 1rem; right: .75rem; }
 }
 
-/* Keyboard accessibility: visible focus for tab navigation only */
-:is(button, a, input, select, textarea, summary, [role="button"]):focus-visible,
-.form-field :is(input, select, textarea):focus-visible,
-.quick-concept-fields input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .export-hub-modal {
   width: min(42rem, calc(100vw - 2rem));
   max-height: min(90vh, 52rem);

@@ -359,7 +359,7 @@
   margin-bottom: 0.75rem;
 }
 
-.sheet-answer-toolbar .btn-secondary.active {
+.sheet-answer-toolbar .ui-button--secondary.active {
   border-color: var(--accent);
   color: var(--accent);
 }

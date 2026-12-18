@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import SourceReference from "../../exam-builder/components/SourceReference";
 import QuestionSolutionSheet from "../../solutions/QuestionSolutionSheet";
 import { snapshotSolutionQuestions } from "../../solutions/solutionModel";
@@ -198,7 +199,7 @@ export default function ExamSessionPaper({ session, preferences, disabled, pract
       const index = session.questions.findIndex(question => question.questionNumber === number);
       if (index >= 0 && index !== session.currentQuestionIndex) onNavigate(index);
     }} />}
-    {solutionAllowed && currentQuestion && (solutionQuestions.some(question => question.key === currentQuestion.id) ? <button type="button" className="btn-secondary" onClick={() => navigateSolution(currentQuestion.id)}>현재 문항 정답·해설</button> : <p role="status">이 문항은 미제출 실전 시험과 연결되어 해설을 보호하고 있습니다.</p>)}
+    {solutionAllowed && currentQuestion && (solutionQuestions.some(question => question.key === currentQuestion.id) ? <Button type="button" onClick={() => navigateSolution(currentQuestion.id)}>현재 문항 정답·해설</Button> : <p role="status">이 문항은 미제출 실전 시험과 연결되어 해설을 보호하고 있습니다.</p>)}
     </div>
     {solutionAllowed && solutionKey && <QuestionSolutionSheet returnFocusRegionRef={returnFocusRegionRef} hidden={hideAnswers && !revealedSolutions.has(solutionKey)} onReveal={() => setRevealedSolutions(current => new Set(current).add(solutionKey))} questions={solutionQuestions} questionKey={solutionKey} onNavigate={navigateSolution} onClose={() => setSolutionKey(null)} pageNotice={solutionNotice} />}
   </>;

@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useState } from "react";
 import type { SheetFigureItem } from "../../../types";
 import FigureComparisonPanel from "./FigureComparisonPanel";
@@ -16,9 +17,9 @@ function FigureReviewContent({ figure, disabled = false, resolveImageUrl, onChan
     {figure.caption && <p>{figure.caption}</p>}
     <FigureComparisonPanel figure={figure} resolveImageUrl={resolveImageUrl} onReady={value => setReadyFor(value ? identity : "")} />
     <div className="import-figure-actions">
-      {figure.original?.image && <button type="button" className="btn-secondary btn-sm" disabled={disabled} onClick={() => onChange(selectFigureRepresentation(figure, "original", false))}>원본 사용</button>}
-      {figure.cleaned?.image && <button type="button" className="btn-secondary btn-sm" disabled={disabled || !ready || blocked} onClick={() => onChange(selectFigureRepresentation(figure, "cleaned", ready))}>정리본 사용</button>}
-      {figure.semanticSpec && <button type="button" className="btn-secondary btn-sm" disabled={disabled || !ready || blocked} onClick={() => onChange(selectFigureRepresentation(figure, "semantic_render", ready))}>구조 렌더링 사용</button>}
+      {figure.original?.image && <Button type="button" size="compact" disabled={disabled} onClick={() => onChange(selectFigureRepresentation(figure, "original", false))}>원본 사용</Button>}
+      {figure.cleaned?.image && <Button type="button" size="compact" disabled={disabled || !ready || blocked} onClick={() => onChange(selectFigureRepresentation(figure, "cleaned", ready))}>정리본 사용</Button>}
+      {figure.semanticSpec && <Button type="button" size="compact" disabled={disabled || !ready || blocked} onClick={() => onChange(selectFigureRepresentation(figure, "semantic_render", ready))}>구조 렌더링 사용</Button>}
     </div>
   </article>;
 }
@@ -26,9 +27,9 @@ function FigureReviewContent({ figure, disabled = false, resolveImageUrl, onChan
 export default function FigureReviewCard(props: Props) {
   const [expanded, setExpanded] = useState(false);
   return <>
-    <button type="button" className="btn-secondary btn-sm" onClick={() => setExpanded(true)}>원본·정리본 크게 비교</button>
+    <Button type="button" size="compact" onClick={() => setExpanded(true)}>원본·정리본 크게 비교</Button>
     <FigureReviewContent {...props} />
-    <Dialog open={expanded} onClose={() => setExpanded(false)} size="xl" backdropClassName="modal-backdrop figure-comparison-backdrop" className="figure-comparison-dialog" title="원본·정리본 크게 비교" header={<button type="button" className="btn-secondary btn-sm" aria-label="그림 비교 닫기" onClick={() => setExpanded(false)}>닫기</button>}>
+    <Dialog open={expanded} onClose={() => setExpanded(false)} size="xl" backdropClassName="modal-backdrop figure-comparison-backdrop" className="figure-comparison-dialog" title="원본·정리본 크게 비교" header={<Button type="button" size="compact" aria-label="그림 비교 닫기" onClick={() => setExpanded(false)}>닫기</Button>}>
       <p>확대해서 점·라벨·열린점과 선의 모양을 확인하세요. 선택은 시험지를 저장할 때 함께 저장됩니다.</p>
       <FigureReviewContent {...props} />
     </Dialog>

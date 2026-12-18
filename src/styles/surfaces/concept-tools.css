@@ -173,11 +173,6 @@
   text-align: left;
 }
 
-.btn-new--secondary {
-  background: var(--surface);
-  color: var(--accent);
-  border: 1px solid var(--accent);
-}
 .import-modal {
   width: min(96vw, 1440px);
   max-width: none;

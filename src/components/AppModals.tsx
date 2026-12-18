@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { archiveOriginalFile } from "../services/originalDocuments";
 import { normalizeQuestionPresentationSegments } from "../utils/questionPresentation";
 import { resolvePageRoles, type PageRoleReviewer } from "../features/import/vision/pageRoles";
@@ -685,7 +686,7 @@ export default function AppModals({
           onClose={() => { if (!reviewResumeBusyRef.current) setReviewMode(null); }}
           closeDisabled={reviewResumeBusy}
           busy={reviewResumeBusy}
-          footer={<><button type="button" className="btn-secondary" disabled={reviewResumeBusy} onClick={() => void chooseReviewResume("restart")}>{reviewResumeBusy ? "저장 중…" : "처음부터"}</button><button type="button" className="btn-primary" disabled={reviewResumeBusy} onClick={() => void chooseReviewResume("resume")}>이어서 하기</button></>}
+          footer={<><Button type="button" disabled={reviewResumeBusy} onClick={() => void chooseReviewResume("restart")}>{reviewResumeBusy ? "저장 중…" : "처음부터"}</Button><Button type="button" variant="primary" disabled={reviewResumeBusy} onClick={() => void chooseReviewResume("resume")}>이어서 하기</Button></>}
         >
           <div className="review-resume-dialog-content">
             <p>{`${reviewSessionCompletedCount(reviewSessionForChoice, reviewSeed)} / ${reviewSessionForChoice.itemRefs.length}개 문항을 평가한 ${reviewMode === "today" ? "오늘 복습" : "복습"} 세션이 있습니다.`}</p>

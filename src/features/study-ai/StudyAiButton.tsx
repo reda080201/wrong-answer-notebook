@@ -1,3 +1,5 @@
+import { Button } from "../../shared/ui/Button";
+
 const OPEN_STUDY_AI = "study-ai:open";
 
 export function listenForStudyAiOpen(onOpen: (opener: HTMLButtonElement) => void) {
@@ -10,7 +12,7 @@ export function listenForStudyAiOpen(onOpen: (opener: HTMLButtonElement) => void
 }
 
 export default function StudyAiButton() {
-  return <button type="button" className="btn-secondary btn-sm" onClick={event => {
+  return <Button onClick={event => {
     window.dispatchEvent(new CustomEvent(OPEN_STUDY_AI, { detail: event.currentTarget }));
-  }}>AI 대화</button>;
+  }}>AI 대화</Button>;
 }

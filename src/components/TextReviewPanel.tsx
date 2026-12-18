@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useMemo, useRef, useState } from "react";
 import type { StructuredQuestion, WrongAnswerEntry } from "../types";
 import type { SuspiciousTextSegment } from "../utils/suspiciousText";
@@ -263,12 +264,12 @@ export default function TextReviewPanel({
             <h2>텍스트 검수</h2>
           </div>
           <div className="text-review-head-actions">
-            {isStructured && <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
+            {isStructured && <Button type="button" variant="primary" onClick={handleSave} disabled={saving}>
               {saving ? "저장 중..." : "구조화 문항 저장"}
-            </button>}
-            {!isStructured && <button type="button" className="btn-secondary" onClick={handleSave} disabled={saving}>
+            </Button>}
+            {!isStructured && <Button type="button" onClick={handleSave} disabled={saving}>
               {saving ? "저장 중..." : "수정 저장"}
-            </button>}
+            </Button>}
             <button type="button" className="btn-icon" onClick={requestClose} disabled={saving}>
               닫기
             </button>
@@ -281,7 +282,7 @@ export default function TextReviewPanel({
 
         {externalConflict && <div className="text-review-warning" role="alert">
           <span>현재 항목이 외부에서 변경되었습니다. 이 검수창의 수정 내용은 유지되고 있으며 최신 내용과 다를 수 있습니다.</span>
-          <button type="button" className="btn-secondary" onClick={adoptCurrentEntry}>최신 내용 반영</button>
+          <Button type="button" onClick={adoptCurrentEntry}>최신 내용 반영</Button>
         </div>}
 
         {isStructured ? (
@@ -398,12 +399,12 @@ export default function TextReviewPanel({
               )}
             </div>
             <div className="text-review-segment-actions">
-              <button type="button" className="btn-secondary" onClick={() => setIgnoredSegmentIds(new Set(segments.map((segment) => segment.id)))}>
+              <Button type="button" onClick={() => setIgnoredSegmentIds(new Set(segments.map((segment) => segment.id)))}>
                 전체 무시
-              </button>
-              <button type="button" className="btn-secondary" onClick={copyForGptCorrection}>
+              </Button>
+              <Button type="button" onClick={copyForGptCorrection}>
                 GPT 교정용으로 복사
-              </button>
+              </Button>
             </div>
           </aside>
 
@@ -423,9 +424,9 @@ export default function TextReviewPanel({
         <footer className="modal-actions">
           {isStructured && (
             <div className="text-review-question-actions" aria-label="문항 이동">
-              <button
+              <Button
                 type="button"
-                className="btn-secondary"
+
                 disabled={questionNumbers.indexOf(activeQuestionNumber ?? "") <= 0 || saving}
                 onClick={() => {
                   const index = questionNumbers.indexOf(activeQuestionNumber ?? "");
@@ -433,13 +434,13 @@ export default function TextReviewPanel({
                 }}
               >
                 이전
-              </button>
+              </Button>
               <span aria-live="polite">
                 {Math.max(questionNumbers.indexOf(activeQuestionNumber ?? "") + 1, 1)} / {questionNumbers.length}
               </span>
-              <button
+              <Button
                 type="button"
-                className="btn-secondary"
+
                 disabled={questionNumbers.indexOf(activeQuestionNumber ?? "") >= questionNumbers.length - 1 || saving}
                 onClick={() => {
                   const index = questionNumbers.indexOf(activeQuestionNumber ?? "");
@@ -447,18 +448,18 @@ export default function TextReviewPanel({
                 }}
               >
                 다음
-              </button>
+              </Button>
             </div>
           )}
-          <button type="button" className="btn-secondary" onClick={requestClose} disabled={saving}>
+          <Button type="button" onClick={requestClose} disabled={saving}>
             취소
-          </button>
-          {isStructured && <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
+          </Button>
+          {isStructured && <Button type="button" variant="primary" onClick={handleSave} disabled={saving}>
             {saving ? "저장 중..." : "구조화 문항 저장"}
-          </button>}
-          {!isStructured && <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
+          </Button>}
+          {!isStructured && <Button type="button" variant="primary" onClick={handleSave} disabled={saving}>
             {saving ? "저장 중..." : "검수한 텍스트 저장"}
-          </button>}
+          </Button>}
         </footer>
     </Dialog>
   );

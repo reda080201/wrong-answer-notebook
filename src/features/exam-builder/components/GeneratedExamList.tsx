@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import MathText from "../../../components/MathText";
 import type { GeneratedExam } from "../../../types";
 import type { ExamOpenOptions } from "../../../hooks/useExamSessionController";
@@ -36,7 +37,7 @@ export default function GeneratedExamList({ exams, onCreate, onOpen, onDelete, o
                       {answer.sourceNote && <p>{answer.sourceNote}</p>}
                       <p>AI 예상 답: <MathText text={answer.answerProvenance?.proposedAnswer || "정보 없음"} /></p>
                       <p>현재 정답: <MathText text={answer.answer || "입력되지 않음"} /></p>
-                      <button type="button" className="btn-secondary" disabled={disabled || !answer.answer?.trim() || !onConfirmAnswer} onClick={() => onConfirmAnswer?.(exam, question.position)}>이 정답 확인</button>
+                      <Button type="button" disabled={disabled || !answer.answer?.trim() || !onConfirmAnswer} onClick={() => onConfirmAnswer?.(exam, question.position)}>이 정답 확인</Button>
                     </div>;
                   })}</details>
                 </section>;
@@ -44,14 +45,14 @@ export default function GeneratedExamList({ exams, onCreate, onOpen, onDelete, o
             </div>
             <div>
               <button type="button" onClick={() => onOpen(exam)} disabled={disabled}>{exam.status === "ready" ? exam.preset === "real_exam" ? "실전 모드" : "문제 풀기" : "검토"}</button>
-              {exam.status === "ready" && exam.preset === "real_exam" && <button type="button" className="btn-secondary" onClick={() => onOpen(exam, { mode: "practice" })} disabled={disabled}>문제 풀기</button>}
-              {exam.status === "ready" && exam.preset !== "real_exam" && <button type="button" className="btn-secondary" onClick={() => onOpen(exam, { mode: "real", timeLimitMinutes: exam.timeLimitMinutes ?? 50, showTimer: true, answerSheetOpen: true })} disabled={disabled}>실전 모드</button>}
-              {onPrint && <button type="button" className="btn-secondary" onClick={() => onPrint(exam)} disabled={disabled}>PDF 만들기</button>}
-              <button type="button" className="btn-secondary" onClick={() => onDelete(exam.id)} disabled={disabled}>삭제</button>
+              {exam.status === "ready" && exam.preset === "real_exam" && <Button type="button" onClick={() => onOpen(exam, { mode: "practice" })} disabled={disabled}>문제 풀기</Button>}
+              {exam.status === "ready" && exam.preset !== "real_exam" && <Button type="button" onClick={() => onOpen(exam, { mode: "real", timeLimitMinutes: exam.timeLimitMinutes ?? 50, showTimer: true, answerSheetOpen: true })} disabled={disabled}>실전 모드</Button>}
+              {onPrint && <Button type="button" onClick={() => onPrint(exam)} disabled={disabled}>PDF 만들기</Button>}
+              <Button type="button" onClick={() => onDelete(exam.id)} disabled={disabled}>삭제</Button>
             </div>
           </article>
         ))}</div>
-      ) : <EmptyState className="list-empty" action={onCreate && <button type="button" className="btn-primary" disabled={disabled} onClick={onCreate}>모의고사 만들기</button>}>아직 만든 모의고사가 없습니다.</EmptyState>}
+      ) : <EmptyState className="list-empty" action={onCreate && <Button type="button" variant="primary" disabled={disabled} onClick={onCreate}>모의고사 만들기</Button>}>아직 만든 모의고사가 없습니다.</EmptyState>}
     </section>
   );
 }

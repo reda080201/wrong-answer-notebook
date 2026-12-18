@@ -1,3 +1,5 @@
+import { Button } from "../shared/ui/Button";
+import { clampEntryPaneWidth, ENTRY_PANE_DEFAULT_WIDTH, ENTRY_PANE_MAX_WIDTH, ENTRY_PANE_MIN_WIDTH } from "../hooks/useUiShellPreferences";
 import NotebookCatalogRows from "./NotebookCatalogRows";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { writeUiStorageJson } from "../services/uiStorage";
@@ -76,13 +78,14 @@ export default function EntryListPane({
   onDeleteEntry,
   onLinkLearningEntry,
   collapsed = false,
-  width = 300,
+  width: savedWidth = ENTRY_PANE_DEFAULT_WIDTH,
   onCollapsedChange,
   onWidthChange,
   libraryPreferences,
   onUpdateEntry,
 }: EntryListPaneProps) {
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(loadExpandedGroups);
+  const width = clampEntryPaneWidth(savedWidth);
   const [importantLimit, setImportantLimit] = useState(8);
   const [windowState, setWindowState] = useState<{ key: string; count: number; revealedSelection: string | null }>({ key: "", count: 30, revealedSelection: null });
   const [conceptCreateOpen, setConceptCreateOpen] = useState(false);
@@ -245,7 +248,7 @@ export default function EntryListPane({
     );
   };
   return (
-    <aside className="entry-list" style={{ "--entry-pane-width": `${width}px` } as CSSProperties} aria-label="항목 목록">
+    <aside className="entry-list" style={{ "--entry-pane-width": `${width}px`, "--entry-pane-min-width": `${ENTRY_PANE_MIN_WIDTH}px` } as CSSProperties} aria-label="항목 목록">
       <div className="entry-pane-controls">
         {activeSection === "concept" && entries.some(entry => entry.entryKind === "concept") && <button type="button" className="ui-icon-button" aria-label="새 개념" title="새 개념" onClick={() => setConceptCreateOpen(true)}><Plus size={17} /></button>}
         <button
@@ -266,21 +269,21 @@ export default function EntryListPane({
               <span className="entry-mini-badge entry-mini-badge--difficulty-high">중요 문제</span>
               <strong>{importantQuestions.length}개</strong>
             </div>
-            <button
+            <Button
               type="button"
-              className="btn-secondary"
+
               onClick={onStartImportantReview}
             >
               중요 문제만 복습 시작
-            </button>
+            </Button>
             {importantQuestions.length > importantLimit && (
-              <button
+              <Button
                 type="button"
-                className="btn-secondary"
+
                 onClick={() => setImportantLimit(value => value + 30)}
               >
                 더 보기
-              </button>
+              </Button>
             )}
           </header>
           <div className="important-question-list">
@@ -293,13 +296,13 @@ export default function EntryListPane({
                 {meta.difficultyScore && <small>{difficultyScoreLabel(meta.difficultyScore)}</small>}
                 {meta.bookmarkLabel && <small>라벨: {meta.bookmarkLabel}</small>}
                 {meta.note && <small>{meta.note}</small>}
-                <button
+                <Button
                   type="button"
-                  className="btn-secondary"
+
                   onClick={() => onOpenImportantQuestion?.(entry.id, meta.questionNumber)}
                 >
                   바로 보기
-                </button>
+                </Button>
               </article>
             ))}
           </div>
@@ -312,9 +315,9 @@ export default function EntryListPane({
             {catalog.page?.items.length === 0 && <div className="list-empty">표시할 자료가 없습니다.</div>}
             {catalog.page && <NotebookCatalogRows key={listKey} items={catalog.page.items} selectedId={selectedId} onSelect={selectEntry} />}
             {catalog.page && catalog.page.items.length < catalog.page.total && <div className="entry-list-pagination">
-              <button type="button" className="btn-secondary" onClick={catalog.onMore} disabled={catalog.loadingMore}>
+              <Button type="button" onClick={catalog.onMore} disabled={catalog.loadingMore}>
                 {catalog.loadingMore ? "불러오는 중…" : `더 보기 (${catalog.page.items.length} / ${catalog.page.total})`}
-              </button>
+              </Button>
             </div>}
           </div>
       ) : loading ? (
@@ -329,9 +332,9 @@ export default function EntryListPane({
         <>
           {groupedSheets.some((item) => item.kind === "group") && (
             <div className="sheet-group-bulk-actions">
-              <button
+              <Button
                 type="button"
-                className="btn-secondary btn-sm"
+                size="compact"
                 onClick={() =>
                   updateExpandedGroups(() =>
                     new Set(groupedSheets.filter((item) => item.kind === "group").map((item) => item.groupId)),
@@ -339,14 +342,14 @@ export default function EntryListPane({
                 }
               >
                 모두 펼치기
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="btn-secondary btn-sm"
+                size="compact"
                 onClick={() => updateExpandedGroups(() => new Set())}
               >
                 모두 접기
-              </button>
+              </Button>
             </div>
           )}
           {groupedSheets.filter(item => item.kind === "single" ? visibleIds.has(item.entry.id) : item.entries.some(entry => visibleIds.has(entry.id))).map((item) =>
@@ -391,15 +394,15 @@ export default function EntryListPane({
       )}
       {!loading && filtered.length > 0 && <div className="entry-list-pagination">
         <span>{Math.min(visibleCount, orderedEntries.length)} / {orderedEntries.length}개 표시</span>
-        {visibleCount < orderedEntries.length && <button type="button" className="btn-secondary" onClick={() => setWindowState({ revealedSelection: windowState.revealedSelection, key: listKey, count: visibleCount + 30 })}>30개 더 보기</button>}
+        {visibleCount < orderedEntries.length && <Button type="button" onClick={() => setWindowState({ revealedSelection: windowState.revealedSelection, key: listKey, count: visibleCount + 30 })}>30개 더 보기</Button>}
       </div>}
       <div
         className="entry-pane-resizer"
         role="separator"
         aria-label="항목 목록 너비 조절"
         aria-orientation="vertical"
-        aria-valuemin={240}
-        aria-valuemax={460}
+        aria-valuemin={ENTRY_PANE_MIN_WIDTH}
+        aria-valuemax={ENTRY_PANE_MAX_WIDTH}
         aria-valuenow={width}
         tabIndex={0}
         onPointerDown={startResize}

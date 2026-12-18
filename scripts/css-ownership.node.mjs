@@ -26,6 +26,16 @@ test("current feature layers own the migrated selectors", async () => {
   assert.match(consolidation, /\.detail-toolbar--problem-sheet/);
 });
 
+test("shared controls use the foundation variants and typography", async () => {
+  const [foundation, consolidation, surfaces, tokens] = await Promise.all([
+    read("ui-foundation.css"), read("ui-consolidation.css"), readSurfaces(), read("tokens.css"),
+  ]);
+  assert.doesNotMatch([foundation, consolidation, surfaces].join("\n"), /\.btn-(?:primary|secondary|danger|new)\b/);
+  assert.match(foundation, /font:\s*600 var\(--type-control\)/);
+  assert.match(foundation, /outline:\s*var\(--focus-ring-width\) solid var\(--accent-primary\)/);
+  assert.match(tokens, /--type-control:\s*var\(--text-ui\)\/1\.4 var\(--font-ui\)/);
+});
+
 test("shell geometry has one owner and the documented breakpoint contract", async () => {
   const foundation = await read("ui-foundation.css");
   const surfaces = await readSurfaces();

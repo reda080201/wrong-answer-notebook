@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useState } from "react";
 import type { SupplementalResource, WrongAnswerEntry } from "../../../types";
 import Dialog from "../../../shared/ui/Dialog";
@@ -57,7 +58,7 @@ export default function SupplementalResourceManagerModal({ entry, onClose, onRen
           </article>
         ))}
       </div>
-      <div className="form-footer"><button type="button" className="btn-secondary" onClick={onClose}>닫기</button></div>
+      <div className="form-footer"><Button type="button" onClick={onClose}>닫기</Button></div>
     </Dialog>
   );
 }

@@ -1,3 +1,4 @@
+import { Button } from "../../shared/ui/Button";
 import { useEffect, useState } from "react";
 import type { OriginalDocument } from "../../models/entry";
 import { readOriginal } from "../../services/originalDocuments";
@@ -50,15 +51,15 @@ function OriginalViewer({ doc, initialPage }: { doc: OriginalDocument; initialPa
     <p>{doc.filename} · {doc.byteLength.toLocaleString()}바이트</p>
     <div className="original-page-study__tools">
       {pdf && <>
-        <button type="button" className="btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>이전 물리 페이지</button>
+        <Button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>이전 물리 페이지</Button>
         <span aria-live="polite">{page} / {doc.pageCount}</span>
-        <button type="button" className="btn-secondary" disabled={page >= doc.pageCount} onClick={() => setPage(page + 1)}>다음 물리 페이지</button>
-        <button type="button" className="btn-secondary" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.5)}>축소</button>
-        <button type="button" className="btn-secondary" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.5)}>확대</button>
+        <Button type="button" disabled={page >= doc.pageCount} onClick={() => setPage(page + 1)}>다음 물리 페이지</Button>
+        <Button type="button" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.5)}>축소</Button>
+        <Button type="button" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.5)}>확대</Button>
       </>}
-      <button type="button" className="btn-secondary" disabled={!file} onClick={() => {
+      <Button type="button" disabled={!file} onClick={() => {
         if (file && !originalsBlocked()) downloadBlob(file, doc.filename);
-      }}>원본 그대로 다운로드</button>
+      }}>원본 그대로 다운로드</Button>
     </div>
     {readError || visible?.error ? <p role="alert">{readError || visible?.error}</p>
       : visible?.url ? <div className="original-document-preview"><img src={visible.url} alt={`원본 ${page}페이지`} /></div>
@@ -74,9 +75,9 @@ export default function OriginalDocumentControls({ documents, pageImage }: { doc
   const linked = documents.findIndex(doc => doc.pages.some(page => page.sourcePageImage === pageImage));
   return <>
     {!documents.some(doc => doc.mime === "application/pdf") && <span className="form-hint">원본 PDF 없음</span>}
-    {documents.length > 0 && <button type="button" className="btn-secondary" disabled={blocked} onClick={() => setOpened(linked < 0 ? 0 : linked)}>보존된 원본 파일</button>}
+    {documents.length > 0 && <Button type="button" disabled={blocked} onClick={() => setOpened(linked < 0 ? 0 : linked)}>보존된 원본 파일</Button>}
     {selected && !blocked && <Dialog open onClose={() => setOpened(null)} title="보존된 원본 파일" size="xl"
-      footer={<button type="button" className="btn-secondary" onClick={() => setOpened(null)}>닫기</button>}>
+      footer={<Button type="button" onClick={() => setOpened(null)}>닫기</Button>}>
       <p className="form-hint">원본 파일에는 인쇄된 답안이 포함될 수 있습니다. 파란 점과 주석은 기존 원본 페이지 보기에서 사용합니다.</p>
       {documents.length > 1 && <label>원본 파일 <select value={opened ?? 0} onChange={event => setOpened(Number(event.target.value))}>
         {documents.map((doc, index) => <option key={doc.sourceKey + index} value={index}>{doc.filename} · {doc.sourceKey}</option>)}

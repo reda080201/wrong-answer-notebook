@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { cloneElement, isValidElement, memo, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
@@ -191,7 +192,7 @@ function MathFragment({ segment, onEditError }: { segment: Extract<MathDisplaySe
     container.removeAttribute("role");
     container.className = segment.displayMode ? "math-fragment math-fragment--display" : "math-fragment";
     try { katex.render(typesetMathExpression(segment.expression, segment.displayMode), container, { displayMode: segment.displayMode, throwOnError: true, trust: false, strict: "warn", output: "htmlAndMathml" }); }
-    catch { container.className = "math-fragment--invalid"; container.textContent = segment.raw; const warning = document.createElement("small"); warning.textContent = "수식 형식 확인 필요"; container.append(warning); if (onEditError) { const edit = document.createElement("button"); edit.type = "button"; edit.className = "btn-secondary btn-sm"; edit.textContent = "수식 수정"; edit.onclick = onEditError; container.append(edit); } container.setAttribute("role", "status"); }
+    catch { container.className = "math-fragment--invalid"; container.textContent = segment.raw; const warning = document.createElement("small"); warning.textContent = "수식 형식 확인 필요"; container.append(warning); if (onEditError) { const edit = document.createElement("button"); edit.type = "button"; edit.className = "ui-button ui-button--secondary ui-button--compact"; edit.textContent = "수식 수정"; edit.onclick = onEditError; container.append(edit); } container.setAttribute("role", "status"); }
   }, [segment.displayMode, segment.expression, segment.raw, onEditError]);
   return <span ref={containerRef} className={segment.displayMode ? "math-fragment math-fragment--display" : "math-fragment"} />;
 }
@@ -210,7 +211,7 @@ const MathText = memo(function MathText({ text, onEditError }: { text: string; o
   return <>{segments.map(({ segment, start, end }, index) => {
     const edit = onEditError ? () => onEditError(start, end) : undefined;
     if (segment.type === "text") return <span className="math-prose" key={`text-${index}`}>{segment.value}</span>;
-    if (segment.type === "invalid-math") return <span key={`invalid-${index}`} className="math-fragment--invalid" role="status"><code>{segment.raw}</code><small>수식 형식 확인 필요</small>{edit && <button type="button" className="btn-secondary btn-sm" onClick={edit}>수식 수정</button>}</span>;
+    if (segment.type === "invalid-math") return <span key={`invalid-${index}`} className="math-fragment--invalid" role="status"><code>{segment.raw}</code><small>수식 형식 확인 필요</small>{edit && <Button type="button" size="compact" onClick={edit}>수식 수정</Button>}</span>;
     return <MathFragment key={`${segment.raw}-${index}`} segment={segment} onEditError={edit} />;
   })}</>;
 });

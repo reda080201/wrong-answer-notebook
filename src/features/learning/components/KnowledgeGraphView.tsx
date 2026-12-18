@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KnowledgeEntityUpdate } from "../../../hooks/useKnowledgeGraph";
 import { Link2, Plus, Unlink } from "lucide-react";
@@ -225,8 +226,8 @@ export default function KnowledgeGraphView({
         <label>종류 <select value={entityType} onChange={(event) => setEntityType(event.target.value as KnowledgeEntityType)}>{(Object.keys(entityTypeLabels) as KnowledgeEntityType[]).map((type) => <option key={type} value={type}>{entityTypeLabels[type]}</option>)}</select></label><button type="button" className="ui-button ui-button--secondary" disabled={writeBlocked} onClick={() => void createEntity()}><Plus size={16} />개념 추가</button>
       </header>
       {writeBlocked && <p role="status">지식 그래프를 다시 불러온 뒤 편집할 수 있습니다.</p>}
-      {undoAlias && !writeBlocked && graph.entities.some(entity => entity.id === undoAlias.entityId) && <div className="knowledge-graph-alias-undo" role="status">‘{undoAlias.alias}’ 별칭을 삭제했습니다. <button type="button" className="btn-secondary" disabled={aliasBusy} onClick={() => void changeAlias(undoAlias.entityId, undoAlias.alias, true)}>별칭 삭제 실행 취소</button></div>}
-      {persistenceError && <p className="form-error knowledge-graph-persistence-error" role="alert">{persistenceError} {onRetryPersistence && <button type="button" className="btn-secondary btn-sm" onClick={() => void runMutation(onRetryPersistence)}>다시 시도</button>}</p>}
+      {undoAlias && !writeBlocked && graph.entities.some(entity => entity.id === undoAlias.entityId) && <div className="knowledge-graph-alias-undo" role="status">‘{undoAlias.alias}’ 별칭을 삭제했습니다. <Button type="button" disabled={aliasBusy} onClick={() => void changeAlias(undoAlias.entityId, undoAlias.alias, true)}>별칭 삭제 실행 취소</Button></div>}
+      {persistenceError && <p className="form-error knowledge-graph-persistence-error" role="alert">{persistenceError} {onRetryPersistence && <Button type="button" size="compact" onClick={() => void runMutation(onRetryPersistence)}>다시 시도</Button>}</p>}
       <div className="knowledge-graph-layout">
         <aside className="knowledge-graph-outline">
           <label htmlFor="knowledge-graph-search">개념 검색</label>
@@ -243,7 +244,7 @@ export default function KnowledgeGraphView({
         <main className="knowledge-graph-detail" inert={writeBlocked}>
           {selected ? <>
             <div className="knowledge-graph-detail__heading"><div><span className="eyebrow">{entityTypeLabels[selected.type]}</span><h2>{selected.name}</h2><p>{selected.description || "아직 설명이 없습니다."}</p></div><span className="knowledge-graph-provenance">{selected.provenance === "import" ? "기존 자료에서 찾음" : "수동 연결"}</span><button type="button" className="ui-button ui-button--secondary" onClick={() => void removeSelectedEntity()}>삭제</button></div>
-            {mutationError && <p className="form-error" role="alert">{mutationError} {retryMutation && <button type="button" className="btn-secondary btn-sm" onClick={() => void runMutation(retryMutation)}>다시 시도</button>}</p>}
+            {mutationError && <p className="form-error" role="alert">{mutationError} {retryMutation && <Button type="button" size="compact" onClick={() => void runMutation(retryMutation)}>다시 시도</Button>}</p>}
             <SubjectDraftInput
               key={`${selected.id}:${selected.subject ?? ""}`}
               entity={selected}

@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import AiExamComposer from "../../study-ai/AiExamComposer";
 import { entryAiMaterials } from "../../study-ai/model";
 import SourceReference from "./SourceReference";
@@ -102,15 +103,15 @@ export default function ExamBuilderWizard({ entries: sourceEntries, selectedEntr
   );
   const footer = step === "setup" ? (
     <div className="exam-builder-actions">
-      <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
-      <button type="button" className="btn-primary" disabled={busy} onClick={() => void assemble()}>{busy ? "시험지를 확인하는 중…" : "자동 조립"}</button>
+      <Button type="button" onClick={onClose}>취소</Button>
+      <Button type="button" variant="primary" disabled={busy} onClick={() => void assemble()}>{busy ? "시험지를 확인하는 중…" : "자동 조립"}</Button>
     </div>
   ) : (
     <div className="exam-builder-actions">
-      <button type="button" className="btn-secondary" disabled={busy} onClick={() => setStep("setup")}>조건 수정</button>
-      <button type="button" className="btn-secondary" disabled={busy} onClick={() => assemble(seed())}>고정 외 다시 조립</button>
+      <Button type="button" disabled={busy} onClick={() => setStep("setup")}>조건 수정</Button>
+      <Button type="button" disabled={busy} onClick={() => assemble(seed())}>고정 외 다시 조립</Button>
       <button type="button" disabled={busy || !generated?.questions.length} onClick={() => void save(false)}>저장</button>
-      <button type="button" className="btn-primary" disabled={busy || !generated?.questions.length} onClick={() => void save(true)}>{busy ? "저장 중…" : "지금 풀기"}</button>
+      <Button type="button" variant="primary" disabled={busy || !generated?.questions.length} onClick={() => void save(true)}>{busy ? "저장 중…" : "지금 풀기"}</Button>
     </div>
   );
   if (generated && (protection.unavailable || generated.questions.some(question => protection.sourceIds.has(question.source.sourceEntryId)))) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">진행 중 실전 시험과 연결된 구성은 제출 후 확인·저장할 수 있습니다. 현재 구성은 보존됩니다.</p><button type="button" onClick={onClose}>닫기</button></Dialog>;

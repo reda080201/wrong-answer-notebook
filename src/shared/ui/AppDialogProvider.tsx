@@ -1,3 +1,4 @@
+import { Button } from "./Button";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Dialog from "./Dialog";
 
@@ -91,12 +92,12 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
           initialFocusRef={request.kind === "prompt" ? promptInputRef : undefined}
           footer={(
             <>
-              <button type="button" className="btn-secondary" data-dialog-initial-focus={request.kind === "confirm" || undefined} onClick={() => close(request.kind === "confirm" ? false : null)}>
+              <Button data-dialog-initial-focus={request.kind === "confirm" || undefined} onClick={() => close(request.kind === "confirm" ? false : null)}>
                 {request.options.cancelLabel ?? "취소"}
-              </button>
-              <button type="button" className={request.kind === "confirm" && request.options.variant === "destructive" ? "btn-danger" : "btn-primary"} onClick={() => close(request.kind === "confirm" ? true : promptValue)}>
+              </Button>
+              <Button variant={request.kind === "confirm" && request.options.variant === "destructive" ? "danger" : "primary"} onClick={() => close(request.kind === "confirm" ? true : promptValue)}>
                 {request.options.confirmLabel ?? "확인"}
-              </button>
+              </Button>
             </>
           )}
         >

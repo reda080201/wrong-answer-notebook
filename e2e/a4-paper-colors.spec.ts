@@ -72,7 +72,7 @@ async function readPaperPalette(reader: Locator, includeControls: boolean): Prom
       table: sample(readerElement.querySelector(".question-table-wrap td")),
       selected: controls ? sample(readerElement.querySelector('.real-exam-choices button[aria-pressed="true"]')) : null,
       input: controls ? sample(readerElement.querySelector('.real-exam-answer-field input, .real-exam-answer-field textarea')) : null,
-      headerActions: [...page.querySelectorAll(".structured-problem-sheet-actions .btn-secondary")].map(button => sample(button)!).filter(Boolean),
+      headerActions: [...page.querySelectorAll(".structured-problem-sheet-actions .ui-button--secondary")].map(button => sample(button)!).filter(Boolean),
       colorScheme: pageStyle.colorScheme,
       readerTextToken: getComputedStyle(readerElement).getPropertyValue("--text").trim(),
       appTextToken: getComputedStyle(document.documentElement).getPropertyValue("--ink-primary").trim(),

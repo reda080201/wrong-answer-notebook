@@ -1,3 +1,4 @@
+import { Button } from "./Button";
 import { useRef, useState } from "react";
 
 export default function ExternalLinkAction({ url, label, onOpen }: {
@@ -24,8 +25,8 @@ export default function ExternalLinkAction({ url, label, onOpen }: {
     catch { setMessage("주소를 복사하지 못했습니다. 아래 주소를 직접 복사해 주세요."); }
   };
   return <div>
-    <button type="button" className="btn-secondary" disabled={busy} onClick={() => void open()}>{busy ? "여는 중…" : label}</button>
-    {failed && <div><button type="button" className="btn-secondary" onClick={() => void copy()}>주소 복사</button><p className="form-hint">{url}</p></div>}
+    <Button type="button" disabled={busy} onClick={() => void open()}>{busy ? "여는 중…" : label}</Button>
+    {failed && <div><Button type="button" onClick={() => void copy()}>주소 복사</Button><p className="form-hint">{url}</p></div>}
     {message && <p role="status" className="form-hint">{message}</p>}
   </div>;
 }

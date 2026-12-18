@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRealExamProtection, assertRealExamSourcesAllowed } from "../features/exam/services/realExamProtection";
 import { createPortal } from "react-dom";
@@ -358,9 +359,9 @@ export default function ReviewPanel({
         <div className="form-error" role="alert">
           <span>{saveError}</span>
           {pendingSessionCommit && onSessionSave && (
-            <button type="button" className="btn-secondary btn-sm" onClick={() => void retrySessionCommit()} disabled={saving}>
+            <Button type="button" size="compact" onClick={() => void retrySessionCommit()} disabled={saving}>
               세션 진행 상태 다시 저장
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -375,7 +376,7 @@ export default function ReviewPanel({
               <div><dt>어려움</dt><dd>{reviewStats.hard}</dd></div>
               <div><dt>맞음</dt><dd>{reviewStats.good}</dd></div>
             </dl>
-            <button type="button" className="btn-primary" onClick={requestClose} disabled={saving}>복습 닫기</button>
+            <Button type="button" variant="primary" onClick={requestClose} disabled={saving}>복습 닫기</Button>
           </section>
         ) : (
           <div className="review-empty">복습할 항목이 없습니다.</div>
@@ -385,9 +386,9 @@ export default function ReviewPanel({
           <div className="review-card-top">
             <span className="subject-badge">{currentEntry.subject}</span>
             {current.kind === "sheet-question" && <span className="entry-mini-badge">문제 {current.questionNumber}</span>}
-            <button type="button" className="btn-secondary btn-sm" onClick={() => onOpenEntry(currentEntry)}>
+            <Button type="button" size="compact" onClick={() => onOpenEntry(currentEntry)}>
               원문 열기
-            </button>
+            </Button>
           </div>
           <h3>{current.kind === "sheet-question" ? `${getEntryTitle(currentEntry)} · 문제 ${current.questionNumber}` : getEntryTitle(currentEntry)}</h3>
           {current.kind === "sheet-question" && sheetQuestion ? (
@@ -420,9 +421,9 @@ export default function ReviewPanel({
           )}
 
           {!revealed ? (
-            <button type="button" className="btn-primary review-reveal" onClick={() => setRevealed(true)}>
+            <Button type="button" variant="primary" className="review-reveal" onClick={() => setRevealed(true)}>
               정답 보기
-            </button>
+            </Button>
           ) : (
             <div className="review-answer">
               {current.kind === "sheet-question" && sheetQuestion ? (
@@ -464,7 +465,7 @@ export default function ReviewPanel({
               {completedEvent && !editingCompleted && (
                 <div className="review-completed-state" role="status">
                   <span>이 세션에서 {resultLabels[completedEvent.result]}으로 평가했습니다.</span>
-                  <button type="button" className="btn-secondary btn-sm" onClick={() => setEditingCompleted(true)} disabled={saving}>평가 수정</button>
+                  <Button type="button" size="compact" onClick={() => setEditingCompleted(true)} disabled={saving}>평가 수정</Button>
                 </div>
               )}
               <div className="review-actions" aria-label="복습 평가">

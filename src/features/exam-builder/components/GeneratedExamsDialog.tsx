@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import { useEffect, useRef, useState } from "react";
 import type { GeneratedExam } from "../../../types";
 import type { ExamOpenOptions } from "../../../hooks/useExamSessionController";
@@ -92,7 +93,7 @@ export default function GeneratedExamsDialog(props: GeneratedExamsDialogProps) {
       {props.loadError && (
         <div className="form-error" role="alert">
           {props.loadError}
-          <button type="button" className="btn-secondary" onClick={() => void runAction(props.onReload, "모의고사 목록을 다시 불러오지 못했습니다.")} disabled={actionBusy}>다시 불러오기</button>
+          <Button type="button" onClick={() => void runAction(props.onReload, "모의고사 목록을 다시 불러오지 못했습니다.")} disabled={actionBusy}>다시 불러오기</Button>
         </div>
       )}
       {props.saving && <p className="form-hint" role="status">저장 중...</p>}
@@ -101,8 +102,8 @@ export default function GeneratedExamsDialog(props: GeneratedExamsDialogProps) {
           {props.saveError || props.retryableError}
           {props.hasRetryableChange && (
             <>
-              <button type="button" className="btn-secondary" onClick={() => void runAction(props.onRetry, "실패한 변경을 다시 저장하지 못했습니다.")} disabled={actionBusy}>실패한 변경 다시 저장</button>
-              <button type="button" className="btn-secondary" onClick={props.onDiscardFailure} disabled={actionBusy}>변경 취소</button>
+              <Button type="button" onClick={() => void runAction(props.onRetry, "실패한 변경을 다시 저장하지 못했습니다.")} disabled={actionBusy}>실패한 변경 다시 저장</Button>
+              <Button type="button" onClick={props.onDiscardFailure} disabled={actionBusy}>변경 취소</Button>
             </>
           )}
         </div>
@@ -110,10 +111,10 @@ export default function GeneratedExamsDialog(props: GeneratedExamsDialogProps) {
       {props.closeError && (
         <div className="form-error" role="alert">
           {props.closeError}
-          <button type="button" className="btn-secondary" onClick={() => void requestClose()} disabled={props.closing || actionBusy}>다시 저장 후 닫기</button>
+          <Button type="button" onClick={() => void requestClose()} disabled={props.closing || actionBusy}>다시 저장 후 닫기</Button>
         </div>
       )}
-      {actionError && <div className="form-error" role="alert">{actionError}{failedAction && <button type="button" className="btn-secondary" onClick={() => void runAction(failedAction.action, failedAction.fallback)} disabled={actionBusy}>다시 시도</button>}</div>}
+      {actionError && <div className="form-error" role="alert">{actionError}{failedAction && <Button type="button" onClick={() => void runAction(failedAction.action, failedAction.fallback)} disabled={actionBusy}>다시 시도</Button>}</div>}
       <GeneratedExamList
         exams={displayExams}
         onCreate={props.onCreate ? () => void runAction(async () => { const closed = await props.onClose(); if (closed !== false) props.onCreate?.(); }, "모의고사 만들기를 열지 못했습니다.") : undefined}

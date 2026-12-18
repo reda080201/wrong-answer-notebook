@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useMemo, useState } from "react";
 import type { EntryFormData, Subject } from "../types";
 import {
@@ -123,17 +124,17 @@ export default function ConceptImportPreviewModal({
         </section>
 
         <footer className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>
+          <Button type="button" onClick={onClose}>
             취소
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="btn-primary"
+            variant="primary"
             onClick={handleApply}
             disabled={!conversion.entries.length || saving}
           >
             {saving ? "저장 중..." : "변환해서 저장"}
-          </button>
+          </Button>
         </footer>
     </Dialog>
   );

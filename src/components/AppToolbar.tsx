@@ -1,3 +1,4 @@
+import { Button } from "../shared/ui/Button";
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { ListFilter, SortKey, EntryKind } from "../types";
@@ -112,7 +113,7 @@ export default function AppToolbar({
           {activeSection === "problem_sheet" ? "어려운 문항 복습" : "어려움 집중"}
         </button>
       </Menu>}
-      {onOpenExamHistory && examHistoryCount > 0 && <button type="button" className="exam-history-trigger btn-secondary" onClick={onOpenExamHistory}>이력 <span>{examHistoryCount}</span></button>}
+      {onOpenExamHistory && examHistoryCount > 0 && <Button type="button" className="exam-history-trigger" onClick={onOpenExamHistory}>이력 <span>{examHistoryCount}</span></Button>}
       {activeChips.length > 0 && <div className="toolbar-active-chips" aria-label="적용된 필터">{activeChips.map((chip) => <button key={chip.key} type="button" onClick={chip.clear} aria-label={`${chip.label} 제거`}>{chip.label} ×</button>)}</div>}
       {filterOpen && <Dialog open size="sm" ariaLabel="자료 필터" title="자료 필터" onClose={() => setFilterOpen(false)} footer={<FilterDialogActions onReset={resetFilters} onCancel={() => setFilterOpen(false)} onApply={applyFilters} />}>
         <div className="toolbar-filter-panel ui-filter-fields">

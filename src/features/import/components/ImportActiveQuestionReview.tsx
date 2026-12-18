@@ -1,3 +1,4 @@
+import { Button } from "../../../shared/ui/Button";
 import type { SheetAnswerItem, SheetFigureItem } from "../../../types";
 import FigureReviewCard from "../../figures/components/FigureReviewCard";
 import ImportAnswerReviewList from "./ImportAnswerReviewList";
@@ -46,7 +47,7 @@ export default function ImportActiveQuestionReview({
           {figures.map((figure) => (
             <article key={figure.id} className="import-active-figure">
               <FigureReviewCard figure={figure} disabled={disabled} resolveImageUrl={resolveImageUrl} onChange={patch => onUpdateFigure(figure.id, patch)} />
-              <button type="button" disabled={disabled} className="btn-secondary btn-sm danger" onClick={() => onRemoveFigure(figure.id)}>도표 항목 제외</button>
+              <Button type="button" disabled={disabled} size="compact" className="danger" onClick={() => onRemoveFigure(figure.id)}>도표 항목 제외</Button>
             </article>
           ))}
         </section>
