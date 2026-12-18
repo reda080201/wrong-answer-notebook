@@ -10,8 +10,7 @@
 .learning-hub-source-actions button { border: 1px solid var(--border); background: var(--accent-soft); color: var(--accent); padding: var(--space-2) var(--space-3); cursor: pointer; }
 .learning-hub-filters, .learning-hub-active-filters { max-width: 1320px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .learning-hub-filters { padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); }
-.learning-hub-filters input, .learning-hub-filters select { min-height: 34px; border: 1px solid var(--border); background: var(--surface); padding: var(--space-2); }
-.learning-hub-filters input { min-width: 230px; flex: 1 1 260px; }
+.learning-hub-filters > .ui-search-field { min-width: 230px; flex: 1 1 260px; }
 .learning-hub-card button:not([class]) { border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); padding: var(--space-1) var(--space-3); min-height: var(--control-height-compact); font-size: var(--text-ui); cursor: pointer; }
 .learning-hub-linked { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1); }
 .learning-hub-thinker-filter { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
