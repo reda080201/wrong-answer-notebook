@@ -1,6 +1,34 @@
 import { expect, test } from "@playwright/test";
 import { seedBrowserStorage, syntheticLifecycleEntry } from "./fixtures/syntheticLifecycle";
 
+test("settings keeps its final dimensions while the settings module loads", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 750 });
+  await seedBrowserStorage(page, []);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route(/\/(?:assets\/SettingsModal-[^/]+\.js|src\/components\/SettingsModal\.tsx)(?:\?.*)?$/, async route => {
+    await promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: "설정", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "설정", exact: true });
+  let loadingBounds;
+  try {
+    await expect(dialog).toHaveAttribute("aria-busy", "true");
+    await expect(dialog.getByRole("button", { name: "닫기", exact: true })).toBeFocused();
+    loadingBounds = await dialog.boundingBox();
+    expect(loadingBounds).not.toBeNull();
+  } finally {
+    resolve();
+  }
+  await expect(dialog.getByRole("button", { name: "일반", exact: true })).toBeVisible();
+  expect(await dialog.boundingBox()).toEqual(loadingBounds);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 test("opens the notebook when optional theme and AI preferences cannot be read", async ({ page }) => {
   await page.addInitScript(() => {
     const original = Storage.prototype.getItem;
@@ -50,6 +78,12 @@ for (const width of [1100, 821, 820, 680]) {
     await dialog.getByRole("button", { name: "템플릿", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "복사", exact: true }).first()).toHaveCSS("height", "32px");
     await dialog.getByRole("button", { name: "메모 템플릿 추가" }).click();
+    if (width === 1100) {
+      await dialog.locator(".template-edit-form").getByRole("button", { name: "저장", exact: true }).click();
+      const name = dialog.getByLabel("이름", { exact: true });
+      await expect(name).toHaveAccessibleDescription("템플릿 이름을 입력하세요.");
+      await expect(name).toBeFocused();
+    }
     await dialog.getByLabel("이름", { exact: true }).fill("복습 초안");
     await dialog.getByLabel("내용", { exact: true }).fill("다시 풀기");
     await dialog.getByRole("button", { name: "시험", exact: true }).click();

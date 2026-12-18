@@ -31,11 +31,15 @@
   --space-8: 40px;
   --control-height-compact: 32px;
   --control-height: 38px;
+  --control-height-touch: 44px;
   --radius-control: 6px;
   --radius-panel: 8px;
   --radius-dialog: 12px;
   --motion-fast: 120ms;
   --motion-standard: 160ms;
+  --z-sidebar-backdrop: 59;
+  --z-sidebar: 60;
+  --z-snackbar: 1300;
   --motion-slow: 220ms;
   --surface-canvas: #f5f3ee;
   --surface-primary: #ffffff;
@@ -43,7 +47,7 @@
   --surface-selected: #e9f0ff;
   --ink-primary: #202124;
   --ink-secondary: #5f6368;
-  --ink-subtle: #7a7f87;
+  --ink-subtle: #696f77;
   --line-subtle: #deddd8;
   --line-strong: #c8c7c2;
   --accent-primary: #356ac3;

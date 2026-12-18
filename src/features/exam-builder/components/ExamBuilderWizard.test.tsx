@@ -7,6 +7,19 @@ import { SourceNavigationContext } from "./sourceNavigationContext";
 const entry = { id: "source", title: "원본", subject: "수학", entryKind: "problem_sheet", question: "1. 원본 문제\n① 1\n② 2", questionImages: [], figures: [], tags: [], annotations: [], explanationParts: [], answerKey: [{ id: "a", questionNumber: "1", answer: "①", explanation: "원본 해설", importantPoints: [] }], createdAt: "2026-01-01", updatedAt: "2026-01-01" } as unknown as WrongAnswerEntry;
 const realSession = { id: "real", entryId: "source", mode: "real", status: "in_progress", questions: [] } as unknown as ExamSession;
 afterEach(() => { act(() => setSavedRealExamProtection([])); });
+it("moves focus to the source limit after an invalid assembly request", async () => {
+  render(<ExamBuilderWizard entries={[entry]} onClose={vi.fn()} onSave={vi.fn()} onStart={vi.fn()} />);
+  fireEvent.click(screen.getByText("세부 필터"));
+  const limit = screen.getByRole("spinbutton", { name: "출처당 최대 문항" });
+  fireEvent.change(limit, { target: { value: "21" } });
+  fireEvent.click(screen.getByRole("button", { name: "자동 조립" }));
+  expect(limit).toHaveAccessibleDescription("1부터 20 사이의 정수를 입력해 주세요.");
+  expect(limit).toHaveAttribute("aria-invalid", "true");
+  await waitFor(() => expect(limit).toHaveFocus());
+  fireEvent.change(limit, { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "자동 조립" }));
+  expect(screen.getByRole("button", { name: "문항 고정" })).toBeVisible();
+});
 it("previews a source without closing or losing the direct composition, lock and source toggle", async () => {
   const close = vi.fn(), navigate = vi.fn(), save = vi.fn();
   render(<SourceNavigationContext.Provider value={navigate}><ExamBuilderWizard entries={[entry]} onClose={close} onSave={save} onStart={vi.fn()} /></SourceNavigationContext.Provider>);

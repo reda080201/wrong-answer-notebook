@@ -1,4 +1,5 @@
 import { Button } from "../../../shared/ui/Button";
+import Field from "../../../shared/ui/Field";
 import { useLayoutEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import type { EntryFormData, EntryKind, EntryTemplate, MemoTemplate, MistakeCauseType, ReviewStrategy, WrongAnswerEntry } from "../../../types";
@@ -175,7 +176,11 @@ export default function EntryForm({
     questionEditBaseRef.current = structuredClone(initialForm.questionEditBase);
     initialSignatureRef.current = JSON.stringify(initialForm.form);
   }, [initialForm]);
-  const visibleSaveError = saveError;
+  const validationError = saveErrorType === "validation" ? saveError : null;
+  const titleInput = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (validationError) titleInput.current?.focus();
+  }, [validationError]);
 
   const trackRemove = (filename: string, wasPersisted: boolean) => {
     if (wasPersisted) setRemovedImages((prev) => [...prev, filename]);
@@ -483,7 +488,7 @@ export default function EntryForm({
         closeDisabled={saving}
         busy={saving}
         footer={<div className="form-footer">
-          {visibleSaveError && <p className="form-save-error" role="alert">{visibleSaveError}</p>}
+          {saveErrorType === "save" && <p className="form-save-error" role="alert">{saveError}</p>}
           <Button type="button" onClick={handleClose} disabled={saving}>취소</Button>
           <Button type="submit" form="entry-edit-form" variant="primary" disabled={saving}>{saving ? "저장 중…" : "저장"}</Button>
         </div>}
@@ -542,18 +547,19 @@ export default function EntryForm({
               </div>
             </div>
 
-            <div className="form-field full">
-              <label htmlFor="title">제목</label>
+            <Field label="제목" htmlFor="title" className="full" error={validationError}>
+              {(field) => (
               <input
-                id="title"
+                {...field}
+                ref={titleInput}
                 type="text"
                 value={form.title}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, title: e.target.value }))
                 }
                 placeholder="목록에 표시될 제목"
-              />
-            </div>
+              />)}
+            </Field>
 
             {form.entryKind === "problem_sheet" && (
               <div className="sheet-group-editor">

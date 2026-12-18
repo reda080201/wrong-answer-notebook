@@ -61,6 +61,7 @@ function categoryForTab(tab: SettingsTab): SettingsCategory {
 interface SettingsModalProps {
   onClose: () => void;
   initialTab?: SettingsTab;
+  returnFocusFallback?: () => HTMLElement | null;
   dataActions: {
     integrityReport: IntegrityReport | null;
     backup: () => Promise<void>;
@@ -83,6 +84,7 @@ interface SettingsModalProps {
 export default function SettingsModal({
   onClose,
   initialTab,
+  returnFocusFallback,
   dataActions,
   updateActions,
   onReplayOnboarding,
@@ -223,7 +225,7 @@ export default function SettingsModal({
   };
 
   return (
-    <Dialog open onClose={() => void closeSettings()} className="settings-modal" ariaLabel="설정" size="xl" scrollMode="custom">
+    <Dialog open onClose={() => void closeSettings()} className="settings-modal" ariaLabel="설정" size="xl" scrollMode="custom" returnFocusFallback={returnFocusFallback}>
         <header className="modal-head">
           <div>
             <h2>설정</h2>
@@ -236,7 +238,7 @@ export default function SettingsModal({
 
         {(settingsError || settingsMessage) && (
           <div className="settings-message">
-            <span>{settingsError || settingsMessage}</span>
+            <span role={settingsError ? "alert" : "status"}>{settingsError || settingsMessage}</span>
             {dataActions.restoreReloadPending && dataActions.retryRestoreReload && <Button onClick={() => void dataActions.retryRestoreReload?.()}>다시 불러오기</Button>}
             <button
               type="button"

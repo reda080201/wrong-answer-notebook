@@ -17,7 +17,7 @@ interface UseNotebookNavigationControllerOptions {
   closeExamSession: () => Promise<boolean>;
   setActiveSection: Dispatch<SetStateAction<EntryKind>>;
   setSelectedId: Dispatch<SetStateAction<string | null>>;
-  setDestination: Dispatch<SetStateAction<NavigationDestination>>;
+  setDestination(destination: NavigationDestination): void;
   setQuestionTarget: Dispatch<SetStateAction<{
     entryId: string;
     questionNumber: string;

@@ -152,11 +152,13 @@ function OpenDialog({
         if (ariaHidden === null) element.removeAttribute("aria-hidden");
         else element.setAttribute("aria-hidden", ariaHidden);
       });
-      (previousFocus?.isConnected && previousFocus !== document.body ? previousFocus : returnFocusFallbackRef.current?.())?.focus();
+      const resolveReturnTarget = () => previousFocus?.isConnected && previousFocus !== document.body
+        ? previousFocus
+        : returnFocusFallbackRef.current?.();
+      resolveReturnTarget()?.focus();
       window.requestAnimationFrame(() => {
         if (document.activeElement !== document.body || document.querySelector('[role="dialog"][data-dialog-layer]')) return;
-        const target = previousFocus?.isConnected ? previousFocus : returnFocusFallbackRef.current?.();
-        target?.focus();
+        resolveReturnTarget()?.focus();
       });
     };
   }, [dialogLayer, initialFocusRef, open]);

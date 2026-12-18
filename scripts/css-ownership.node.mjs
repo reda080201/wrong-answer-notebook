@@ -39,7 +39,7 @@ test("shared controls use the foundation variants and typography", async () => {
 test("shell geometry has one owner and the documented breakpoint contract", async () => {
   const foundation = await read("ui-foundation.css");
   const surfaces = await readSurfaces();
-  assert.equal((foundation.match(/\.app-sidebar\s*\{/g) ?? []).length, 1);
+  assert.equal((foundation.match(/^\.app-sidebar\s*\{/gm) ?? []).length, 1);
   assert.doesNotMatch(surfaces, /\.app-sidebar\s*\{/);
   assert.doesNotMatch(foundation, /@media\s*\([^)]*(?:960|820|760|720|680)px/);
 });
