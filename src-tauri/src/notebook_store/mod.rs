@@ -91,6 +91,21 @@ fn collect_json_file_references(
     path: &Path,
     referenced: &mut HashSet<String>,
 ) -> Result<(), String> {
+    if let Some(root) = path.parent().filter(|root| notebook_db::active(root)) {
+        if let Some(document) = path.file_name().and_then(|name| name.to_str()).and_then(Document::for_filename) {
+            let conn = notebook_db::open(root)?;
+            return notebook_db::visit_records(&conn, document, |value: Value| {
+                let batch = Value::Array(vec![value]);
+                crate::image_references::validate_reference_document(&batch, document.filename())?;
+                collect_persisted_image_references(&batch, referenced);
+                if matches!(document, Document::Entries) {
+                    let entry: WrongAnswerEntry = serde_json::from_value(batch[0].clone()).map_err(|error| error.to_string())?;
+                    referenced.extend(collect_entry_image_filenames(&entry));
+                }
+                Ok(())
+            });
+        }
+    }
     let Some(contents) = notebook_db::read_file(path)? else {
         return Ok(());
     };
@@ -414,16 +429,37 @@ impl NotebookStore {
         expected_updated_at: &str,
         next_entry: WrongAnswerEntry,
     ) -> Result<StagedCommitResult, String> {
+        self.commit_staged_entry_update_impl(assets_dir, entry_id, expected_updated_at, next_entry, false)
+    }
+
+    pub(crate) fn commit_staged_scoped_entry_update(
+        &self, assets_dir: &Path, entry_id: &str, expected_updated_at: &str, next_entry: WrongAnswerEntry,
+    ) -> Result<StagedCommitResult, String> {
+        self.commit_staged_entry_update_impl(assets_dir, entry_id, expected_updated_at, next_entry, true)
+    }
+
+    fn commit_staged_entry_update_impl(
+        &self, assets_dir: &Path, entry_id: &str, expected_updated_at: &str, next_entry: WrongAnswerEntry, scoped: bool,
+    ) -> Result<StagedCommitResult, String> {
         self.with_write_lock(|| {
             if !assets_dir.exists() {
                 return Err("가져오기 자산 session을 찾을 수 없습니다.".to_owned());
             }
-            let mut entries = self.load_entries()?;
-            let index = entries
-                .iter()
-                .position(|entry| entry.id == entry_id)
-                .ok_or_else(|| "대상 문제지를 찾을 수 없습니다.".to_owned())?;
-            if entries[index].updated_at != expected_updated_at {
+            let mut entries = Vec::new();
+            let (index, previous_updated_at, revision) = if scoped {
+                let db = notebook_db::open(self.root()?)?;
+                let (ordinal, updated_at): (usize, String) = db.query_row(
+                    "SELECT ordinal,json_extract(payload,'$.updatedAt') FROM records WHERE document='entries.json' AND id=?1",
+                    [entry_id], |row| Ok((row.get(0)?, row.get(1)?)),
+                ).map_err(|error| error.to_string())?;
+                (ordinal, updated_at, Some(notebook_db::revision(&db, Document::Entries)?))
+            } else {
+                entries = self.load_entries()?;
+                let index = entries.iter().position(|entry| entry.id == entry_id)
+                    .ok_or_else(|| "대상 문제지를 찾을 수 없습니다.".to_owned())?;
+                (index, entries[index].updated_at.clone(), None)
+            };
+            if previous_updated_at != expected_updated_at || next_entry.id != entry_id {
                 return Err(
                     "대상 문제지가 저장 중 변경되었습니다. 병합 내용을 다시 확인해 주세요."
                         .to_owned(),
@@ -447,6 +483,11 @@ impl NotebookStore {
                     }
                     fs::rename(&source, &target).map_err(|error| error.to_string())?;
                     moved.push((source, target));
+                }
+                if let Some(revision) = revision {
+                    return notebook_db::patch_entries_locked(
+                        self, &revision, vec![notebook_db::EntryPatch { ordinal: index, entry: next_entry }], true,
+                    )?.ok_or_else(|| "SQLite 저장소를 열지 못했습니다.".to_owned());
                 }
                 entries[index] = next_entry;
                 self.write_entries_locked(&entries)?;
@@ -480,14 +521,32 @@ impl NotebookStore {
         assets_dir: &Path,
         added_entries: Vec<WrongAnswerEntry>,
     ) -> Result<StagedCommitResult, String> {
+        self.commit_entries_add(Some(assets_dir), added_entries, false)
+    }
+
+    pub(crate) fn commit_scoped_entries_add(
+        &self,
+        assets_dir: Option<&Path>,
+        added_entries: Vec<WrongAnswerEntry>,
+    ) -> Result<String, String> {
+        self.commit_entries_add(assets_dir, added_entries, true).map(|result| result.revision)
+    }
+
+    fn commit_entries_add(
+        &self,
+        assets_dir: Option<&Path>,
+        added_entries: Vec<WrongAnswerEntry>,
+        scoped: bool,
+    ) -> Result<StagedCommitResult, String> {
         self.with_write_lock(|| {
-            if !assets_dir.exists() {
+            if assets_dir.is_some_and(|dir| !dir.exists()) {
                 return Err("가져오기 자산 session을 찾을 수 없습니다.".to_owned());
             }
-            let mut entries = self.load_entries()?;
+            let mut entries = if scoped { Vec::new() } else { self.load_entries()? };
             let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
             let result = (|| -> Result<String, String> {
-                for item in fs::read_dir(assets_dir).map_err(|error| error.to_string())? {
+                let files = assets_dir.map(fs::read_dir).transpose().map_err(|error| error.to_string())?;
+                for item in files.into_iter().flatten() {
                     let source = item.map_err(|error| error.to_string())?.path();
                     if !source.is_file() {
                         continue;
@@ -503,6 +562,9 @@ impl NotebookStore {
                     }
                     fs::rename(&source, &target).map_err(|error| error.to_string())?;
                     moved.push((source, target));
+                }
+                if scoped {
+                    return notebook_db::append_checked(self, &added_entries);
                 }
                 entries.splice(0..0, added_entries);
                 self.write_entries_locked(&entries)?;
@@ -620,8 +682,10 @@ impl NotebookStore {
     pub fn referenced_image_filenames(&self) -> Result<HashSet<String>, String> {
         let mut referenced = HashSet::new();
         collect_json_file_references(&self.entries_path, &mut referenced)?;
-        for entry in self.load_entries()? {
-            referenced.extend(collect_entry_image_filenames(&entry));
+        if !notebook_db::active(self.root()?) {
+            for entry in self.load_entries()? {
+                referenced.extend(collect_entry_image_filenames(&entry));
+            }
         }
         if let Some(root) = self.entries_path.parent() {
             for filename in [

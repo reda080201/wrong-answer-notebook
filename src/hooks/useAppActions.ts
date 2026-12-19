@@ -74,6 +74,7 @@ function shuffleReviewItems(items: ReviewItem[]): ReviewItem[] {
 
 interface UseAppActionsOptions {
   entries: WrongAnswerEntry[];
+  readFormCandidates?: (kind: EntryKind) => AsyncIterable<WrongAnswerEntry[]>;
   settings: AppSettings;
   selected: WrongAnswerEntry | null;
   activeSection: EntryKind;
@@ -125,6 +126,7 @@ interface UseAppActionsOptions {
 
 export function useAppActions({
   entries,
+  readFormCandidates,
   settings,
   selected,
   activeSection,
@@ -269,7 +271,20 @@ export function useAppActions({
             }
           : undefined,
     };
-    const duplicates = findDuplicateEntries(entries, preparedData, editingEntry?.id, 3);
+    let duplicates = findDuplicateEntries(entries, preparedData, editingEntry?.id, 3);
+    if (readFormCandidates) {
+      duplicates = [];
+      let matchingGroup: WrongAnswerEntry | undefined;
+      for await (const batch of readFormCandidates(preparedData.entryKind)) {
+        duplicates = [...duplicates, ...findDuplicateEntries(batch, preparedData, editingEntry?.id, 3)]
+          .sort((a, b) => b.score - a.score).slice(0, 3);
+        const title = preparedData.sheetGroup?.groupTitle;
+        if (title && !matchingGroup) matchingGroup = batch.find(entry => entry.sheetGroup?.groupTitle.trim().toLowerCase() === title.trim().toLowerCase());
+      }
+      if (preparedData.sheetGroup && !data.sheetGroup?.groupId && matchingGroup?.sheetGroup) {
+        preparedData.sheetGroup.groupId = matchingGroup.sheetGroup.groupId;
+      }
+    }
     if (
       duplicates.length &&
       !(await confirm({
@@ -311,11 +326,14 @@ export function useAppActions({
   };
 
   const handleQuickConceptCreate = async (data: EntryFormData) => {
-    const sameTitle = entries.find(
-      (entry) =>
-        entry.entryKind === "concept" &&
-        entry.title.trim().toLowerCase() === data.title.trim().toLowerCase(),
-    );
+    const matches = (entry: WrongAnswerEntry) => entry.entryKind === "concept" && entry.title.trim().toLowerCase() === data.title.trim().toLowerCase();
+    let sameTitle = entries.find(matches);
+    if (readFormCandidates && !sameTitle) {
+      for await (const batch of readFormCandidates("concept")) {
+        sameTitle = batch.find(matches);
+        if (sameTitle) break;
+      }
+    }
     if (
       sameTitle &&
       !(await confirm({

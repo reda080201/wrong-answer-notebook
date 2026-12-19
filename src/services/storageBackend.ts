@@ -1,6 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
   AppSettings,
+  SortKey,
+  ListFilter,
   ExamSession,
   ExamSubmissionTransactionInput,
   ExamSubmissionTransactionResult,
@@ -45,6 +47,13 @@ export interface NotebookEntryPage {
   items: NotebookEntrySummary[];
 }
 
+export interface NotebookBrowseOptions {
+  search: string;
+  status: ListFilter;
+  sort: SortKey;
+  difficulty: string;
+}
+
 export interface NotebookBrowsePage extends NotebookEntryPage {
   revision: string;
   counts: Record<string, number>;
@@ -64,7 +73,7 @@ export interface StorageBackend {
   saveEntries(entries: WrongAnswerEntry[], expectedRevision?: string): Promise<void | string>;
   patchEntries?(patches: Array<{ ordinal: number; entry: WrongAnswerEntry }>, expectedRevision: string): Promise<string | null>;
   loadEntriesSnapshot?(): Promise<EntriesSnapshot>;
-  browseNotebookEntries?(entryKind: string, subject: string | null, offset: number, limit: number): Promise<NotebookBrowsePage>;
+  browseNotebookEntries?(entryKind: string, subject: string | null, offset: number, limit: number, options?: NotebookBrowseOptions): Promise<NotebookBrowsePage>;
   previewNotebookEntry?(entryId: string): Promise<NotebookEntryPreview | null>;
   loadSettings(): Promise<AppSettings | null>;
   saveSettings(settings: AppSettings): Promise<void>;
@@ -146,7 +155,7 @@ const tauriBackend: StorageBackend = {
   },
   async loadEntriesSnapshot() { return invoke<EntriesSnapshot>("load_entries_snapshot"); },
   patchEntries: (patches, expectedRevision) => invoke("patch_notebook_entries", { patches, expectedRevision }),
-  browseNotebookEntries: (entryKind, subject, offset, limit) => invoke("browse_notebook_entries", { entryKind, subject, offset, limit }),
+  browseNotebookEntries: (entryKind, subject, offset, limit, options) => invoke("browse_notebook_entries", { entryKind, subject, offset, limit, options }),
   previewNotebookEntry: (entryId) => invoke("preview_notebook_entry", { entryId }),
   loadSettings: () => invoke("load_settings"),
   saveSettings: (settings) => invoke("save_settings", { settings }),

@@ -1,3 +1,4 @@
+import { getScrollBehavior } from "../shared/ui/motion";
 import { useEffect, useState, type RefObject } from "react";
 
 interface ScrollToTopButtonProps {
@@ -19,5 +20,5 @@ export default function ScrollToTopButton({ containerRef, threshold = 320, class
   }, [containerRef, threshold]);
 
   if (!visible) return null;
-  return <button type="button" className={className ? `scroll-to-top-button ${className}` : "scroll-to-top-button"} aria-label="맨 위로" onClick={() => containerRef.current?.scrollTo({ top: 0, behavior: "smooth" })}>↑</button>;
+  return <button type="button" className={className ? `scroll-to-top-button ${className}` : "scroll-to-top-button"} aria-label="맨 위로" onClick={() => containerRef.current?.scrollTo({ top: 0, behavior: getScrollBehavior() })}>↑</button>;
 }

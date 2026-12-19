@@ -155,7 +155,7 @@ body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer
 .ai-chat-errors:empty { display: none; }
 .ai-chat-errors { max-height: 80px; overflow: auto; }
 .ai-chat-compose { margin: 0; padding: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-panel); }
-.ai-chat-compose:focus-within { outline: 2px solid var(--accent-primary); outline-offset: -1px; }
+.ai-chat-compose:focus-within { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: -1px; }
 .study-ai-panel .ai-chat-compose textarea {
     display: block;
     width: 100%;
@@ -196,4 +196,12 @@ body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer
 @media (max-width: 700px) {
     .study-ai-panel button, .ai-conversation-management summary, .study-ai-panel .ai-material-picker > summary { min-height: 40px; }
     .ai-chat-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+@media (pointer: coarse) {
+  .study-ai-launcher,
+  .study-ai-panel .ai-chat-compose button,
+  .study-ai-panel button[aria-label="AI 대화 닫기"] {
+    min-inline-size: var(--control-height-touch);
+    min-block-size: var(--control-height-touch);
+  }
 }

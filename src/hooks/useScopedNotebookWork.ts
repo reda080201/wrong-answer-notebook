@@ -1,7 +1,12 @@
+import { getStorageBackend } from "../services/storageBackend";
+import type { PendingDeletion } from "../types";
+import { normalizeSheetGroup } from "../utils/sheetGroup";
+import { clearImportWorkspaceDraft, loadImportWorkspaceDraft } from "../features/import-workspace/hooks/useImportWorkspaceAutosave";
+import { classifyImportRetry, validatePlannedIds } from "../features/import-workspace/services/importCommitProof";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { EntryFormData, ExamSession, ExamSubmissionTransactionResult, GeneratedExam, WrongAnswerEntry } from "../types";
-import { normalizeEntry } from "../utils/entry";
+import { getAllImageFilenames, normalizeEntry } from "../utils/entry";
 import { reconcileSolutionHotspots } from "../features/solutions/solutionModel";
 import { normalizeExamSession } from "../features/exam/storage/examSessionStorage";
 import { useSerialTaskQueue } from "./useSerialTaskQueue";
@@ -30,6 +35,105 @@ export function useScopedNotebookWork() {
     setWriteRevision(value => value + 1);
   }), [enqueue]);
 
+  const patchWithAssets = useCallback((entryId: string, expectedUpdatedAt: string, sessionId: string, change: EntryPatch) => enqueue(async () => {
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    const snapshot = await invoke<EditSnapshot>("read_entry_for_edit", { entryId });
+    const original = normalizeEntry(snapshot.entry);
+    if (original.updatedAt !== expectedUpdatedAt) throw new Error("대상 문제지가 저장 중 변경되었습니다.");
+    const fields = typeof change === "function" ? change(original) : change;
+    const updated = { ...original, ...fields, id: entryId, updatedAt: new Date().toISOString() };
+    const entry = Object.hasOwn(fields, "questionSolutionHotspots") ? updated : reconcileSolutionHotspots(original, updated);
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    await invoke("commit_import_asset_session_entry", { entryId, expectedUpdatedAt, sessionId, entry, scoped: true });
+    setEntry(current => current?.id === entryId ? entry : current);
+    setWriteRevision(value => value + 1);
+  }), [enqueue]);
+  const invalidate = useCallback(() => {
+    setEntry(null);
+    setWriteRevision(value => value + 1);
+  }, []);
+
+  const addEntries = useCallback((
+    forms: EntryFormData[], plannedIds?: string[], allowCreate = true, fixedCreatedAt?: string, sessionId?: string,
+  ) => enqueue(async () => {
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    validatePlannedIds(forms, plannedIds);
+    if (!forms.length) return [];
+    const now = fixedCreatedAt ?? new Date().toISOString();
+    const added = forms.map((form, index) => ({
+      ...form, id: plannedIds?.[index] ?? crypto.randomUUID(), createdAt: now, updatedAt: now,
+    }));
+    const ids = added.map(item => item.id);
+    const prove = async () => {
+      let state: "new" | "existing" | undefined;
+      for (let offset = 0; offset < ids.length; offset += 30) {
+        const found = await Promise.all(ids.slice(offset, offset + 30).map(readScopedEntry));
+        const next = classifyImportRetry(found.filter(entry => entry !== null), added.slice(offset, offset + 30));
+        if (state && state !== next) throw new Error("가져오기 저장 결과가 일부만 확인되어 재저장을 중단했습니다.");
+        state = next;
+      }
+      return state;
+    };
+    if (plannedIds && await prove() === "existing") return ids;
+    if (!allowCreate) throw new Error("완료된 가져오기 항목이 없어 자동 재생성을 중단했습니다.");
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    await invoke("append_scoped_notebook_entries", { entries: added, sessionId });
+    if (plannedIds && await prove() !== "existing") throw new Error("항목의 영속 저장을 확인하지 못했습니다.");
+    setEntry(normalizeEntry(added[0]));
+    setWriteRevision(value => value + 1);
+    return ids;
+  }), [enqueue]);
+
+  const cancelUncommittedImport = useCallback(() => enqueue(async () => {
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    const draft = await loadImportWorkspaceDraft();
+    if (!draft?.commitAttempt) return;
+    const savedError = "이미 저장된 항목이 있어 취소할 수 없습니다. 항목과 이미지는 보존했습니다.";
+    if (draft.commitAttempt.state === "completed") throw new Error(savedError);
+    const ids = draft.commitAttempt.entryIds;
+    for (let offset = 0; offset < ids.length; offset += 30) {
+      const found = await Promise.all(ids.slice(offset, offset + 30).map(readScopedEntry));
+      if (found.some(Boolean)) throw new Error(savedError);
+    }
+    await clearImportWorkspaceDraft();
+  }), [enqueue]);
+
+  const deleteWithUndo = useCallback((entryId: string, wasSelected = false, onPersisted?: (item: PendingDeletion) => void) => enqueue(async () => {
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    const { loadPendingDeletions, savePendingDeletions } = getStorageBackend();
+    if (!loadPendingDeletions || !savePendingDeletions) throw new Error("현재 저장소는 삭제 복구를 지원하지 않습니다.");
+    const snapshot = await invoke<EditSnapshot>("read_entry_for_edit", { entryId });
+    const now = Date.now();
+    const entry = normalizeEntry(snapshot.entry);
+    const pending: PendingDeletion = {
+      id: crypto.randomUUID(), entry, originalIndex: snapshot.ordinal, imageReferences: getAllImageFilenames(entry),
+      requestedAt: new Date(now).toISOString(), finalizeAfter: new Date(now + 10_000).toISOString(), wasSelected,
+    };
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    await savePendingDeletions([...(await loadPendingDeletions()), pending]);
+    try {
+      await invoke("remove_scoped_notebook_entry", { entryId, revision: snapshot.revision });
+    } catch (error) {
+      await savePendingDeletions((await loadPendingDeletions()).filter(item => item.id !== pending.id)).catch(() => undefined);
+      throw error;
+    }
+    setEntry(current => current?.id === entryId ? null : current);
+    setWriteRevision(value => value + 1);
+    onPersisted?.(pending);
+    return pending;
+  }), [enqueue]);
+
+  const restoreDeleted = useCallback((pending: PendingDeletion) => enqueue(async () => {
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    const { loadPendingDeletions, savePendingDeletions } = getStorageBackend();
+    if (!loadPendingDeletions || !savePendingDeletions) throw new Error("현재 저장소는 삭제 복구를 지원하지 않습니다.");
+    const existing = await readScopedEntry(pending.entry.id);
+    if (!existing) await invoke("append_scoped_notebook_entries", { entries: [pending.entry] });
+    setEntry(existing ?? pending.entry);
+    setWriteRevision(value => value + 1);
+    await savePendingDeletions((await loadPendingDeletions()).filter(item => item.id !== pending.id));
+  }), [enqueue]);
+
   const submit = useCallback((submittedSession: ExamSession, forms: EntryFormData[], expected: string | null = null) => enqueue(async () => {
     if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
     const now = new Date().toISOString();
@@ -44,7 +148,7 @@ export function useScopedNotebookWork() {
     await invoke("save_scoped_generated_exam", { exam });
   }), [enqueue]);
 
-  return { entry, entries, setEntry, patch, submit, saveGenerated, writeRevision, flush: drain, setMaintenanceBlocked };
+  return { entry, entries, setEntry, patch, patchWithAssets, invalidate, addEntries, cancelUncommittedImport, deleteWithUndo, restoreDeleted, submit, saveGenerated, writeRevision, flush: drain, setMaintenanceBlocked };
 }
 
 export const loadEntryExamSessions = (entryId: string) => invoke<ExamSession[]>("read_entry_exam_sessions", { entryId }).then(items => items.map(normalizeExamSession));
@@ -63,4 +167,15 @@ export async function loadScopedReview(mode: "today" | "random" | "difficult" | 
   });
   if (page.protected) throw new Error("실전 시험을 제출한 뒤 복습할 수 있습니다.");
   return page.items;
+}
+
+
+export async function* readScopedFormCandidates(kind: WrongAnswerEntry["entryKind"]) {
+  for (let offset = 0; ; offset += 30) {
+    const batch = await invoke<WrongAnswerEntry[]>("list_form_candidates", { entryKind: kind, offset });
+    yield batch.map(item => ({
+      ...item, title: item.title ?? "", question: item.question ?? "", answerKey: item.answerKey ?? [], tags: item.tags ?? [], sheetGroup: normalizeSheetGroup(item.sheetGroup),
+    }));
+    if (batch.length < 30) return;
+  }
 }

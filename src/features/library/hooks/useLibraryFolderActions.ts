@@ -9,7 +9,7 @@ interface LibraryFolderStore {
 }
 
 interface UseLibraryFolderActionsOptions {
-  entries: WrongAnswerEntry[];
+  entries: Pick<WrongAnswerEntry, "id" | "folderId">[];
   library: LibraryFolderStore;
   patchEntry(entryId: string, patch: Partial<WrongAnswerEntry>): Promise<unknown>;
   confirm(options: { title?: string; message: string; confirmLabel?: string; cancelLabel?: string }): Promise<boolean>;

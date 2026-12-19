@@ -1,3 +1,4 @@
+import { getScrollBehavior } from "../../../shared/ui/motion";
 import StudyAiButton from "../../study-ai/StudyAiButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -59,7 +60,7 @@ export default function ExamSessionView({ session, onChange, onUpdateSession, on
     if (session.status !== "submitted" || resultFocusHandledRef.current) return;
     resultFocusHandledRef.current = true;
     const frame = requestAnimationFrame(() => {
-      bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      bodyRef.current?.scrollTo({ top: 0, behavior: getScrollBehavior() });
       resultHeadingRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);

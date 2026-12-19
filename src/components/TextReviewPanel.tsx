@@ -1,3 +1,4 @@
+import { getScrollBehavior } from "../shared/ui/motion";
 import { Button } from "../shared/ui/Button";
 import { useMemo, useRef, useState } from "react";
 import type { StructuredQuestion, WrongAnswerEntry } from "../types";
@@ -229,7 +230,7 @@ export default function TextReviewPanel({
     const target = targetIds.map((targetId) => document.getElementById(targetId)).find(Boolean);
     if (target instanceof HTMLElement) {
       target.focus();
-      target.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      target.scrollIntoView?.({ block: "center", behavior: getScrollBehavior() });
     } else {
       document.getElementById(`text-review-segment-trigger-${activeQuestionNumber}-${segmentId}`)?.focus();
     }

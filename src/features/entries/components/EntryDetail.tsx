@@ -1,3 +1,4 @@
+import { getScrollBehavior } from "../../../shared/ui/motion";
 import { Button } from "../../../shared/ui/Button";
 import QuestionMoveStatus from "../../../components/QuestionMoveStatus";
 import { getEntryTitle } from "../../../utils/entry";
@@ -445,7 +446,7 @@ export default function EntryDetail({
     const target = document.getElementById(`sheet-question-${questionStart}`);
     if (!target) return;
     pendingSheetQuestionScrollRef.current = null;
-    requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: "smooth" }));
+    requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: getScrollBehavior() }));
   }, [detailViewMode, focusedQuestionIndex, problemSheetDisplayMode, showOriginalStudy]);
   const focusedQuestion = questionAnchors[focusedQuestionIndex] as QuestionBlock | undefined;
   const questionIdentifier = useCallback((question?: QuestionBlock) => {
@@ -609,7 +610,7 @@ export default function EntryDetail({
       : document.getElementById(`sheet-question-${start}`);
     target?.scrollIntoView({
       block: "start",
-      behavior: "smooth",
+      behavior: getScrollBehavior(),
     });
   }, [entry.structuredQuestions?.length, questionAnchors, questionIdentifier]);
 
@@ -918,7 +919,7 @@ export default function EntryDetail({
     setDetailViewMode("solution");
     scheduleDetailTask(() => {
       document.getElementById(`solution-question-${normalized}`)?.scrollIntoView({
-        behavior: "smooth",
+        behavior: getScrollBehavior(),
         block: "start",
       });
     }, 0);

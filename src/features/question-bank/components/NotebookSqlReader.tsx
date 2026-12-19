@@ -202,14 +202,14 @@ export default function NotebookSqlQuestionBank({ subject, hideAnswers, onReview
     <SearchField value={query} onChange={value => { setQuery(value); setOffset(0); setSelected(undefined); setReviewSelection([]); }} ariaLabel="문제 은행 빠른 검색" placeholder="문제 본문·자료명 검색" />
     {actionError && <p role="alert">{actionError}</p>}
     {current?.error && <p role="alert">{current.error} <Button type="button" onClick={() => setRequestVersion(value => value + 1)}>다시 불러오기</Button></p>}
-    {!current && <p role="status">문항을 불러오는 중…</p>}
+    {!current && <p role="status">{query.trim() ? "문항을 검색하는 중…" : "문항을 불러오는 중…"}</p>}
     {page?.protected && <p role="status">진행 중인 실전 시험을 제출한 후 검색과 복습을 이용할 수 있습니다.</p>}
     {selected && page && !page.protected ? <>
       <Button type="button" onClick={() => setSelected(undefined)}>검색 결과로 돌아가기</Button>
       <NotebookEntryReader key={JSON.stringify([selected.entryId, selected.number])} entryId={selected.entryId} questionNumber={selected.number} hideAnswers={hideAnswers}
         onOpenWorkspace={entry => { if (entry) onOpenWorkspace(entry, selected.number); }} />
     </> : page && !page.protected && <>
-      <p aria-live="polite">문항 {page.total.toLocaleString()}개</p>
+      <p role="status">{page.total === 0 ? "조건에 맞는 문항이 없습니다." : `문항 ${page.total.toLocaleString()}개`}</p>
       <div className="notebook-sql-actions">
         <Button type="button" disabled={!page.total || actionPending} onClick={() => runAction(async () => {
           const groups = parseSearchQuery(query).groups.map(group => group.map(({ value, field }) => ({ value, field })));

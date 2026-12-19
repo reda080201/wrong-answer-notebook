@@ -1,3 +1,6 @@
+import { getStorageBackend } from "./services/storageBackend";
+import { useLibraryMetadata } from "./features/library/hooks/useLibraryMetadata";
+import LoadingPlaceholder from "./shared/ui/LoadingPlaceholder";
 import { Button } from "./shared/ui/Button";
 import { flushSync } from "react-dom";
 import { entryAiMaterials } from "./features/study-ai/model";
@@ -21,7 +24,7 @@ import { useAppActions } from "./hooks/useAppActions";
 import { useAppNavigationState } from "./hooks/useAppNavigationState";
 import { useEntries, type EntryPatch } from "./hooks/useEntries";
 import { useScopedExamHistory, readScopedExamResult } from "./hooks/useScopedExamHistory";
-import { countTodayScopedReview, loadEntryExamSessions, loadScopedReview, readScopedEntry, useScopedNotebookWork } from "./hooks/useScopedNotebookWork";
+import { countTodayScopedReview, loadEntryExamSessions, loadScopedReview, readScopedEntry, readScopedFormCandidates, useScopedNotebookWork } from "./hooks/useScopedNotebookWork";
 import type { EntryFormData, ReviewItem } from "./types";
 import { useSubjectOrder } from "./hooks/useSubjectOrder";
 import type { ChatGptMcpPreferences, EntryKind, LearningBlock, McpExportContext } from "./types";
@@ -103,7 +106,7 @@ function AppContent() {
   }, []);
   const {
     storageBackendKind, destination, changeDestination, readerEntryId, setReaderEntryId,
-    workspaceRequested, examDataRequested, setExamDataRequested, activateWorkspace, activateExamWorkspace,
+    workspaceRequested, examDataRequested, setExamDataRequested,
   } = useNotebookWorkspace();
   const showLearningHub = destination === "learning_hub";
   const showQuestionBank = destination === "question_bank";
@@ -160,7 +163,15 @@ function AppContent() {
   const { flush: flushScopedEntries, setMaintenanceBlocked: blockScopedEntries } = scopedWork;
   const flushEntries = useCallback(async () => { await flushScopedEntries(); await flushBulkEntries(); }, [flushBulkEntries, flushScopedEntries]);
   const setEntriesMaintenanceBlocked = useCallback((blocked: boolean) => { blockScopedEntries(blocked); blockBulkEntries(blocked); }, [blockBulkEntries, blockScopedEntries]);
-  const refresh = useCallback(() => { activateWorkspace(); return refreshEntries(); }, [activateWorkspace, refreshEntries]);
+  const invalidateScoped = scopedWork.invalidate;
+  const refresh = useCallback(async () => {
+    if (workspaceRequested || storageBackendKind !== "tauri") return refreshEntries();
+    const browse = getStorageBackend().browseNotebookEntries;
+    if (!browse) return false;
+    await browse("wrong_answer", null, 0, 1);
+    invalidateScoped();
+    return true;
+  }, [invalidateScoped, refreshEntries, storageBackendKind, workspaceRequested]);
   const settingsCtx = useSettingsContext();
   const {
     settings,
@@ -315,7 +326,9 @@ function AppContent() {
     listOpen: showGeneratedExams,
     setListOpen: setShowGeneratedExams,
   } = generatedExamController;
-  const library = useLibraryFolders(workspaceRequested);
+  const library = useLibraryFolders(workspaceRequested || showLibraryExplorer);
+  const libraryMetadata = useLibraryMetadata(showLibraryExplorer && !workspaceRequested, scopedWork.writeRevision);
+  const libraryEntries = workspaceRequested ? entries : libraryMetadata.entries;
   const gptSolutionDrafts = useGptSolutionRoundtripDrafts(workspaceRequested);
   const reviewSessions = useReviewSessions(workspaceRequested || scopedReviewRequested);
   const reviewSessionGenerationRef = useRef(0);
@@ -404,16 +417,17 @@ function AppContent() {
     sectionEntryCount,
   } = navigation;
   const [sqlReviewCount, setSqlReviewCount] = useState<{ subject: string | null; version: number; count: number | null }>();
-  const browse = useNotebookBrowse(browsing, activeSection, subjectFilter, selectedId);
+  const browse = useNotebookBrowse(browsing, activeSection, subjectFilter, selectedId, scopedWork.writeRevision, {
+    search,
+    status: listFilter,
+    sort: sortKey,
+    difficulty: difficultyScoreFilter,
+  });
   const catalogCount = Object.values(browse.page?.counts ?? {}).reduce((sum, count) => sum + count, 0);
   const selectWorkspaceEntry: typeof setSelectedId = useCallback((next) => {
     if (next !== null && workspaceRequested) setExamDataRequested(true);
     setSelectedId(next);
   }, [setExamDataRequested, setSelectedId, workspaceRequested]);
-  const activateForFilter = () => {
-    if (selectedId) activateExamWorkspace();
-    else activateWorkspace();
-  };
   const selectedIsVisible = selected ? filtered.some((entry) => entry.id === selected.id) : false;
   const sqlLearningHub = showLearningHub && storageBackendKind === "tauri";
   const [learningCounts, setLearningCounts] = useState<Record<string, number>>({});
@@ -454,15 +468,19 @@ function AppContent() {
     else { setAutoCompactEntryPane(false); setEntryPaneCollapsed(collapsed); }
   }, [selected?.entryKind, selectedId, setEntryPaneCollapsed, setEntryPaneOverride]);
 
-  const { removeEntryLinks } = knowledgeGraph;
+  const { removeEntryLinks, reload: reloadGraph, ready: graphReady } = knowledgeGraph;
   const handleFinalizedKnowledgeGraphEntry = useCallback(
-    async (entryId: string) => removeEntryLinks(entryId),
-    [removeEntryLinks],
+    async (entryId: string) => {
+      if (!graphReady && !(await reloadGraph())) throw new Error("지식 그래프를 불러오지 못했습니다.");
+      await removeEntryLinks(entryId);
+    },
+    [graphReady, reloadGraph, removeEntryLinks],
   );
   const pendingDeletions = usePendingDeletionCoordinator({
-    autoLoad: entriesInitialLoadStatus === "ready",
+    autoLoad: !workspaceRequested || entriesInitialLoadStatus === "ready",
     entries,
-    restore: restorePendingDeletion,
+    readLiveEntry: workspaceRequested ? undefined : readScopedEntry,
+    restore: workspaceRequested ? restorePendingDeletion : scopedWork.restoreDeleted,
     setSelectedId: selectWorkspaceEntry,
     onFinalizeEntry: handleFinalizedKnowledgeGraphEntry,
   });
@@ -543,21 +561,27 @@ function AppContent() {
     setQuestionTarget((current) => current?.requestId === requestId ? null : current);
   }, [setQuestionTarget]);
 
+  const scopedWrites = storageBackendKind === "tauri" && !workspaceRequested;
   const actions = useAppActions({
     entries,
+    readFormCandidates: scopedWrites ? readScopedFormCandidates : undefined,
     settings,
     selected,
     activeSection,
     subjectFilter,
-    addEntry,
-    addEntries,
-    addEntriesWithImportAssetSession,
+    addEntry: scopedWrites ? async form => (await scopedWork.addEntries([form]))[0] : addEntry,
+    addEntries: scopedWrites ? scopedWork.addEntries : addEntries,
+    addEntriesWithImportAssetSession: scopedWrites
+      ? (sessionId, forms, ids, allowCreate, createdAt) => scopedWork.addEntries(forms, ids, allowCreate, createdAt, sessionId)
+      : addEntriesWithImportAssetSession,
     updateEntry,
     deleteEntry,
-    deleteEntryWithUndo,
+    deleteEntryWithUndo: scopedWrites
+      ? (id, wasSelected, onPersisted) => pendingDeletions.runExclusively(() => scopedWork.deleteWithUndo(id, wasSelected, onPersisted))
+      : deleteEntryWithUndo,
     onPendingDeletion: pendingDeletions.record,
     patchEntry,
-    patchEntryWithImportAssetSession,
+    patchEntryWithImportAssetSession: scopedWrites ? scopedWork.patchWithAssets : patchEntryWithImportAssetSession,
     refresh,
     patchSettings,
     upsertTemplate,
@@ -605,11 +629,11 @@ function AppContent() {
     else setShowGeneratedExams(true);
   }, [actions, setShowExamBuilder, setShowGeneratedExams]);
   const requestWorkspaceIntent = useCallback((intent: WorkspaceIntent) => {
-    if (!workspaceRequested && storageBackendKind === "tauri" && intent === "builder") {
+    if (!workspaceRequested && typeof intent === "string") {
       runWorkspaceIntent(intent);
       return;
     }
-    if (!workspaceRequested && storageBackendKind === "tauri" && typeof intent !== "string") {
+    if (!workspaceRequested && typeof intent !== "string") {
       void loadScopedReview(intent.review, subjectFilter).then(startScopedReview).catch(error =>
         confirm({ title: "복습을 열지 못했습니다", message: String(error) }));
       return;
@@ -620,8 +644,7 @@ function AppContent() {
       return;
     }
     setWorkspaceIntent(intent);
-    activateWorkspace();
-  }, [activateWorkspace, confirm, entriesInitialLoadStatus, runWorkspaceIntent, selectedId, setExamDataRequested, startScopedReview, storageBackendKind, subjectFilter, workspaceRequested]);
+  }, [confirm, entriesInitialLoadStatus, runWorkspaceIntent, selectedId, setExamDataRequested, startScopedReview, subjectFilter, workspaceRequested]);
   useEffect(() => {
     if (!workspaceIntent || entriesInitialLoadStatus !== "ready") return;
     const timer = window.setTimeout(() => {
@@ -750,6 +773,22 @@ function AppContent() {
     if (found) selectEntry(entryId, found.entryKind);
   };
 
+  const openLibraryEntry = async (entryId: string) => {
+    if (workspaceRequested) {
+      openEntryById(entryId);
+      return;
+    }
+    try {
+      const entry = await readScopedEntry(entryId);
+      if (!entry) throw new Error("선택한 자료가 이동했거나 삭제되었습니다.");
+      if (await requestNavigation({ entryId, section: entry.entryKind, destination: "section" })) {
+        scopedWork.setEntry(entry);
+      }
+    } catch (cause) {
+      await confirm({ title: "자료를 열지 못했습니다", message: String(cause) });
+    }
+  };
+
   const [openingExamResult, setOpeningExamResult] = useState(false);
   const examHistoryRequest = useRef<AbortController | null>(null);
   const [examHistoryError, setExamHistoryError] = useState("");
@@ -789,7 +828,7 @@ function AppContent() {
     })();
   };
   const libraryActions = useLibraryFolderActions({
-    entries,
+    entries: libraryEntries,
     library,
     patchEntry,
     confirm,
@@ -841,12 +880,8 @@ function AppContent() {
       setListFilter(snapshot.listFilter as typeof listFilter);
       setSortKey(snapshot.sortKey as typeof sortKey);
       setDifficultyScoreFilter(snapshot.difficultyScoreFilter as typeof difficultyScoreFilter);
-      if (snapshot.search || snapshot.listFilter !== "all" || snapshot.sortKey !== "date-desc" || snapshot.difficultyScoreFilter !== "all") {
-        if (snapshot.selectedId) activateExamWorkspace();
-        else activateWorkspace();
-      }
       changeDestination(snapshot.destination);
-  }, [activateExamWorkspace, activateWorkspace, changeDestination, selectWorkspaceEntry, setActiveSection, setDifficultyScoreFilter, setListFilter, setSearch, setSelectedId, setSortKey, setSubjectFilter, workspaceRequested]);
+  }, [changeDestination, selectWorkspaceEntry, setActiveSection, setDifficultyScoreFilter, setListFilter, setSearch, setSelectedId, setSortKey, setSubjectFilter, workspaceRequested]);
   const navigationHistory = useNavigationHistory({
     snapshot: navigationSnapshot,
     restore: restoreNavigationSnapshot,
@@ -944,13 +979,13 @@ function AppContent() {
         {destination === "section" && <AppToolbar
           activeSection={activeSection}
           search={search}
-          setSearch={(value) => { if (value.trim()) activateForFilter(); setSearch(value); }}
+          setSearch={setSearch}
           sortKey={sortKey}
-          setSortKey={(value) => { if (value !== "date-desc") activateForFilter(); setSortKey(value); }}
+          setSortKey={setSortKey}
           difficultyScoreFilter={difficultyScoreFilter}
-          setDifficultyScoreFilter={(value) => { if (value !== "all") activateForFilter(); setDifficultyScoreFilter(value); }}
+          setDifficultyScoreFilter={setDifficultyScoreFilter}
           listFilter={listFilter}
-          setListFilter={(value) => { if (value !== "all") activateForFilter(); setListFilter(value); }}
+          setListFilter={setListFilter}
           todayReviewCount={browsing ? (sqlReviewCount?.subject === subjectFilter && sqlReviewCount.version === scopedWork.writeRevision ? sqlReviewCount.count : null) : todayReviewCount}
           onOpenReviewMenu={browsing ? () => {
             const version = scopedWork.writeRevision;
@@ -970,7 +1005,7 @@ function AppContent() {
 
         <div id="app-content" tabIndex={-1} className="content" ref={navigationHistory.scrollRef("main")}>
           {sqlQuestionBank ? (
-            <Suspense fallback={<div className="detail-panel empty-state" role="status">문제 은행을 여는 중…</div>}>
+            <Suspense fallback={<LoadingPlaceholder layout="detail" className="detail-panel" message="문제 은행을 여는 중…" />}>
               <NotebookSqlQuestionBank key={subjectFilter ?? ""} subject={subjectFilter} hideAnswers={settings.viewPreferences.hideAnswers} onCounts={setSqlQuestionCounts} writeRevision={scopedWork.writeRevision} preferences={settings.questionBankPreferences} onPreferencesChange={patchQuestionBankPreferences}
                 onReview={startScopedReview}
                 onOpenWorkspace={(entry, number) => {
@@ -979,16 +1014,20 @@ function AppContent() {
                   void requestNavigation({ section: entry.entryKind, entryId: entry.id, question: { entryId: entry.id, questionNumber: number } });
                 }} />
             </Suspense>
-          ) : destination !== "section" && loading && !sqlLearningHub ? (
-            <div className="detail-panel empty-state" role="status">학습 자료를 불러오는 중…</div>
+          ) : destination !== "section" && loading && !sqlLearningHub && !showLibraryExplorer ? (
+            <LoadingPlaceholder layout="detail" className="detail-panel" message="학습 자료를 불러오는 중…" />
+          ) : showLibraryExplorer && !workspaceRequested && libraryMetadata.error ? (
+            <ErrorNotice message={libraryMetadata.error} onRetry={libraryMetadata.retry} />
+          ) : showLibraryExplorer && !workspaceRequested && libraryMetadata.loading ? (
+            <LoadingPlaceholder layout="detail" className="detail-panel" message="보관함을 불러오는 중…" />
           ) : showLibraryExplorer ? (
             <LibraryExplorer
               folders={library.folders}
-              entries={entries}
+              entries={libraryEntries}
               preferences={settings.libraryPreferences}
               navigation={settings.viewPreferences.libraryNavigation}
               onNavigationChange={(libraryNavigation) => void patchViewPreferences({ libraryNavigation })}
-              onOpenEntry={openEntryById}
+              onOpenEntry={id => void openLibraryEntry(id)}
               onCreateFolder={(parentId) => void libraryActions.createFolder(parentId)}
               onRenameFolder={(folder) => void libraryActions.renameFolder(folder)}
               onMoveFolder={(folder, parentId) => void libraryActions.moveFolder(folder, parentId)}
@@ -997,7 +1036,7 @@ function AppContent() {
               onDeleteFolder={(folder) => void libraryActions.deleteFolder(folder)}
             />
           ) : showKnowledgeWorkspace ? (
-            <Suspense fallback={<div className="detail-panel empty-state" role="status">학습 자료를 불러오는 중…</div>}>
+            <Suspense fallback={<LoadingPlaceholder layout="detail" className="detail-panel" message="학습 자료를 불러오는 중…" />}>
             <NotebookKnowledgeWorkspace
               mode={showQuestionBank ? "question-bank" : "learning-hub"}
               entries={accessibleStudyEntries}
@@ -1066,7 +1105,7 @@ function AppContent() {
           />}
 
           {examSession ? (
-            <Suspense fallback={<div className="detail-panel empty-state" role="status">시험을 여는 중…</div>}>
+            <Suspense fallback={<LoadingPlaceholder layout="detail" className="detail-panel" message="시험을 여는 중…" />}>
             <ExamSessionOverlay
               session={hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams)}
               generated={Boolean(activeGeneratedExam)}
@@ -1100,7 +1139,7 @@ function AppContent() {
             />
             </Suspense>
           ) : browsing && selectedId && readerEntryId === selectedId && scopedId !== selectedId ? (
-            <Suspense fallback={<div className="detail-panel empty-state" role="status">자료를 여는 중…</div>}>
+            <Suspense fallback={<LoadingPlaceholder layout="detail" className="detail-panel" message="자료를 여는 중…" />}>
               <NotebookEntryReader key={selectedId} entryId={selectedId} hideAnswers={settings.viewPreferences.hideAnswers} onOpenWorkspace={entry => { if (entry) { setResumeScopeId(null); scopedWork.setEntry(entry); } }} />
             </Suspense>
           ) : browsing && selectedId && resumeScopeId === selectedId ? (
@@ -1127,8 +1166,8 @@ function AppContent() {
                 if (selectedId && browse.preview?.question != null) setReaderEntryId(selectedId);
                 else if (selectedId) { scopedWork.setEntry(null); setResumeScopeId(selectedId); }
                 else browse.retry();
-              }}>자세히 열기</Button>}
-              {!selectedId && !browse.error && browse.page?.total === 0 && (catalogCount > 0
+              }}>{selectedId ? "자세히 열기" : "다시 불러오기"}</Button>}
+              {!selectedId && !browse.error && browse.page?.total === 0 && !search.trim() && listFilter === "all" && difficultyScoreFilter === "all" && (catalogCount > 0
                 ? <Button type="button" onClick={() => setSubjectFilter(null)}>전체 과목 보기</Button>
                 : <Button type="button" variant="primary" onClick={() => requestWorkspaceIntent(
                     activeSection === "problem_sheet" ? "import" : activeSection === "lecture" ? "lecture" : "new"
@@ -1177,7 +1216,7 @@ function AppContent() {
                   {protectionRecovery.retryError && <p role="alert">{protectionRecovery.retryError}</p>}
                 </> : null}
                 {realProtection.sessions.filter(item => realProtection.unavailable || item.entryId === selected.id || item.questions.some(question => question.sourceEntryId === selected.id || question.sourceReference?.sourceEntryId === selected.id)).map(item => <button key={item.id} type="button" onClick={() => { const latest = savedExamSessions.find(saved => saved.id === item.id); if (latest) setExamSession(latest); }}>실전 이어서 · {item.title}</button>)}
-              </section> : <Suspense fallback={<div className="detail-panel empty-state" role="status">자료를 여는 중…</div>}><EntryDetail
+              </section> : <Suspense fallback={<LoadingPlaceholder layout="detail" className="detail-panel" message="자료를 여는 중…" />}><EntryDetail
               entry={selected}
               examStartError={examStartError?.entryId === selected.id ? examStartError.message : undefined}
               presentationEntry={studySelected}
@@ -1196,7 +1235,7 @@ function AppContent() {
                   ? actions.openQuickGptSolution
                   : undefined
               }
-              onDelete={workspaceRequested ? actions.handleDelete : undefined}
+              onDelete={actions.handleDelete}
               onToggleMastered={() => toggleMastered(selected.id)}
               onToggleDifficult={() => toggleDifficult(selected.id)}
               onAnnotationsChange={(annotations) =>
@@ -1369,7 +1408,7 @@ function AppContent() {
           notify({ message: "자료를 저장했습니다.", tone: "success" });
         }, close: actions.closeForm, activeSection, prefilledTitle: actions.prefilledTitle, importedInitialData: actions.importedInitialData }}
         settings={{ value: settings, saveTemplate: actions.saveTemplate, aiProviderStatus, setLastImportTemplate, savePromptTemplate: actions.savePromptTemplate, open: openSettings }}
-        importFlow={{ show: actions.showImportModal, mode: actions.importMode, solutionSourceEntry: actions.solutionSourceEntry, fallbackSubject: actions.importFallbackSubject, close: actions.closeImportModal, apply: actions.handleImportApply, applyEntries: actions.handleImportedEntriesApply, cancelPending: cancelUncommittedImport }}
+        importFlow={{ show: actions.showImportModal, mode: actions.importMode, solutionSourceEntry: actions.solutionSourceEntry, fallbackSubject: actions.importFallbackSubject, close: actions.closeImportModal, apply: actions.handleImportApply, applyEntries: actions.handleImportedEntriesApply, cancelPending: scopedWrites ? scopedWork.cancelUncommittedImport : cancelUncommittedImport }}
         learningImport={{ show: actions.showLearningImportModal, setShow: actions.setShowLearningImportModal, apply: actions.handleLearningImportApply }}
         review={{
           mode: actions.reviewMode,

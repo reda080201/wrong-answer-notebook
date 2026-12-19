@@ -82,12 +82,124 @@ pub(crate) struct EntryPage {
     revision: String,
 }
 
+#[cfg(test)]
 pub(crate) fn entry_page(
     store: &NotebookStore,
     kind: &str,
     subject: Option<&str>,
     offset: usize,
     limit: usize,
+) -> Result<EntryPage, String> {
+    entry_page_with_options(
+        store,
+        kind,
+        subject,
+        offset,
+        limit,
+        &EntryBrowseOptions::default(),
+    )
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct EntryBrowseOptions {
+    search: String,
+    status: String,
+    sort: String,
+    difficulty: String,
+}
+
+fn append_strings<'a>(parts: &mut Vec<&'a str>, value: &'a Value) {
+    parts.extend(
+        value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str),
+    );
+}
+
+fn catalog_search_text(value: &Value) -> String {
+    let mut parts: Vec<_> = ["title", "question", "myAnswer", "correctAnswer"]
+        .iter()
+        .map(|key| value[*key].as_str().unwrap_or(""))
+        .collect();
+    let explanations: Vec<_> = value["explanationParts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    let explanation = if explanations.is_empty() {
+        value["explanation"].as_str().unwrap_or("").to_string()
+    } else {
+        explanations.join(" ")
+    };
+    parts.push(&explanation);
+    for answer in value["answerKey"].as_array().into_iter().flatten() {
+        for key in ["questionNumber", "answer", "explanation"] {
+            parts.push(answer[key].as_str().unwrap_or(""));
+        }
+        append_strings(&mut parts, &answer["importantPoints"]);
+    }
+    for block in value["learningBlocks"].as_array().into_iter().flatten() {
+        parts.push(block["title"].as_str().unwrap_or(""));
+        parts.push(block["content"].as_str().unwrap_or(""));
+    }
+    append_strings(&mut parts, &value["concepts"]);
+    parts.push(value["memo"].as_str().unwrap_or(""));
+    parts.push(value["subject"].as_str().unwrap_or(""));
+    append_strings(&mut parts, &value["tags"]);
+    parts.join(" ").to_lowercase()
+}
+
+// Derived data only. Compatibility writers invalidate rows without needing a
+// Rust SQL function, and restoration rebuilds the index from canonical records.
+fn refresh_entry_search_index(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    tx.execute_batch(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS catalog_entry_search_v1
+             USING fts5(body, tokenize='trigram');
+         CREATE TRIGGER IF NOT EXISTS catalog_search_v1_remove AFTER DELETE ON records
+             WHEN old.document='entries.json' BEGIN
+                 DELETE FROM catalog_entry_search_v1 WHERE rowid=old.rowid;
+             END;
+         CREATE TRIGGER IF NOT EXISTS catalog_search_v1_invalidate AFTER UPDATE OF payload,document ON records
+             WHEN old.document='entries.json' OR new.document='entries.json' BEGIN
+                 DELETE FROM catalog_entry_search_v1 WHERE rowid=old.rowid;
+             END;",
+    ).map_err(err)?;
+    conn.create_scalar_function(
+        "catalog_search_text",
+        1,
+        rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let payload = ctx.get::<String>(0)?;
+            let value: Value = serde_json::from_str(&payload)
+                .map_err(|error| rusqlite::Error::UserFunctionError(Box::new(error)))?;
+            Ok(catalog_search_text(&value))
+        },
+    )
+    .map_err(err)?;
+
+    tx.execute(
+        "INSERT INTO catalog_entry_search_v1(rowid,body)
+         SELECT r.rowid,catalog_search_text(r.payload) FROM records r
+         LEFT JOIN catalog_entry_search_v1 f ON f.rowid=r.rowid
+         WHERE r.document='entries.json' AND f.rowid IS NULL",
+        [],
+    )
+    .map_err(err)?;
+    tx.commit().map_err(err)
+}
+
+pub(crate) fn entry_page_with_options(
+    store: &NotebookStore,
+    kind: &str,
+    subject: Option<&str>,
+    offset: usize,
+    limit: usize,
+    options: &EntryBrowseOptions,
 ) -> Result<EntryPage, String> {
     use crate::notebook_db;
     store.with_write_lock(|| {
@@ -110,21 +222,157 @@ pub(crate) fn entry_page(
             .map_err(err)?
             .collect::<Result<std::collections::BTreeMap<_, _>, _>>()
             .map_err(err)?;
-        let total = subject.map_or_else(
-            || counts.values().sum(),
-            |value| *counts.get(value).unwrap_or(&0),
-        );
-        let mut stmt = conn
-            .prepare(
-                "SELECT summary FROM records WHERE document='entries.json' AND entry_kind=?1
-             AND (?2 IS NULL OR json_extract(summary,'$.subject')=?2)
-             ORDER BY json_extract(summary,'$.updatedAt') DESC, ordinal LIMIT ?3 OFFSET ?4",
+        let search = if options.search.trim().is_empty() {
+            String::new()
+        } else {
+            options.search.to_lowercase()
+        };
+        const IMPORTANT: &str = "(SELECT count(*) FROM json_each(payload,'$.questionMeta') m
+            WHERE m.type='object' AND nullif(trim(json_extract(m.value,'$.questionNumber')),'') IS NOT NULL
+            AND (json_extract(m.value,'$.important')=1 OR
+              (json_type(m.value,'$.important') IS NULL AND
+               round(coalesce(json_extract(m.value,'$.rating.importanceScore'),
+                              json_extract(m.value,'$.classification.importanceScore'),0))>=80)))";
+        const QUESTION_COUNT: &str = "coalesce(nullif(json_array_length(payload,'$.structuredQuestions'),0), catalog_legacy_question_count(json_extract(payload,'$.question')))";
+        const REVIEW_COUNT: &str = "((SELECT count(*) FROM (
+            SELECT trim(json_extract(m.value,'$.questionNumber')) AS number
+            FROM json_each(payload,'$.questionMeta') m
+            WHERE m.type='object' AND nullif(trim(json_extract(m.value,'$.questionNumber')),'') IS NOT NULL
+            AND (json_extract(m.value,'$.needsReview')=1 OR julianday(json_extract(m.value,'$.review.dueAt'))<=julianday('now'))
+            UNION SELECT coalesce(nullif(trim(json_extract(a.value,'$.questionNumber')),''),'answer-' || a.key)
+            FROM json_each(payload,'$.answerKey') a WHERE a.type='object' AND json_extract(a.value,'$.needsReview')=1
+            UNION SELECT coalesce(nullif(trim(v.value),''),'missing-' || v.key)
+            FROM json_each(payload,'$.importAudit.missingQuestionNumbers') v
+        )) + CASE WHEN julianday(json_extract(payload,'$.review.dueAt'))<=julianday('now') THEN 1 ELSE 0 END)";
+        conn.create_scalar_function("catalog_legacy_question_count", 1,
+            rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+                Ok(crate::notebook_store::parse_question_blocks(&ctx.get::<Option<String>>(0)?.unwrap_or_default()).len())
+            }).map_err(err)?;
+        const DUE: &str = "AND CASE entry_kind
+            WHEN 'problem_sheet' THEN EXISTS(
+                SELECT 1 FROM json_each(payload,'$.questionMeta') m
+                WHERE m.type='object' AND catalog_has_question(json_extract(payload,'$.question'),CAST(json_extract(m.value,'$.questionNumber') AS TEXT))
+                AND (json_extract(m.value,'$.needsReview')=1
+                  OR json_extract(m.value,'$.important')=1
+                  OR (json_type(m.value,'$.important') IS NULL AND
+                      round(coalesce(json_extract(m.value,'$.rating.importanceScore'),
+                                     json_extract(m.value,'$.classification.importanceScore'),0))>=80)
+                  OR (coalesce(json_extract(m.value,'$.review.phase'),'')<>'archived'
+                      AND json_extract(m.value,'$.review.dueAt') IS NOT NULL
+                      AND (date(json_extract(m.value,'$.review.dueAt'),'localtime') IS NULL OR
+                           date(json_extract(m.value,'$.review.dueAt'),'localtime') <= date('now','localtime'))))
             )
+            WHEN 'wrong_answer' THEN coalesce(json_extract(payload,'$.review.phase'),'')<>'archived'
+              AND NOT (json_extract(payload,'$.mastered')=1 AND json_extract(payload,'$.review.dueAt') IS NULL
+                       AND json_extract(payload,'$.review.phase') IS NULL)
+              AND (date(json_extract(payload,'$.review.dueAt'),'localtime') IS NULL OR
+                   date(json_extract(payload,'$.review.dueAt'),'localtime') <= date('now','localtime'))
+            ELSE 0 END";
+        if options.status == "due" {
+            conn.create_scalar_function("catalog_has_question", 2,
+                rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+                    let Some(number) = ctx.get::<Option<String>>(1)? else { return Ok(false); };
+                    let number = crate::notebook_store::normalize_question_number(&number);
+                    let text = ctx.get::<Option<String>>(0)?.unwrap_or_default();
+                    Ok(!number.is_empty() && crate::notebook_store::parse_question_blocks(&text)
+                        .iter().enumerate().any(|(index, (label, _, _))|
+                            crate::notebook_store::normalize_question_number(label) == number
+                            || (index + 1).to_string() == number))
+                }).map_err(err)?;
+        }
+        let status_filter = match options.status.as_str() {
+            "due" => DUE.to_string(),
+            "pending" => "AND coalesce(json_extract(payload,'$.mastered'),0)=0".to_string(),
+            "mastered" => "AND json_extract(payload,'$.mastered')=1".to_string(),
+            "difficult" if kind == "problem_sheet" => format!("AND {IMPORTANT}>0"),
+            "difficult" => "AND json_extract(payload,'$.difficult')=1".to_string(),
+            _ => String::new(),
+        };
+        const SCORE: &str = "coalesce(min(100,max(1,round(
+            entry_score_number(CAST(json_extract(payload,'$.difficultyScore') AS TEXT))))),
+            CASE WHEN json_extract(payload,'$.difficult')=1 THEN 85
+                 WHEN json_extract(payload,'$.difficulty')='high' THEN 80
+                 WHEN json_extract(payload,'$.difficulty')='medium' THEN 55
+                 WHEN json_extract(payload,'$.difficulty')='low' THEN 25 ELSE 0 END)";
+        conn.create_scalar_function(
+            "entry_score_number", 1, rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| Ok(ctx.get::<Option<String>>(0)?.and_then(|score| {
+                if score.is_empty() { return None; }
+                let score = score.trim();
+                let value = if score.is_empty() { 0.0 } else { score.parse::<f64>().ok()? };
+                value.is_finite().then_some(value)
+            })),
+        ).map_err(err)?;
+        let score_filter = match options.difficulty.as_str() {
+            "easy" => format!("AND {SCORE} <= 30"),
+            "normal" => format!("AND {SCORE} BETWEEN 31 AND 60"),
+            "hard" => format!("AND {SCORE} BETWEEN 61 AND 85"),
+            "very-hard" => format!("AND {SCORE} > 85"),
+            _ => String::new(),
+        };
+        let protected = !search.is_empty() && reading_protected(root, &conn)?;
+        let use_index = !search.is_empty() && !protected;
+        let phrase = (use_index && search.chars().count() >= 3 && !search.contains('\0'))
+            .then(|| format!("\"{}\"", search.replace('"', "\"\"")));
+        let search_filter = if protected {
+            "AND instr(lower(json_extract(summary,'$.title') || ' ' || json_extract(summary,'$.subject')),?3)>0"
+        } else if use_index {
+            refresh_entry_search_index(&conn)?;
+            if phrase.is_some() {
+                "AND records.rowid IN (SELECT rowid FROM catalog_entry_search_v1
+                 WHERE catalog_entry_search_v1 MATCH ?4 AND instr(body,?3)>0)"
+            } else {
+                "AND records.rowid IN (SELECT rowid FROM catalog_entry_search_v1 WHERE instr(body,?3)>0)"
+            }
+        } else {
+            ""
+        };
+        let where_clause = format!(
+            "FROM records WHERE document='entries.json' AND entry_kind=?1
+             AND (?2 IS NULL OR json_extract(summary,'$.subject')=?2)
+             AND ?3 IS NOT NULL AND coalesce(length(?4),0)>=0
+             {search_filter} {status_filter} {score_filter}"
+        );
+        let total = if search.is_empty() && status_filter.is_empty() && score_filter.is_empty() {
+            subject.map_or_else(
+                || counts.values().sum(),
+                |value| *counts.get(value).unwrap_or(&0),
+            )
+        } else {
+            conn.query_row(
+                &format!("SELECT count(*) {where_clause}"),
+                params![kind, subject, search, phrase],
+                |row| row.get(0),
+            )
+            .map_err(err)?
+        };
+        let date = "json_extract(summary,'$.updatedAt')";
+        let sort = match options.sort.as_str() {
+            "date-asc" => format!("{date} ASC"),
+            "title-asc" => "json_extract(summary,'$.title') COLLATE NOCASE ASC".into(),
+            "title-desc" => "json_extract(summary,'$.title') COLLATE NOCASE DESC".into(),
+            "question-count-desc" => format!("{QUESTION_COUNT} DESC"),
+            "bookmark-count-desc" => format!("{IMPORTANT} DESC"),
+            "review-need-count-desc" => format!("{REVIEW_COUNT} DESC"),
+            "group-title-asc" => "coalesce(json_extract(payload,'$.sheetGroup.groupTitle'),json_extract(summary,'$.title')) COLLATE NOCASE ASC".into(),
+            "part-order-asc" => "coalesce(json_extract(payload,'$.sheetGroup.partOrder'),9007199254740991) ASC,
+                coalesce(json_extract(payload,'$.sheetGroup.questionRange'),'') COLLATE NOCASE ASC,
+                json_extract(summary,'$.title') COLLATE NOCASE ASC".into(),
+            "difficulty-score-asc" => format!("{SCORE} ASC, {date} DESC"),
+            "difficulty-score-desc" => format!("{SCORE} DESC, {date} DESC"),
+            _ => format!("{date} DESC"),
+        };
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT summary {where_clause}
+             ORDER BY {sort}, ordinal LIMIT ?5 OFFSET ?6"
+            ))
             .map_err(err)?;
         let rows = stmt
-            .query_map(params![kind, subject, limit.clamp(1, 100), offset], |row| {
-                row.get::<_, String>(0)
-            })
+            .query_map(
+                params![kind, subject, search, phrase, limit.clamp(1, 100), offset],
+                |row| row.get::<_, String>(0),
+            )
             .map_err(err)?;
         let items = rows
             .map(|row| serde_json::from_str(&row.map_err(err)?).map_err(err))
@@ -181,6 +429,69 @@ pub(crate) fn entry_preview(
         )
         .optional()
         .map_err(err)
+    })
+}
+
+#[derive(Serialize)]
+pub(crate) struct LibraryMetadataPage {
+    items: Vec<Value>,
+    revision: String,
+}
+
+pub(crate) fn library_metadata(
+    store: &NotebookStore,
+    offset: usize,
+) -> Result<LibraryMetadataPage, String> {
+    store.with_write_lock(|| {
+        let conn = crate::notebook_db::open(store.root()?)?;
+        let revision = crate::notebook_db::revision(&conn, Document::Entries)?;
+        conn.create_scalar_function("catalog_library_question_count", 1,
+            rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+                Ok(crate::notebook_store::parse_question_blocks(&ctx.get::<Option<String>>(0)?.unwrap_or_default()).len().max(1))
+            }).map_err(err)?;
+        let mut query = conn.prepare(
+            "SELECT json_object(
+                'id',id,'entryKind',entry_kind,'title',coalesce(json_extract(payload,'$.title'),''),
+                'subject',json_extract(payload,'$.subject'),'folderId',json_extract(payload,'$.folderId'),
+                'createdAt',json_extract(payload,'$.createdAt'),'updatedAt',json_extract(payload,'$.updatedAt'),
+                'resourceClassification',json_extract(payload,'$.resourceClassification'),
+                'problemSource',json_extract(payload,'$.problemSource'),
+                'libraryFavorite',json_extract(payload,'$.libraryFavorite'),
+                'tags',json_extract(payload,'$.tags'),
+                'libraryQuestionCount',coalesce(json_array_length(payload,'$.structuredQuestions'),
+                    json_array_length(payload,'$.answerKey'), CASE WHEN entry_kind='problem_sheet'
+                    THEN catalog_library_question_count(json_extract(payload,'$.question')) ELSE 1 END)
+             ) FROM records WHERE document='entries.json' ORDER BY ordinal LIMIT 100 OFFSET ?1",
+        ).map_err(err)?;
+        let rows = query.query_map([offset], |row| row.get::<_, String>(0)).map_err(err)?;
+        let items = rows.map(|row| serde_json::from_str(&row.map_err(err)?).map_err(err)).collect::<Result<_,_>>()?;
+        Ok(LibraryMetadataPage { items, revision })
+    })
+}
+
+pub(crate) fn form_candidates(
+    store: &NotebookStore,
+    kind: &str,
+    offset: usize,
+) -> Result<Vec<Value>, String> {
+    store.with_write_lock(|| {
+        let root = store.root()?;
+        let conn = crate::notebook_db::open(root)?;
+        if reading_protected(root, &conn)? {
+            return Err("실전 시험 중에는 자료를 추가하거나 편집할 수 없습니다.".into());
+        }
+        let mut query = conn.prepare(
+            "SELECT json_object(
+                'id',id, 'entryKind',entry_kind,
+                'title',json_extract(payload,'$.title'), 'question',json_extract(payload,'$.question'),
+                'answerKey',json((SELECT json_group_array(json_object('questionNumber',coalesce(CAST(json_extract(a.value,'$.questionNumber') AS TEXT),'')))
+                                  FROM json_each(payload,'$.answerKey') a WHERE a.type='object')),
+                'tags',json_extract(payload,'$.tags'),
+                'sheetGroup',json_extract(payload,'$.sheetGroup')
+             ) FROM records WHERE document='entries.json' AND entry_kind=?1 ORDER BY ordinal LIMIT 30 OFFSET ?2",
+        ).map_err(err)?;
+        let rows = query.query_map(params![kind, offset], |row| row.get::<_, String>(0)).map_err(err)?;
+        rows.map(|row| serde_json::from_str(&row.map_err(err)?).map_err(err)).collect()
     })
 }
 
@@ -488,6 +799,21 @@ mod tests {
         assert_eq!(first.items[0]["id"], "new");
         assert_eq!(second.items[0]["id"], "old");
         assert_eq!(first.revision, second.revision);
+        let options = EntryBrowseOptions {
+            search: "②".into(),
+            status: "pending".into(),
+            sort: "date-asc".into(),
+            difficulty: "easy".into(),
+        };
+        let matches =
+            entry_page_with_options(&store, "problem_sheet", None, 0, 1, &options).unwrap();
+        assert_eq!(matches.total, 3);
+        assert_eq!(matches.items.len(), 1);
+        let matches =
+            entry_page_with_options(&store, "problem_sheet", Some("수학"), 0, 1, &options).unwrap();
+        assert_eq!(matches.total, 2);
+        assert_eq!(matches.items[0]["id"], "old");
+
         assert!(entry_preview(&store, "new")
             .unwrap()
             .unwrap()
@@ -505,6 +831,9 @@ mod tests {
         let preview = entry_preview(&store, "new").unwrap().unwrap();
         assert_eq!(preview.title, "새 수학");
         assert!(preview.question.is_none());
+        let protected =
+            entry_page_with_options(&store, "problem_sheet", None, 0, 30, &options).unwrap();
+        assert_eq!(protected.total, 0);
     }
 
     fn entry(id: &str, title: &str) -> Value {
@@ -514,6 +843,71 @@ mod tests {
             "createdAt": "a", "updatedAt": "a", "mastered": false,
             "questionImages": ["figure.png"], "customData": {"keep": true}
         })
+    }
+
+    #[test]
+    fn persistent_entry_search_survives_reopen_and_tracks_appends_edits_and_deletes() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let path = root.join("entries.json");
+        let store = NotebookStore::new(path.clone(), root.join("images"));
+        let mut first = entry("first", "첫 문제");
+        first["correctAnswer"] = json!("긴 정답 문구");
+        fs::write(&path, json!([first]).to_string()).unwrap();
+        crate::notebook_db::migrate(&store).unwrap();
+        let query = |needle: &str| EntryBrowseOptions {
+            search: needle.into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            entry_page_with_options(&store, "problem_sheet", None, 0, 30, &query("정답 문구"))
+                .unwrap()
+                .total,
+            1
+        );
+        let conn = crate::notebook_db::open(root).unwrap();
+        let count = |db: &Connection| {
+            db.query_row("SELECT count(*) FROM catalog_entry_search_v1", [], |row| {
+                row.get::<_, usize>(0)
+            })
+            .unwrap()
+        };
+        assert_eq!(count(&conn), 1);
+        let new: WrongAnswerEntry = serde_json::from_value(entry("two", "새 문제")).unwrap();
+        store
+            .commit_scoped_entries_add(None, vec![new.clone()])
+            .unwrap();
+        assert!(store.commit_scoped_entries_add(None, vec![new]).is_err());
+        assert_eq!(
+            entry_page_with_options(&store, "problem_sheet", None, 0, 30, &query("새"))
+                .unwrap()
+                .total,
+            1
+        );
+        assert_eq!(count(&conn), 2);
+        conn.execute("UPDATE records SET payload=json_set(payload,'$.correctAnswer','바뀐 답안') WHERE id='first'", []).unwrap();
+        assert_eq!(count(&conn), 1);
+        assert_eq!(
+            entry_page_with_options(&store, "problem_sheet", None, 0, 30, &query("정답 문구"))
+                .unwrap()
+                .total,
+            0
+        );
+        assert_eq!(
+            entry_page_with_options(&store, "problem_sheet", None, 0, 30, &query("바뀐 답안"))
+                .unwrap()
+                .total,
+            1
+        );
+        conn.execute("DELETE FROM records WHERE id='first'", [])
+            .unwrap();
+        assert_eq!(
+            entry_page_with_options(&store, "problem_sheet", None, 0, 30, &query("바뀐 답안"))
+                .unwrap()
+                .total,
+            0
+        );
+        assert_eq!(count(&conn), 1);
     }
 
     #[test]

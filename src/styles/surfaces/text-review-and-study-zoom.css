@@ -165,3 +165,16 @@
   padding: 0.4rem 0.7rem;
   font-weight: 900;
 }
+
+@media (pointer: coarse) {
+  .study-zoom-hud {
+    inline-size: max-content;
+    max-inline-size: calc(100% - var(--space-7));
+    flex-wrap: wrap;
+  }
+  .study-zoom-hud .study-zoom-popover { flex-wrap: wrap; }
+  .study-zoom-hud button {
+    min-inline-size: var(--control-height-touch);
+    min-block-size: var(--control-height-touch);
+  }
+}

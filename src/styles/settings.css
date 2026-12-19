@@ -172,3 +172,9 @@
   .settings-modal-tabs .settings-navigation-list > li { flex: 0 0 auto; }
   .settings-modal-tabs button { white-space: nowrap; min-height: 36px; }
 }
+@media (pointer: coarse) {
+  .settings-modal .settings-modal-tabs button,
+  .settings-modal .settings-study-subnav button {
+    min-block-size: var(--control-height-touch);
+  }
+}

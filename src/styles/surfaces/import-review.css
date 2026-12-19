@@ -439,7 +439,7 @@
 
 .problem-sheet-display-mode button.active {
   background: var(--accent);
-  color: var(--accent-contrast);
+  color: var(--accent-on-primary);
   font-weight: 800;
 }
 .study-paper,
