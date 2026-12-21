@@ -13,7 +13,7 @@ test("AI browser guidance retains input across panel and general settings", asyn
     await launcher.click();
     const panel = page.getByRole("dialog", { name: "AI 학습 대화" });
     const message = panel.getByRole("textbox", { name: "메시지", exact: true });
-    await expect(panel.getByRole("status")).toContainText("Windows 설치 앱");
+    await expect(panel.locator(".ai-connection-notice")).toContainText("Windows 설치 앱");
     await expect(panel.getByRole("button", { name: "AI 연결 설정", exact: true })).toHaveCount(0);
     await expect(panel.getByRole("heading", { name: "무엇을 공부하고 있나요?" })).toBeVisible();
     await panel.screenshot({ path: testInfo.outputPath("welcome.png") });

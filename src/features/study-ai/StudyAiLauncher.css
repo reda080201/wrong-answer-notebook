@@ -13,3 +13,5 @@
   color: var(--status-error-text);
   font: var(--type-body);
 }
+
+body:has(.study-control-row--primary .study-control-nav-button[aria-label="AI 학습 대화 열기"]) .study-ai-launcher { display: none; }
