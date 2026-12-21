@@ -1,3 +1,6 @@
+import { SegmentedControl } from "../../../shared/ui/SegmentedControl";
+import { IconButton } from "../../../shared/ui/IconButton";
+import { X } from "lucide-react";
 import Field from "../../../shared/ui/Field";
 import { Button } from "../../../shared/ui/Button";
 import AiExamComposer from "../../study-ai/AiExamComposer";
@@ -106,11 +109,10 @@ export default function ExamBuilderWizard({ entries: sourceEntries, selectedEntr
   const header = (
     <>
       <div>
-        <p className="modal-eyebrow">모의고사 만들기</p>
         <h2>{step === "setup" ? "문제 세트를 조립합니다" : "조립 결과를 검토합니다"}</h2>
         <p>저장된 문제를 난이도, 중요도, 품질, 단원 및 복습 상태에 따라 선별합니다.</p>
       </div>
-      <button type="button" className="btn-icon" aria-label="모의고사 만들기 닫기" disabled={busy} onClick={onClose}>✕</button>
+      <IconButton label="모의고사 만들기 닫기" disabled={busy} onClick={onClose}><X size={18} aria-hidden="true" /></IconButton>
     </>
   );
   const footer = step === "setup" ? (
@@ -122,14 +124,23 @@ export default function ExamBuilderWizard({ entries: sourceEntries, selectedEntr
     <div className="exam-builder-actions">
       <Button type="button" disabled={busy} onClick={() => setStep("setup")}>조건 수정</Button>
       <Button type="button" disabled={busy} onClick={() => assemble(seed())}>고정 외 다시 조립</Button>
-      <button type="button" disabled={busy || !generated?.questions.length} onClick={() => void save(false)}>저장</button>
+      <Button disabled={busy || !generated?.questions.length} onClick={() => void save(false)}>저장</Button>
       <Button type="button" variant="primary" disabled={busy || !generated?.questions.length} onClick={() => void save(true)}>{busy ? "저장 중…" : "지금 풀기"}</Button>
     </div>
   );
   if (generated && (protection.unavailable || generated.questions.some(question => protection.sourceIds.has(question.source.sourceEntryId)))) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">진행 중 실전 시험과 연결된 구성은 제출 후 확인·저장할 수 있습니다. 현재 구성은 보존됩니다.</p><button type="button" onClick={onClose}>닫기</button></Dialog>;
   if (mode === "ai") return <AiExamComposer entries={entries} scopedCatalog={scopedCatalog} catalogSubjects={subjects} initialMaterials={entries.filter(e => selectedEntryIds.includes(e.id)).flatMap(entryAiMaterials)} onSave={onSave} onStart={onStart} onClose={onClose} onBack={() => setMode("direct")} />;
   return <Dialog open onClose={onClose} className="exam-builder-modal" header={header} footer={footer} ariaLabel="모의고사 만들기" closeDisabled={busy} busy={busy}>
-    <div className="ai-inline-actions exam-mode-switch" role="group" aria-label="구성 방식"><button type="button" disabled aria-pressed={true}>직접 구성</button><button type="button" aria-pressed={false} onClick={() => setMode("ai")}>AI 구성</button></div>
+    <SegmentedControl<"direct" | "ai">
+      className="exam-mode-switch"
+      ariaLabel="구성 방식"
+      value="direct"
+      items={[
+        { id: "direct", label: "직접 구성" },
+        { id: "ai", label: "AI 구성", disabled: busy },
+      ]}
+      onChange={setMode}
+    />
     {actionError && <p className="form-error" role="alert">{actionError}</p>}
     {step === "setup" ? <div className="exam-builder-body"><section><h3>1. 만들 유형</h3><div className="exam-builder-presets">{PRESETS.map((item) => <button type="button" className={preset === item.id ? "is-selected" : ""} key={item.id} onClick={() => setPreset(item.id)}><strong>{item.title}</strong><small>{item.description}</small></button>)}</div></section><section className="exam-builder-grid"><label>시험 제목<input value={title} onChange={(event) => setTitle(event.target.value)} /></label><label>문제 수<select value={count} onChange={(event) => setCount(Number(event.target.value))}>{[5, 10, 15, 20, 30].map((value) => <option key={value} value={value}>{value}문항</option>)}</select></label><label>과목<select value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">전체 과목</option>{subjects.map((value) => <option key={value}>{value}</option>)}</select></label></section><details className="exam-builder-filters"><summary>세부 필터</summary><label><input type="checkbox" checked={Boolean(filters.excludeNeedsReview)} onChange={(event) => setFilters((value) => ({ ...value, excludeNeedsReview: event.target.checked }))} /> 검수 필요 문항 제외</label><label><input type="checkbox" checked={Boolean(filters.requireAnswers)} onChange={(event) => setFilters((value) => ({ ...value, requireAnswers: event.target.checked }))} /> 정답 연결 문항만</label><label><input type="checkbox" checked={Boolean(filters.requireExplanations)} onChange={(event) => setFilters((value) => ({ ...value, requireExplanations: event.target.checked }))} /> 해설 연결 문항만</label><Field label="출처당 최대 문항" error={sourceLimitChecked && invalidSourceLimit ? `1부터 ${count} 사이의 정수를 입력해 주세요.` : undefined}>
       {(field) => <input {...field} ref={sourceLimitInput} type="number" min="1" max={count}

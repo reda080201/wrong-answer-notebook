@@ -137,7 +137,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: var(--z-fullscreen);
   padding: 2rem;
 }
 
@@ -157,16 +157,15 @@
   position: absolute;
   top: 1.5rem;
   right: 1.5rem;
-  color: white;
-  font-size: 1.5rem;
-  padding: 0.5rem;
+  color: var(--text);
+  background: var(--surface);
 }
 
 /* Form modal */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 500;
+  z-index: var(--z-legacy-modal);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -182,7 +181,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 500;
+  z-index: var(--z-legacy-modal);
   padding: 1.5rem;
 }
 

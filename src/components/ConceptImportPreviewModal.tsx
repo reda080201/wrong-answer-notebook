@@ -1,3 +1,5 @@
+import { IconButton } from "../shared/ui/IconButton";
+import { X } from "lucide-react";
 import { Button } from "../shared/ui/Button";
 import { useMemo, useState } from "react";
 import type { EntryFormData, Subject } from "../types";
@@ -63,12 +65,9 @@ export default function ConceptImportPreviewModal({
     <Dialog open onClose={onClose} className="concept-import-modal" ariaLabel="개념 자료 JSON 변환" closeDisabled={saving} busy={saving}>
         <header className="modal-head">
           <div>
-            <span className="modal-eyebrow">Concept Knowledge Import</span>
             <h2>개념 자료 JSON 변환</h2>
           </div>
-          <button type="button" className="btn-icon" onClick={onClose}>
-            닫기
-          </button>
+          <IconButton label="개념 자료 변환 닫기" onClick={onClose}><X size={18} aria-hidden="true" /></IconButton>
         </header>
 
         {!appEntries.length && (

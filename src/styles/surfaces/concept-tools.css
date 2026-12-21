@@ -172,12 +172,3 @@
   color: var(--text);
   text-align: left;
 }
-
-.import-modal {
-  width: min(96vw, 1440px);
-  max-width: none;
-  height: min(92vh, 920px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}

@@ -31,3 +31,16 @@ test("sharing cancel returns focus without granting answer sharing", async ({ pa
   await page.keyboard.press("Escape");
   await expect(panel.getByRole("textbox", { name: "메시지", exact: true })).toBeVisible();
 });
+
+test("first desktop AI chat open focuses the panel and Escape returns to the launcher", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 750 });
+  await seedBrowserStorage(page);
+  await page.goto("/");
+  const launcher = page.getByRole("button", { name: "AI 학습 대화 열기" });
+  await launcher.click();
+  const panel = page.getByRole("dialog", { name: "AI 학습 대화" });
+  await expect(panel).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(launcher).toBeFocused();
+});

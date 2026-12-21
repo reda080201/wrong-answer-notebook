@@ -11,7 +11,7 @@ import MathText from "./MathText";
 import type { ResolvedEntryQuestion } from "../utils/entryQuestions";
 import Dialog from "../shared/ui/Dialog";
 import Menu from "../shared/ui/Menu";
-import { FocusedQuestionView } from "./AnnotatableQuestion";
+import FocusedQuestionView from "./FocusedQuestionView";
 import { buildConceptLinkContext } from "../features/learning/utils/conceptIndex";
 import {
   difficultyScoreBand,

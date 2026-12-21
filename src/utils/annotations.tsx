@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
+import { Eraser } from "lucide-react";
 import { v4 as uuidv4 } from "uuid";
 import type {
   Annotation,
@@ -6,6 +7,31 @@ import type {
   ImageRectAnnotation,
   TextRangeAnnotation,
 } from "../types";
+
+export const EraseTextAnnotationContext = createContext<((id: string, restoreFocus: boolean) => void) | null>(null);
+
+export function TextAnnotationMark({ annotation, children }: {
+  annotation: Pick<TextRangeAnnotation, "id" | "tool">;
+  children: ReactNode;
+}) {
+  const erase = useContext(EraseTextAnnotationContext);
+  const descriptionId = useId();
+
+  return <>
+    <mark className={`ann-${annotation.tool}`} data-ann-id={annotation.id} id={erase ? descriptionId : undefined}>
+      {children}
+    </mark>
+    {erase && <button
+      type="button"
+      className="annotation-erase-button"
+      aria-label="텍스트 필기 지우기"
+      aria-describedby={descriptionId}
+      onClick={event => erase(annotation.id, event.detail === 0)}
+    >
+      <Eraser size={14} aria-hidden="true" />
+    </button>}
+  </>;
+}
 
 export function renderAnnotatedText(
   text: string,
@@ -29,13 +55,7 @@ export function renderAnnotatedText(
     if (end > start) {
       const slice = text.slice(start, end);
       nodes.push(
-        <mark
-          key={ann.id}
-          className={`ann-${ann.tool}`}
-          data-ann-id={ann.id}
-        >
-          {slice}
-        </mark>,
+        <TextAnnotationMark key={ann.id} annotation={ann}>{slice}</TextAnnotationMark>,
       );
       cursor = end;
     }

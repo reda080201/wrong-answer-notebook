@@ -1,3 +1,5 @@
+import { X } from "lucide-react";
+import { IconButton } from "../../../shared/ui/IconButton";
 import { createContext, lazy, Suspense, useContext, useMemo, useState, type ReactNode } from "react";
 import type { ConceptIndexItem, ConceptLinkResolveContext } from "../utils/conceptIndex";
 import { buildConceptIndex, resolveConceptIndexItem } from "../utils/conceptIndex";
@@ -51,7 +53,12 @@ export default function ConceptLinkProvider({ entries, preferences, onOpenEntry,
     {children}
     <Dialog open={Boolean(active)} onClose={() => setActive(null)} ariaLabel={active ? `${active.title} 개념 미리보기` : "개념 미리보기"} closeOnBackdrop>
       {active && <aside className="concept-link-popover">
-      <header><strong>{active.title}</strong><button type="button" aria-label="개념 미리보기 닫기" onClick={() => setActive(null)}>✕</button></header>
+      <header>
+        <strong>{active.title}</strong>
+        <IconButton size="compact" label="개념 미리보기 닫기" onClick={() => setActive(null)}>
+          <X size={16} aria-hidden="true" />
+        </IconButton>
+      </header>
       {block?.content ? <div><ConceptMathText text={block.content} /></div> : active.sourceEntry.question.trim() ? <div><ConceptMathText text={active.sourceEntry.question} /></div> : <p>저장된 개념 설명이 없습니다.</p>}
       {block?.subjectMetadata?.subject === "math" && block.subjectMetadata.formulaLatex?.length ? <section><strong>공식</strong><ul>{block.subjectMetadata.formulaLatex.map((formula) => <li key={formula}><ConceptMathText text={formula} /></li>)}</ul></section> : null}
       {block?.subjectMetadata?.subject === "life_ethics" && block.subjectMetadata.keyClaims?.length ? <section><strong>판별 기준</strong><ul>{block.subjectMetadata.keyClaims.map((claim) => <li key={claim}>{claim}</li>)}</ul></section> : null}

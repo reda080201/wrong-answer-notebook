@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, a[href], [tabindex]:not([tabindex="-1"])';
 
@@ -12,6 +12,12 @@ export function useChatPanelAccessibility(open: boolean, panelRef: RefObject<HTM
         media.addEventListener("change", change);
         return () => media.removeEventListener("change", change);
     }, []);
+    useLayoutEffect(() => {
+        const panel = panelRef.current;
+        if (open && !compact && panel && !panel.contains(document.activeElement)) {
+            panel.focus({ preventScroll: true });
+        }
+    }, [open, compact, panelRef]);
     useEffect(() => {
         const panel = panelRef.current;
         if (!open || !compact || !panel) return;

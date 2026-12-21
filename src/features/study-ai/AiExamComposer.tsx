@@ -1,3 +1,7 @@
+import "./studyAi.css";
+import { Button } from "../../shared/ui/Button";
+import { IconButton } from "../../shared/ui/IconButton";
+import { SegmentedControl } from "../../shared/ui/SegmentedControl";
 import { X } from "lucide-react";
 import MathText from "../../components/MathText";
 import { clearAiExamDraft, loadAiExamDraft, saveAiExamDraft } from "./storage";
@@ -211,11 +215,47 @@ export default function AiExamComposer({ entries, initialMaterials = [], initial
     };
     if (scopedCatalog && readBlocked === undefined) return <Dialog open title="시험 기록 확인" onClose={onClose}><p role="status">시험 기록을 확인하는 중…</p></Dialog>;
     if ((scopedCatalog && readBlocked) || protection.unavailable || materials.some(material => protection.sourceIds.has(material.source.sourceEntryId))) return <Dialog open title="실전 시험 자료 보호" onClose={onClose}><p role="status">시험 기록을 확인할 수 있거나 실전 시험을 제출한 뒤 구성을 열어 주세요.</p><button type="button" onClick={onClose}>기존 초안 보존하고 닫기</button></Dialog>;
-    return <Dialog open size="xl" onClose={() => void closeDraft()} className="ai-exam-composer" ariaLabel="AI 모의고사 구성" closeDisabled={busy || saving || scopeBusy || draftLoading} header={<><h2>AI 모의고사 구성</h2><button type="button" disabled={busy || saving || scopeBusy || draftLoading} onClick={() => void closeDraft()} aria-label="AI 구성 닫기"><X size={18} aria-hidden="true" /></button></>} footer={<div className="ai-inline-actions">{busy ? <button type="button" onClick={() => abort.current?.abort()}>응답 중지</button> : <button type="button" className={!proposal ? "ai-primary-action" : undefined} disabled={scopeBusy || saving || !draftReady || draftLoading} onClick={() => void propose()}>구성안 {proposal ? "다시 제안" : "요청"}</button>}<button type="button" className={proposal ? "ai-primary-action" : undefined} disabled={!proposal || busy || saving || scopeBusy || !draftReady || draftLoading} onClick={() => void save(false)}>검토한 구성 저장</button><button type="button" disabled={!proposal || busy || saving || scopeBusy || !draftReady || draftLoading} onClick={() => void save(true)}>저장하고 풀기</button></div>}>
+    const closeDisabled = busy || saving || scopeBusy || draftLoading;
+    const draftActionsDisabled = scopeBusy || saving || !draftReady || draftLoading;
+    return <Dialog
+        open
+        size="xl"
+        onClose={() => void closeDraft()}
+        className="ai-exam-composer"
+        ariaLabel="AI 모의고사 구성"
+        closeDisabled={closeDisabled}
+        header={<>
+            <h2>AI 모의고사 구성</h2>
+            <IconButton label="AI 구성 닫기" disabled={closeDisabled} onClick={() => void closeDraft()}>
+                <X size={18} aria-hidden="true" />
+            </IconButton>
+        </>}
+        footer={<div className="ai-inline-actions">
+            {busy
+                ? <Button onClick={() => abort.current?.abort()}>응답 중지</Button>
+                : <Button variant={proposal ? "secondary" : "primary"} disabled={draftActionsDisabled} onClick={() => void propose()}>
+                    구성안 {proposal ? "다시 제안" : "요청"}
+                </Button>}
+            <Button variant={proposal ? "primary" : "secondary"} disabled={!proposal || busy || draftActionsDisabled} onClick={() => void save(false)}>
+                검토한 구성 저장
+            </Button>
+            <Button disabled={!proposal || busy || draftActionsDisabled} onClick={() => void save(true)}>저장하고 풀기</Button>
+        </div>}
+    >
     {draftLoading && <p role="status">구성 초안 불러오는 중…</p>}
-    {!draftLoading && !draftReady && <button type="button" onClick={onClose}>기존 초안 보존하고 닫기</button>}
-    <button type="button" disabled={busy || saving || scopeBusy || !draftReady} onClick={() => void saveDraftOnly()}>구성 초안 저장</button>{draftNotice&&<p role="status">{draftNotice}</p>}
-    {onBack && <div className="ai-inline-actions exam-mode-switch" role="group" aria-label="구성 방식"><button type="button" aria-pressed={false} disabled={busy || saving || scopeBusy || draftLoading || !draftReady} onClick={() => void closeDraft(true)}>직접 구성</button><button type="button" aria-pressed={true} disabled>AI 구성</button></div>}
+    {!draftLoading && !draftReady && <Button onClick={onClose}>기존 초안 보존하고 닫기</Button>}
+    <Button disabled={closeDisabled || !draftReady} onClick={() => void saveDraftOnly()}>구성 초안 저장</Button>
+    {draftNotice && <p role="status">{draftNotice}</p>}
+    {onBack && <SegmentedControl<"direct" | "ai">
+      className="exam-mode-switch"
+      ariaLabel="구성 방식"
+      value="ai"
+      items={[
+        { id: "direct", label: "직접 구성", disabled: busy || saving || scopeBusy || draftLoading || !draftReady },
+        { id: "ai", label: "AI 구성" },
+      ]}
+      onChange={value => { if (value === "direct") void closeDraft(true); }}
+    />}
     <fieldset disabled={busy || saving || scopeBusy || draftLoading || !draftReady} className="ai-exam-options"><label>형식<select value={template} onChange={e => { const t = AI_EXAM_TEMPLATES.find(t => t.id === e.target.value)!; setTemplate(t.id); setConfig(c => ({ ...c, subject: t.subject, count: t.count, minutes: t.minutes, points: t.points, maxPerSource: t.count, easy: 0, medium: 0, hard: 0 })); }}>{AI_EXAM_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label><details><summary>수능형 편집 틀</summary><p>공식 출제 범위·선택과목·듣기 자료는 별도로 확인하세요.</p></details>
     <label>제목<input value={config.title} onChange={e => setConfig({ ...config, title: e.target.value })}/></label><label>과목<select value={config.subject} onChange={e => setConfig({ ...config, subject: e.target.value })}><option value="">전체</option>{(catalogSubjects ?? [...new Set(entries.map(e => e.subject))]).map(s => <option key={s}>{s}</option>)}</select></label>
     {([['count', '문항 수'], ['minutes', '시간(분)'], ['points', '총점'], ['maxPerSource', '출처당 최대'], ['easy', '하 난이도 수'], ['medium', '중 난이도 수'], ['hard', '상 난이도 수']] as const).map(([key, label]) => <label key={key}>{label}<input type="number" min={['easy', 'medium', 'hard'].includes(key) ? 0 : 1} max={key === 'minutes' ? 300 : 1000} value={config[key]} onChange={e => setConfig({ ...config, [key]: Number(e.target.value) })}/></label>)}<p>난이도 수를 모두 0으로 두면 배분을 자유롭게 제안합니다. 하 1~35 · 중 36~70 · 상 71~100. 미평가 문항은 별도로 설명합니다.</p>

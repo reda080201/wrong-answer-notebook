@@ -242,11 +242,3 @@
   font-size: 0.78rem;
   font-weight: 600;
 }
-
-.toolbar {
-  padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-}

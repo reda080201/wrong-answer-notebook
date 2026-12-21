@@ -1,3 +1,5 @@
+import { X } from "lucide-react";
+import { IconButton } from "../../../shared/ui/IconButton";
 import { Button } from "../../../shared/ui/Button";
 import { useEffect, useRef, useState } from "react";
 import type { GeneratedExam } from "../../../types";
@@ -80,15 +82,14 @@ export default function GeneratedExamsDialog(props: GeneratedExamsDialogProps) {
       className="modal-card generated-exams-modal"
       ariaLabel="내 모의고사"
     >
-      <button
-        type="button"
-        className="btn-icon generated-exams-modal__close"
-        aria-label="내 모의고사 닫기"
+      <IconButton
+        className="generated-exams-modal__close"
+        label="내 모의고사 닫기"
         onClick={() => void requestClose()}
         disabled={props.closing || actionBusy}
       >
-        ✕
-      </button>
+        <X size={18} aria-hidden="true" />
+      </IconButton>
       {props.loading && <p className="form-hint" role="status">모의고사를 불러오는 중...</p>}
       {props.loadError && (
         <div className="form-error" role="alert">

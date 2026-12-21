@@ -1,5 +1,5 @@
 import { Button } from "../shared/ui/Button";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SubjectList from "./SubjectList";
 import type {
   EntryKind,
@@ -97,8 +97,12 @@ export default function AppSidebar({
     onCollapsedChange?.(true);
     collapseButton.current?.focus();
   }, [onCollapsedChange]);
+  const [navigationError, setNavigationError] = useState(false);
   const navigateAndClose = (request: () => Promise<boolean>) => {
-    void request().then(succeeded => { if (succeeded && overlay) closeOverlay(); }).catch(() => undefined);
+    setNavigationError(false);
+    void request().then(succeeded => {
+      if (succeeded && overlay) closeOverlay();
+    }).catch(() => setNavigationError(true));
   };
   useEffect(() => {
     if (!overlay) return;
@@ -174,6 +178,7 @@ export default function AppSidebar({
         </button>
       </div>
 
+      {navigationError && <p className="form-error" role="alert">화면을 열지 못했습니다. 다시 시도해 주세요.</p>}
       <div className="section-tabs">
         {sectionTabs.filter(([key]) => key !== "lecture").map(([key, label, Icon]) => (
           <button

@@ -52,3 +52,29 @@ test("shared colors have one theme source and the reset stays in the base layer"
   assert.match(tokens, /--accent:\s*var\(--accent-primary\)/);
   assert.match(base, /@layer base\s*\{\s*\*, \*::before, \*::after/);
 });
+
+test("shared layout rules have one stylesheet owner across the application imports", async () => {
+  const appImports = await read("../App.css");
+  const indexImports = await read("../index.css");
+  const paths = [...new Set(
+    [...(appImports + indexImports).matchAll(/@import "\.\/styles\/([^"]+\.css)"/g)].map(match => match[1]),
+  )];
+  const sheets = await Promise.all(paths.map(async path => [path, await read(path)]));
+  const owners = {
+    toolbar: "ui-foundation.css",
+    "import-grid": "dialog-foundation.css",
+    "import-modal": "dialog-foundation.css",
+    "study-control-bar": "surfaces/study-controls.css",
+    "study-control-row--primary": "surfaces/study-controls.css",
+    "solution-book": "surfaces/paper-and-solution-presentation.css",
+    "review-panel": "review-workspace.css",
+  };
+  for (const [className, owner] of Object.entries(owners)) {
+    const matches = new RegExp(String.raw`(?:^|,)\s*\.${className}\s*(?:,|\{)`, "m");
+    assert.deepEqual(
+      sheets.filter(([, css]) => matches.test(css)).map(([path]) => path),
+      [owner],
+      `Unexpected stylesheet owner for .${className}`,
+    );
+  }
+});

@@ -12,7 +12,12 @@
   --z-ai-launcher: 94;
   --z-ai-panel: 95;
   --z-original-immersive: 200;
+  --z-legacy-modal: 500;
   --z-fullscreen: 1000;
+  --z-figure-comparison: 1100;
+  --z-review-workspace: 1200;
+  --z-image-viewer: 1500;
+  --z-study-overlay: 1600;
   --z-solution: 1800;
   --z-dialog-stack: 2000;
   --font-ui: "Pretendard Variable", Pretendard, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

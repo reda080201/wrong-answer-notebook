@@ -63,8 +63,6 @@
   .detail-content--problem-sheet, .problem-sheet-content { min-height: 60dvh; }
 }
 /* Wrap commands according to the available detail width, including resized panes. */
-.study-control-bar { padding: 1px var(--space-3); box-shadow: none; }
-.study-control-row--primary { min-height: 48px; flex-wrap: wrap; }
 .study-control-bar.study-control-bar--open { max-height: min(50dvh, 360px); overflow-y: auto; }
 .study-control-bar .study-control-row--secondary { display: flex; flex-wrap: wrap; overflow: visible; }
 .study-control-bar button { min-height: var(--control-height-compact); font-size: var(--text-ui); font-weight: 650; }
@@ -74,7 +72,6 @@
 .study-control-bar .study-control-row--primary { position: sticky; top: 0; z-index: 1; background: var(--surface); flex-shrink: 0; }
 
 /* Keep the primary workspace quiet: secondary choices live behind one filter action. */
-.toolbar { position: relative; flex-wrap: wrap; min-width: 0; background: var(--surface); }
 .toolbar .ui-search-field { box-sizing: border-box; height: var(--control-height); }
 .toolbar-filter-button {
   display: inline-flex;
@@ -181,3 +178,6 @@ button.wiki-link:focus-visible { outline: 2px solid var(--accent); outline-offse
 @media (forced-colors: active) {
   .ui-loading__preview span { border: 1px solid GrayText; }
 }
+
+.toolbar-review-status { grid-column: 1 / -1; flex: 1 0 100%; margin: 0; }
+.toolbar-review-status:empty { position: absolute; }

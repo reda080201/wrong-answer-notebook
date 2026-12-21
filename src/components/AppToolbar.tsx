@@ -37,6 +37,7 @@ interface AppToolbarProps {
   listFilter: ListFilter;
   setListFilter: (value: ListFilter) => void;
   todayReviewCount: number | null;
+  todayReviewCountFailed?: boolean;
   onOpenReviewMenu?: () => void;
   startReview: (mode: "today" | "random" | "difficult" | "important") => void;
   examHistoryCount?: number;
@@ -54,6 +55,7 @@ export default function AppToolbar({
   listFilter,
   setListFilter,
   todayReviewCount,
+  todayReviewCountFailed,
   onOpenReviewMenu,
   startReview,
   examHistoryCount = 0,
@@ -113,6 +115,9 @@ export default function AppToolbar({
           {activeSection === "problem_sheet" ? "어려운 문항 복습" : "어려움 집중"}
         </button>
       </Menu>}
+      {showReviewLauncher && <p className="toolbar-review-status form-error" role="status">
+        {todayReviewCountFailed ? "오늘 복습 문항 수를 확인하지 못했습니다." : ""}
+      </p>}
       {onOpenExamHistory && examHistoryCount > 0 && <Button type="button" className="exam-history-trigger" onClick={onOpenExamHistory}>이력 <span>{examHistoryCount}</span></Button>}
       {activeChips.length > 0 && <div className="toolbar-active-chips" aria-label="적용된 필터">{activeChips.map((chip) => <button key={chip.key} type="button" onClick={chip.clear} aria-label={`${chip.label} 제거`}>{chip.label} ×</button>)}</div>}
       {filterOpen && <Dialog open size="sm" ariaLabel="자료 필터" title="자료 필터" onClose={() => setFilterOpen(false)} footer={<FilterDialogActions onReset={resetFilters} onCancel={() => setFilterOpen(false)} onApply={applyFilters} />}>

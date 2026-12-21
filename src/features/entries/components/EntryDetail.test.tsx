@@ -1065,9 +1065,13 @@ describe("EntryDetail sheet layout", () => {
     expect(within(bar).queryByRole("button", { name: "하단 다음 문제" })).not.toBeInTheDocument();
     expect(within(bar).queryByRole("button", { name: "하단 다시" })).not.toBeInTheDocument();
     fireEvent.click(within(bar).getByRole("button", { name: "하단 도구 열기" }));
-    expect(within(bar).getByRole("button", { name: "하단 다시" })).toHaveTextContent("↺ 다시");
+    const retryButton = within(bar).getByRole("button", { name: "하단 다시" });
+    expect(retryButton).toHaveTextContent("다시");
+    expect(retryButton.querySelector("svg[aria-hidden='true']")).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "하단 어려웠음 평가" })).toHaveTextContent("어려웠음");
-    expect(within(bar).getByRole("button", { name: "하단 어려운 문제로 표시" })).toHaveTextContent("☆ 어려운 문제로 표시");
+    const difficultButton = within(bar).getByRole("button", { name: "하단 어려운 문제로 표시" });
+    expect(difficultButton).toHaveTextContent("어려운 문제로 표시");
+    expect(difficultButton.querySelector("svg[aria-hidden='true']")).toBeInTheDocument();
     expect(within(bar).queryByRole("button", { name: "하단 문제지 모드" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "문제지 더보기" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "하단 빠른 메모" })).toHaveTextContent("메모");

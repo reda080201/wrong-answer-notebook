@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { getImageUrl } from "../api";
 import type { Annotation } from "../types";
-import AnnotatableQuestion, { FocusedQuestionView } from "./AnnotatableQuestion";
+import AnnotatableQuestion from "./AnnotatableQuestion";
+import FocusedQuestionView from "./FocusedQuestionView";
 
 vi.mock("../api", () => ({
   getImageUrl: vi.fn(),
@@ -379,4 +380,30 @@ describe("AnnotatableQuestion", () => {
     expect(container.querySelector("mark[data-ann-id='legacy-ann']")).toHaveTextContent("중요 문장");
     expect(screen.queryByRole("button", { name: /기존 필기/ })).not.toBeInTheDocument();
   });
+  it.each([false, true])("offers a named button to erase text annotations (canonical: %s)", (canonical) => {
+    const question = "중요 문장 뒤의 문장";
+    const onAnnotationsChange = vi.fn();
+    const { container } = render(
+      <AnnotatableQuestion
+        question={question}
+        canonicalSegments={canonical ? [{ id: "s1", type: "text", text: question }] : undefined}
+        questionImages={[]}
+        annotations={[{ id: "a1", target: "question", kind: "text", start: 0, end: 5, tool: "highlight" }]}
+        memoMode
+        activeTool="erase"
+        onAnnotationsChange={onAnnotationsChange}
+        onWikiLinkClick={vi.fn()}
+        existingTargets={new Set()}
+      />,
+    );
+
+    const erase = screen.getByRole("button", { name: "텍스트 필기 지우기" });
+    expect(erase).toHaveAccessibleDescription("중요 문장");
+    erase.focus();
+    expect(erase).toHaveFocus();
+    fireEvent.click(erase, { detail: 0 });
+    expect(onAnnotationsChange).toHaveBeenCalledWith([]);
+    expect(container.querySelector(".annotatable-text")).toHaveFocus();
+  });
+
 });
