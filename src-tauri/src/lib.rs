@@ -221,7 +221,14 @@ async fn browse_notebook_entries(
 ) -> Result<notebook_catalog::EntryPage, String> {
     let store = Arc::clone(store.inner());
     tokio::task::spawn_blocking(move || {
-        notebook_catalog::entry_page_with_options(&store, &entry_kind, subject.as_deref(), offset, limit, &options.unwrap_or_default())
+        notebook_catalog::entry_page_with_options(
+            &store,
+            &entry_kind,
+            subject.as_deref(),
+            offset,
+            limit,
+            &options.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -245,7 +252,8 @@ async fn list_library_metadata(
 ) -> Result<notebook_catalog::LibraryMetadataPage, String> {
     let store = Arc::clone(store.inner());
     tokio::task::spawn_blocking(move || notebook_catalog::library_metadata(&store, offset))
-        .await.map_err(|error| error.to_string())?
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -255,8 +263,11 @@ async fn list_form_candidates(
     offset: usize,
 ) -> Result<Vec<serde_json::Value>, String> {
     let store = Arc::clone(store.inner());
-    tokio::task::spawn_blocking(move || notebook_catalog::form_candidates(&store, &entry_kind, offset))
-        .await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || {
+        notebook_catalog::form_candidates(&store, &entry_kind, offset)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -376,7 +387,8 @@ async fn remove_scoped_notebook_entry(
 ) -> Result<(), String> {
     let store = Arc::clone(store.inner());
     tokio::task::spawn_blocking(move || notebook_db::remove_scoped(&store, &entry_id, &revision))
-        .await.map_err(|error| error.to_string())?
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

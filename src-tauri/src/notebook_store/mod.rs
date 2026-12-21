@@ -92,14 +92,19 @@ fn collect_json_file_references(
     referenced: &mut HashSet<String>,
 ) -> Result<(), String> {
     if let Some(root) = path.parent().filter(|root| notebook_db::active(root)) {
-        if let Some(document) = path.file_name().and_then(|name| name.to_str()).and_then(Document::for_filename) {
+        if let Some(document) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(Document::for_filename)
+        {
             let conn = notebook_db::open(root)?;
             return notebook_db::visit_records(&conn, document, |value: Value| {
                 let batch = Value::Array(vec![value]);
                 crate::image_references::validate_reference_document(&batch, document.filename())?;
                 collect_persisted_image_references(&batch, referenced);
                 if matches!(document, Document::Entries) {
-                    let entry: WrongAnswerEntry = serde_json::from_value(batch[0].clone()).map_err(|error| error.to_string())?;
+                    let entry: WrongAnswerEntry = serde_json::from_value(batch[0].clone())
+                        .map_err(|error| error.to_string())?;
                     referenced.extend(collect_entry_image_filenames(&entry));
                 }
                 Ok(())
@@ -429,17 +434,38 @@ impl NotebookStore {
         expected_updated_at: &str,
         next_entry: WrongAnswerEntry,
     ) -> Result<StagedCommitResult, String> {
-        self.commit_staged_entry_update_impl(assets_dir, entry_id, expected_updated_at, next_entry, false)
+        self.commit_staged_entry_update_impl(
+            assets_dir,
+            entry_id,
+            expected_updated_at,
+            next_entry,
+            false,
+        )
     }
 
     pub(crate) fn commit_staged_scoped_entry_update(
-        &self, assets_dir: &Path, entry_id: &str, expected_updated_at: &str, next_entry: WrongAnswerEntry,
+        &self,
+        assets_dir: &Path,
+        entry_id: &str,
+        expected_updated_at: &str,
+        next_entry: WrongAnswerEntry,
     ) -> Result<StagedCommitResult, String> {
-        self.commit_staged_entry_update_impl(assets_dir, entry_id, expected_updated_at, next_entry, true)
+        self.commit_staged_entry_update_impl(
+            assets_dir,
+            entry_id,
+            expected_updated_at,
+            next_entry,
+            true,
+        )
     }
 
     fn commit_staged_entry_update_impl(
-        &self, assets_dir: &Path, entry_id: &str, expected_updated_at: &str, next_entry: WrongAnswerEntry, scoped: bool,
+        &self,
+        assets_dir: &Path,
+        entry_id: &str,
+        expected_updated_at: &str,
+        next_entry: WrongAnswerEntry,
+        scoped: bool,
     ) -> Result<StagedCommitResult, String> {
         self.with_write_lock(|| {
             if !assets_dir.exists() {
@@ -529,7 +555,8 @@ impl NotebookStore {
         assets_dir: Option<&Path>,
         added_entries: Vec<WrongAnswerEntry>,
     ) -> Result<String, String> {
-        self.commit_entries_add(assets_dir, added_entries, true).map(|result| result.revision)
+        self.commit_entries_add(assets_dir, added_entries, true)
+            .map(|result| result.revision)
     }
 
     fn commit_entries_add(
@@ -542,10 +569,17 @@ impl NotebookStore {
             if assets_dir.is_some_and(|dir| !dir.exists()) {
                 return Err("가져오기 자산 session을 찾을 수 없습니다.".to_owned());
             }
-            let mut entries = if scoped { Vec::new() } else { self.load_entries()? };
+            let mut entries = if scoped {
+                Vec::new()
+            } else {
+                self.load_entries()?
+            };
             let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
             let result = (|| -> Result<String, String> {
-                let files = assets_dir.map(fs::read_dir).transpose().map_err(|error| error.to_string())?;
+                let files = assets_dir
+                    .map(fs::read_dir)
+                    .transpose()
+                    .map_err(|error| error.to_string())?;
                 for item in files.into_iter().flatten() {
                     let source = item.map_err(|error| error.to_string())?.path();
                     if !source.is_file() {
