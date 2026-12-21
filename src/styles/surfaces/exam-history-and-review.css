@@ -22,15 +22,12 @@
 }
 
 .exam-session-history-list button {
-  display: grid;
   gap: 0.15rem;
   min-width: 7rem;
   padding: 0.55rem;
   border: 1px solid var(--control-border);
   border-radius: 0.55rem;
-  background: var(--surface);
   color: var(--text);
-  text-align: left;
 }
 
 .exam-question-paper .exam-question-text > p,
@@ -74,7 +71,6 @@
   padding: 2rem;
   border: 1px solid var(--border);
   border-radius: 1rem;
-  background: var(--surface);
   text-align: center;
 }
 
@@ -130,9 +126,6 @@
 }
 
 @media (max-width: 900px) {
-  .toolbar {
-    flex-wrap: wrap;
-  }
 
   .toolbar .search-input {
     flex: 1 1 100%;

@@ -390,23 +390,12 @@
   font-weight: 700;
 }
 
-.study-mode-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #f8fafc;
-}
-
 .study-mode-tabs button {
   min-width: 64px;
   padding: 7px 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
   font-weight: 700;
   cursor: pointer;
 }
@@ -417,7 +406,6 @@
 }
 
 .problem-sheet-display-mode {
-  display: inline-flex;
   overflow: hidden;
   border: 1px solid var(--control-border);
   border-radius: 6px;
@@ -439,11 +427,10 @@
 
 .problem-sheet-display-mode button.active {
   background: var(--accent);
-  color: var(--accent-contrast);
+  color: var(--accent-on-primary);
   font-weight: 800;
 }
 .study-paper,
-.solution-book,
 .study-analysis {
   display: grid;
   gap: 18px;

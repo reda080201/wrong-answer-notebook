@@ -26,6 +26,7 @@ interface QuestionBankViewProps {
   onOpenQuestion: (item: QuestionBankItem) => void;
   preferences?: QuestionBankPreferences;
   onPreferencesChange?: (patch: Partial<QuestionBankPreferences>) => Promise<void> | void;
+  onPreferenceExitError?: () => void;
   onRegisterPreferenceFlush?: (registration: TransientWriteRegistration) => void;
   onPatchQuestionClassification?: (entryId: string, questionNumber: string, patch: QuestionMetaPatch) => Promise<void> | void;
   onRegisterScrollContainer?: (key: string, element: HTMLElement | null) => void;
@@ -33,7 +34,7 @@ interface QuestionBankViewProps {
   subjectFilter?: string | null;
 }
 
-export default function QuestionBankView({ entries, projectedItems, availabilityNotice, onOpenImport, onOpenQuestion, preferences, onPreferencesChange, onRegisterPreferenceFlush, onPatchQuestionClassification, onRegisterScrollContainer, onStartReview, subjectFilter }: QuestionBankViewProps) {
+export default function QuestionBankView({ entries, projectedItems, availabilityNotice, onOpenImport, onOpenQuestion, preferences, onPreferencesChange, onPreferenceExitError, onRegisterPreferenceFlush, onPatchQuestionClassification, onRegisterScrollContainer, onStartReview, subjectFilter }: QuestionBankViewProps) {
   const [filters, setFilters] = useState<QuestionBankFilters>(() => filtersFromPreferences(preferences?.recentFilters));
   const [sort, setSort] = useState<QuestionBankSort>(preferences?.lastSort ?? "updated");
   const [viewMode, setViewMode] = useState<QuestionBankViewMode>(preferences?.lastViewMode ?? "unit");
@@ -43,6 +44,7 @@ export default function QuestionBankView({ entries, projectedItems, availability
   const [visibleLimit, setVisibleLimit] = useState(30);
   const [pickedIds, setPickedIds] = useState<string[]>([]);
   const [presetName, setPresetName] = useState("");
+  const preferenceViewActive = useRef(true);
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [maintenanceBlocked, setMaintenanceBlocked] = useState(false);
   const [filterDraft, setFilterDraft] = useState<{ filters: QuestionBankFilters; sort: QuestionBankSort } | null>(null);
@@ -51,7 +53,7 @@ export default function QuestionBankView({ entries, projectedItems, availability
   const preferenceTimerRef = useRef<number | null>(null);
   const pendingPreferencePatchRef = useRef<Partial<QuestionBankPreferences> | null>(null);
   const failedPreferencePatchRef = useRef<Partial<QuestionBankPreferences> | null>(null);
-  const preferenceRevisionRef = useRef(0);
+  const preferenceWriteTail = useRef<Promise<void>>(Promise.resolve());
   const filtersRef = useRef(filters);
   const sortRef = useRef(sort);
   const savedPresetsRef = useRef(preferences?.savedPresets ?? []);
@@ -124,25 +126,32 @@ export default function QuestionBankView({ entries, projectedItems, availability
       window.clearTimeout(preferenceTimerRef.current);
       preferenceTimerRef.current = null;
     }
-    const next = pendingPreferencePatchRef.current ?? failedPreferencePatchRef.current;
+    const pending = pendingPreferencePatchRef.current;
     pendingPreferencePatchRef.current = null;
-    if (!next || !onPreferencesChange) return;
-    const revision = ++preferenceRevisionRef.current;
-    try {
-      await onPreferencesChange(next);
-      if (revision === preferenceRevisionRef.current) {
+    if (!onPreferencesChange) return;
+    const write = preferenceWriteTail.current.then(async () => {
+      const failed = failedPreferencePatchRef.current;
+      if (!pending && !failed) return;
+      const next = { ...failed, ...pending };
+      try {
+        await onPreferencesChange(next);
         failedPreferencePatchRef.current = null;
-        setPreferencesError(null);
+        if (preferenceViewActive.current) setPreferencesError(null);
+      } catch (cause) {
+        failedPreferencePatchRef.current = next;
+        if (preferenceViewActive.current) setPreferencesError("문제 은행 설정을 저장하지 못했습니다.");
+        else onPreferenceExitError?.();
+        throw new Error("문제 은행 설정을 저장하지 못했습니다.", { cause });
       }
-    } catch {
-      failedPreferencePatchRef.current = { ...failedPreferencePatchRef.current, ...next };
-      if (revision === preferenceRevisionRef.current) setPreferencesError("문제 은행 설정을 저장하지 못했습니다.");
-      throw new Error("문제 은행 설정을 저장하지 못했습니다.");
-    }
-  }, [onPreferencesChange]);
+    });
+    preferenceWriteTail.current = write.then(() => undefined, () => undefined);
+    await write;
+  }, [onPreferenceExitError, onPreferencesChange]);
   useEffect(() => {
+    preferenceViewActive.current = true;
     onRegisterPreferenceFlush?.({ flush: flushPendingPreferences, setMaintenanceBlocked: updateMaintenanceBlocked });
     return () => {
+      preferenceViewActive.current = false;
       void flushPendingPreferences().catch(() => undefined);
       onRegisterPreferenceFlush?.(null);
     };
@@ -209,11 +218,7 @@ export default function QuestionBankView({ entries, projectedItems, availability
     <div className="question-bank-secondary-actions"><Button type="button" size="compact" disabled={!filtered.length || maintenanceBlocked || indexedSearchPending} onClick={() => setPickedIds(selectQuestionBankItems(filtered, Math.min(10, filtered.length), `${Date.now()}`).map((item) => item.id))}>10개 추출</Button></div>
     {maintenanceBlocked && <p className="form-hint" role="status">백업 또는 복원 중에는 저장되는 문제 은행 설정을 변경할 수 없습니다.</p>}
     {preferencesError && <p className="form-hint" role="alert">{preferencesError}{!maintenanceBlocked && <Button type="button" onClick={() => {
-      const failed = failedPreferencePatchRef.current;
-      if (failed) {
-        failedPreferencePatchRef.current = null;
-        savePreferences({ ...failed, ...pendingPreferencePatchRef.current });
-      }
+      void flushPendingPreferences().catch(() => undefined);
     }}>다시 저장</Button>}</p>}
     {filterDraft && <Dialog open size="lg" title="문제 은행 필터" onClose={closeFilter} footer={
       <FilterDialogActions

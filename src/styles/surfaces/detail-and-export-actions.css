@@ -365,6 +365,8 @@
 }
 
 .problem-sheet-primary-controls {
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   display: flex;
   flex: 0 0 auto;
@@ -510,8 +512,7 @@
     border-radius: 14px;
   }
 }
-.exam-start-button,
-.exam-session-overlay {
+.exam-start-button {
   position: relative;
   z-index: 2;
 }

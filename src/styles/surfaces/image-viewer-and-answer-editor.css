@@ -60,7 +60,7 @@
 .zoom-viewer {
   position: fixed;
   inset: 0;
-  z-index: 1500;
+  z-index: var(--z-image-viewer);
   display: grid;
   grid-template-rows: auto 1fr auto;
   background: #15171b;
@@ -499,16 +499,6 @@
     padding-bottom: 5.4rem;
   }
 
-  .study-control-bar {
-    padding: 0.5rem 0.65rem;
-  }
-
-  .study-control-row--primary {
-    grid-template-columns: auto minmax(9.5rem, 1fr) auto;
-    gap: 0.4rem;
-    width: 100%;
-  }
-
   .study-control-row--compact {
     grid-template-columns: auto minmax(8.5rem, 1fr) auto auto;
   }
@@ -565,10 +555,6 @@
     padding: 0.85rem;
   }
 
-  .review-panel {
-    inset: 0.5rem;
-  }
-
   .sheet-search {
     align-items: stretch;
     flex-wrap: wrap;
@@ -576,10 +562,6 @@
 
   .sheet-search input {
     min-width: 100%;
-  }
-
-  .import-grid {
-    grid-template-columns: 1fr;
   }
 
   .import-preview-meta {

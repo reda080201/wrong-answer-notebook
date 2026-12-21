@@ -73,7 +73,6 @@ export default function ImportEntriesPreviewModal({
     <Dialog open onClose={onClose} className="concept-import-modal import-entries-modal" ariaLabel="여러 항목 가져오기 미리보기" closeDisabled={saving} busy={saving}>
         <header className="modal-head">
           <div>
-            <span className="modal-eyebrow">All-in-one Import</span>
             <h2>{document.title || "여러 항목 가져오기"}</h2>
             <p className="form-hint">
               {document.importType} · {document.entries.length}개 항목

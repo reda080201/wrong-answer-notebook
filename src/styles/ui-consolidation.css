@@ -63,8 +63,6 @@
   .detail-content--problem-sheet, .problem-sheet-content { min-height: 60dvh; }
 }
 /* Wrap commands according to the available detail width, including resized panes. */
-.study-control-bar { padding: 1px var(--space-3); box-shadow: none; }
-.study-control-row--primary { min-height: 48px; flex-wrap: wrap; }
 .study-control-bar.study-control-bar--open { max-height: min(50dvh, 360px); overflow-y: auto; }
 .study-control-bar .study-control-row--secondary { display: flex; flex-wrap: wrap; overflow: visible; }
 .study-control-bar button { min-height: var(--control-height-compact); font-size: var(--text-ui); font-weight: 650; }
@@ -74,7 +72,6 @@
 .study-control-bar .study-control-row--primary { position: sticky; top: 0; z-index: 1; background: var(--surface); flex-shrink: 0; }
 
 /* Keep the primary workspace quiet: secondary choices live behind one filter action. */
-.toolbar { position: relative; flex-wrap: wrap; min-width: 0; background: var(--surface); }
 .toolbar .ui-search-field { box-sizing: border-box; height: var(--control-height); }
 .toolbar-filter-button {
   display: inline-flex;
@@ -145,10 +142,42 @@
 .catalog-preview { overflow: auto; }
 .catalog-preview h2 { font: 650 var(--type-page); overflow-wrap: anywhere; }
 .catalog-question-preview { max-width: 64ch; max-height: 45%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
-.entry-list-placeholder { min-height: 80px; margin-top: var(--space-3); background: var(--surface); border-radius: var(--radius-control); }
 .image-field-preview { min-width: 80px; min-height: 80px; display: grid; place-items: center; }
 .image-field-preview [role="status"] { font-size: 13px; padding: var(--space-2); }
 .pending-thumb .image-field-preview button { position: static; width: auto; height: auto; }
 button.wiki-link { font: inherit; font-weight: 600; line-height: inherit; min-height: 0; width: auto; white-space: normal; border-top: 0; border-inline: 0; vertical-align: baseline; border-radius: var(--radius-control); }
 button.wiki-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+
+.ui-loading { padding: var(--space-3); color: var(--ink-secondary); font: var(--type-meta); }
+.ui-loading__preview {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  visibility: hidden;
+  animation: ui-loading-show 0s 180ms forwards;
+}
+@keyframes ui-loading-show { to { visibility: visible; } }
+.ui-loading__preview span {
+  min-block-size: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-hovered);
+}
+.ui-loading--list .ui-loading__preview span { min-block-size: var(--space-8); }
+.ui-loading--detail .ui-loading__preview span:first-child { inline-size: 45%; }
+.ui-loading--detail .ui-loading__preview span:last-child { inline-size: 65%; }
+.ui-loading--page { inline-size: min(100%, 40rem); margin-inline: auto; }
+.ui-loading--page .ui-loading__preview {
+  align-content: start;
+  aspect-ratio: 210 / 297;
+  max-block-size: 100dvh;
+  padding: var(--space-6);
+  background: var(--surface-primary);
+  border: 1px solid var(--line-subtle);
+}
+@media (forced-colors: active) {
+  .ui-loading__preview span { border: 1px solid GrayText; }
+}
+
+.toolbar-review-status { grid-column: 1 / -1; flex: 1 0 100%; margin: 0; }
+.toolbar-review-status:empty { position: absolute; }

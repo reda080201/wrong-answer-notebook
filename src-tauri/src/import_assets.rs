@@ -314,14 +314,24 @@ pub(crate) fn commit_import_asset_session_entry(
     entry_id: String,
     expected_updated_at: String,
     entry: WrongAnswerEntry,
+    scoped: Option<bool>,
 ) -> Result<ImportAssetCommitResult, String> {
     let root = import_asset_session_root(&app, &session_id)?;
-    let committed: StagedCommitResult = store.commit_staged_entry_update(
-        &root.join("assets"),
-        &entry_id,
-        &expected_updated_at,
-        entry,
-    )?;
+    let committed: StagedCommitResult = if scoped.unwrap_or(false) {
+        store.commit_staged_scoped_entry_update(
+            &root.join("assets"),
+            &entry_id,
+            &expected_updated_at,
+            entry,
+        )?
+    } else {
+        store.commit_staged_entry_update(
+            &root.join("assets"),
+            &entry_id,
+            &expected_updated_at,
+            entry,
+        )?
+    };
     // Data and image promotion already succeeded; cleanup must not report a false failure.
     let _ = fs::remove_dir_all(&root);
     Ok(ImportAssetCommitResult {
@@ -349,6 +359,29 @@ pub(crate) fn commit_import_asset_session_entries(
         revision: Some(committed.revision),
         entries: Some(committed.entries),
     })
+}
+
+#[tauri::command]
+pub(crate) async fn append_scoped_notebook_entries(
+    app: tauri::AppHandle,
+    store: tauri::State<'_, Arc<NotebookStore>>,
+    entries: Vec<WrongAnswerEntry>,
+    session_id: Option<String>,
+) -> Result<String, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        let stage = session_id
+            .map(|id| import_asset_session_root(&app, &id))
+            .transpose()?;
+        let assets = stage.as_ref().map(|path| path.join("assets"));
+        let revision = store.commit_scoped_entries_add(assets.as_deref(), entries)?;
+        if let Some(path) = stage {
+            let _ = fs::remove_dir_all(path);
+        }
+        Ok(revision)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

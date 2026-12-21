@@ -52,8 +52,6 @@
   display: grid;
   gap: 0.4rem;
   margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
 }
 
 .text-review-segments li {
@@ -79,7 +77,6 @@
 .text-review-editor textarea {
   width: 100%;
   min-height: 420px;
-  resize: vertical;
   border: 1px solid var(--paper-border);
   border-radius: 8px;
   background: var(--paper-bg);
@@ -108,8 +105,6 @@
   right: 1rem;
   bottom: 4.5rem;
   z-index: 20;
-  display: flex;
-  align-items: center;
   gap: 0.35rem;
   width: 40px;
   min-height: 40px;
@@ -164,4 +159,17 @@
   color: var(--accent);
   padding: 0.4rem 0.7rem;
   font-weight: 900;
+}
+
+@media (pointer: coarse) {
+  .study-zoom-hud {
+    inline-size: max-content;
+    max-inline-size: calc(100% - var(--space-7));
+    flex-wrap: wrap;
+  }
+  .study-zoom-hud .study-zoom-popover { flex-wrap: wrap; }
+  .study-zoom-hud button {
+    min-inline-size: var(--control-height-touch);
+    min-block-size: var(--control-height-touch);
+  }
 }

@@ -96,7 +96,11 @@ export function resourceTypeLabel(type: LibraryResourceType): string {
   return LIBRARY_RESOURCE_TYPE_LABELS[type] ?? LIBRARY_RESOURCE_TYPE_LABELS.other;
 }
 
-function sourceToResourceType(entry: WrongAnswerEntry): LibraryResourceType {
+export type LibraryResourceEntry = Pick<WrongAnswerEntry, "id" | "entryKind" | "subject" | "title" |
+  "folderId" | "createdAt" | "updatedAt" | "resourceClassification" | "problemSource" | "libraryFavorite" | "tags"> &
+  Partial<Pick<WrongAnswerEntry, "question" | "structuredQuestions" | "answerKey">> & { libraryQuestionCount?: number };
+
+function sourceToResourceType(entry: LibraryResourceEntry): LibraryResourceType {
   if (entry.entryKind === "lecture") return "lecture";
   const source = entry.problemSource;
   const sourceType: ProblemSourceType | undefined = source?.type;
@@ -122,7 +126,7 @@ export interface ResolvedLearningResourceClassification extends LearningResource
 
 /** Resolves display-only fallbacks without returning a value intended for persistence. */
 export function resolveLearningResourceClassification(
-  entry: WrongAnswerEntry,
+  entry: LibraryResourceEntry,
 ): ResolvedLearningResourceClassification {
   const explicit = entry.resourceClassification;
   const resourceType = explicit?.resourceType ?? sourceToResourceType(entry);
@@ -138,7 +142,7 @@ export type LibraryResourceGroup = "기출" | "N제" | "모의고사" | "특강"
 
 /** Returns the navigation label only; it does not mutate the entry's source classification. */
 export function getLibraryResourceGroup(
-  entry: WrongAnswerEntry,
+  entry: LibraryResourceEntry,
   preferences: Pick<LibraryPreferences, "separateMockExams"> = DEFAULT_LIBRARY_PREFERENCES,
 ): LibraryResourceGroup {
   const type = resolveLearningResourceClassification(entry).resourceType;
@@ -154,13 +158,13 @@ export function getLibraryResourceGroup(
 }
 
 export interface LibraryResourceProjection {
-  entry: WrongAnswerEntry;
+  entry: LibraryResourceEntry;
   classification: ResolvedLearningResourceClassification;
   group: LibraryResourceGroup;
 }
 
 export function projectLibraryResource(
-  entry: WrongAnswerEntry,
+  entry: LibraryResourceEntry,
   preferences?: Partial<LibraryPreferences>,
 ): LibraryResourceProjection {
   const normalizedPreferences = normalizeLibraryPreferences(preferences);

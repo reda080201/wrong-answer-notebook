@@ -124,7 +124,6 @@
 .study-analysis-stats div {
   padding: 10px;
   border-radius: 8px;
-  background: var(--surface-soft);
 }
 
 .study-analysis-stats dt {
@@ -198,14 +197,8 @@
 
 @media (max-width: 768px) {
   .study-paper,
-  .solution-book,
   .study-analysis {
     padding: 12px;
-  }
-
-  .study-paper-sheet,
-  .solution-book {
-    padding: 16px;
   }
 
   .study-paper-cover,
@@ -214,29 +207,18 @@
     flex-direction: column;
   }
 
-  .solution-book-row,
-  .study-analysis-grid {
-    grid-template-columns: 1fr;
-  }
-
   .solution-book-label {
     padding-bottom: 4px;
     border-bottom: 1px solid #eef2f7;
   }
-
-  .study-paper .question-choices {
-    grid-template-columns: 1fr;
-    margin-inline: 14px;
-  }
-
-  .study-paper .question-body {
-    padding-inline: 14px;
-  }
 }
 
 .study-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 2px;
-  border-color: var(--paper-border);
+  border: 1px solid var(--paper-border);
   border-radius: 999px;
   background: var(--surface-soft);
   box-shadow: none;

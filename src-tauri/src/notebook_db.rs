@@ -167,21 +167,31 @@ pub(crate) fn restore_with_ai(
     tx.commit().map_err(error)
 }
 
-pub(crate) fn records<T: DeserializeOwned>(
+pub(crate) fn visit_records<T: DeserializeOwned>(
     connection: &Connection,
     document: Document,
-) -> Result<Vec<T>, String> {
+    mut visit: impl FnMut(T) -> Result<(), String>,
+) -> Result<(), String> {
     let mut stmt = connection
         .prepare("SELECT payload FROM records WHERE document=?1 ORDER BY ordinal")
         .map_err(error)?;
     let mut rows = stmt.query([document.filename()]).map_err(error)?;
-    let mut result = Vec::new();
     while let Some(row) = rows.next().map_err(error)? {
-        result.push(
-            serde_json::from_str(row.get_ref(0).map_err(error)?.as_str().map_err(error)?)
-                .map_err(error)?,
-        );
+        let payload = row.get_ref(0).map_err(error)?.as_str().map_err(error)?;
+        visit(serde_json::from_str(payload).map_err(error)?)?;
     }
+    Ok(())
+}
+
+pub(crate) fn records<T: DeserializeOwned>(
+    connection: &Connection,
+    document: Document,
+) -> Result<Vec<T>, String> {
+    let mut result = Vec::new();
+    visit_records(connection, document, |value| {
+        result.push(value);
+        Ok(())
+    })?;
     Ok(result)
 }
 
@@ -234,8 +244,8 @@ pub(crate) fn write_value(
 
 #[derive(serde::Deserialize)]
 pub(crate) struct EntryPatch {
-    ordinal: usize,
-    entry: crate::WrongAnswerEntry,
+    pub(crate) ordinal: usize,
+    pub(crate) entry: crate::WrongAnswerEntry,
 }
 
 pub(crate) fn patch_entries(
@@ -252,36 +262,111 @@ pub(crate) fn patch_entries_with_guard(
     patches: Vec<EntryPatch>,
     guarded: bool,
 ) -> Result<Option<String>, String> {
-    store.with_write_lock(|| {
-        if !active(store.root()?) { return Ok(None); }
-        let mut connection = open(store.root()?)?;
-        let tx = connection.transaction().map_err(error)?;
-        if guarded && crate::notebook_catalog::reading_protected(store.root()?, &tx)? {
-            return Err("실전 시험이 진행 중에는 자료 편집과 복습 기록 저장이 제한됩니다.".into());
-        }
-        if revision(&tx, Document::Entries)? != expected {
-            return Err("다른 실행 창에서 노트가 변경되었습니다. 최신 내용을 다시 불러온 뒤 저장해 주세요.".into());
-        }
-        for EntryPatch { ordinal, entry } in patches {
-            let item = serde_json::to_value(&entry).map_err(error)?;
-            let title = if entry.title.trim().is_empty() { "제목 없음" } else { &entry.title };
-            let summary = json!({
-                "id":entry.id, "title":title, "subject":entry.subject, "entryKind":entry.entry_kind,
-                "questionCount":item["structuredQuestions"].as_array().map_or(0, Vec::len),
-                "updatedAt":entry.updated_at, "status":null, "entryId":null,
-            });
-            let changed = tx.execute(
+    store.with_write_lock(|| patch_entries_locked(store, expected, patches, guarded))
+}
+
+pub(crate) fn patch_entries_locked(
+    store: &NotebookStore,
+    expected: &str,
+    patches: Vec<EntryPatch>,
+    guarded: bool,
+) -> Result<Option<String>, String> {
+    if !active(store.root()?) {
+        return Ok(None);
+    }
+    let mut connection = open(store.root()?)?;
+    let tx = connection.transaction().map_err(error)?;
+    if guarded && crate::notebook_catalog::reading_protected(store.root()?, &tx)? {
+        return Err("실전 시험이 진행 중에는 자료 편집과 복습 기록 저장이 제한됩니다.".into());
+    }
+    if revision(&tx, Document::Entries)? != expected {
+        return Err(
+            "다른 실행 창에서 노트가 변경되었습니다. 최신 내용을 다시 불러온 뒤 저장해 주세요."
+                .into(),
+        );
+    }
+    for EntryPatch { ordinal, entry } in patches {
+        let item = serde_json::to_value(&entry).map_err(error)?;
+        let title = if entry.title.trim().is_empty() {
+            "제목 없음"
+        } else {
+            &entry.title
+        };
+        let summary = json!({
+            "id":entry.id, "title":title, "subject":entry.subject, "entryKind":entry.entry_kind,
+            "questionCount":item["structuredQuestions"].as_array().map_or(0, Vec::len),
+            "updatedAt":entry.updated_at, "status":null, "entryId":null,
+        });
+        let changed = tx.execute(
                 "UPDATE records SET subject=?1, entry_kind=?2, summary=?3, payload=?4, search_text=?5
                  WHERE document=?6 AND ordinal=?7 AND id=?8",
                 params![entry.subject.to_lowercase(), entry.entry_kind, summary.to_string(), item.to_string(),
                     crate::notebook_store::entry_search_text(&entry).to_lowercase(), Document::Entries.filename(), ordinal, entry.id],
             ).map_err(error)?;
-            if changed != 1 { return Err("수정할 노트 위치가 변경됐습니다. 다시 불러와 주세요.".into()); }
+        if changed != 1 {
+            return Err("수정할 노트 위치가 변경됐습니다. 다시 불러와 주세요.".into());
         }
-        let next = bump(&tx, Document::Entries)?;
-        tx.commit().map_err(error)?;
-        Ok(Some(next))
+    }
+    let next = bump(&tx, Document::Entries)?;
+    tx.commit().map_err(error)?;
+    Ok(Some(next))
+}
+
+pub(crate) fn remove_scoped(store: &NotebookStore, id: &str, expected: &str) -> Result<(), String> {
+    store.with_write_lock(|| {
+        let root = store.root()?;
+        let mut conn = open(root)?;
+        let tx = conn.transaction().map_err(error)?;
+        if crate::notebook_catalog::reading_protected(root, &tx)? {
+            return Err("실전 시험 중에는 자료를 삭제할 수 없습니다.".into());
+        }
+        if revision(&tx, Document::Entries)? != expected {
+            return Err("노트가 변경되었습니다. 최신 내용을 다시 확인해 주세요.".into());
+        }
+        let removed = tx
+            .execute(
+                "DELETE FROM records WHERE document='entries.json' AND id=?1",
+                [id],
+            )
+            .map_err(error)?;
+        if removed != 1 {
+            return Err("삭제할 노트를 식별할 수 없습니다.".into());
+        }
+        bump(&tx, Document::Entries)?;
+        tx.commit().map_err(error)
     })
+}
+
+pub(crate) fn append_checked(
+    store: &NotebookStore,
+    entries: &[crate::WrongAnswerEntry],
+) -> Result<String, String> {
+    let root = store.root()?;
+    let mut conn = open(root)?;
+    let tx = conn.transaction().map_err(error)?;
+    if crate::notebook_catalog::reading_protected(root, &tx)? {
+        return Err("실전 시험 중에는 자료를 추가할 수 없습니다.".into());
+    }
+    let mut ids = std::collections::HashSet::new();
+    for entry in entries {
+        if entry.id.trim().is_empty() || !ids.insert(entry.id.as_str()) {
+            return Err("중복되거나 비어 있는 노트 ID입니다.".into());
+        }
+        let present: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM records WHERE document='entries.json' AND id=?1)",
+                [&entry.id],
+                |row| row.get(0),
+            )
+            .map_err(error)?;
+        if present {
+            return Err("이미 저장된 노트 ID입니다.".into());
+        }
+    }
+    crate::notebook_catalog::append_entries(&tx, entries)?;
+    let revision = bump(&tx, Document::Entries)?;
+    tx.commit().map_err(error)?;
+    Ok(revision)
 }
 
 pub(crate) fn document_json(root: &Path, document: Document) -> Result<Value, String> {

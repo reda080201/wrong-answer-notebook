@@ -1,3 +1,5 @@
+import { IconButton } from "../shared/ui/IconButton";
+import { X } from "lucide-react";
 import { Button } from "../shared/ui/Button";
 import { useEffect, useRef, useState } from "react";
 import Dialog from "../shared/ui/Dialog";
@@ -42,7 +44,7 @@ function ImageThumb({ filename, variant, alt, resolveImageUrl, returnFocusFallba
       <img src={current.url} alt={alt} className={variant === "fill" ? "image-fill-img" : undefined} loading="lazy" onError={fail} />
     </button> : (!lightbox && loading)}
     <Dialog open={lightbox} onClose={() => setLightbox(false)} returnFocusFallback={returnFocusFallback} className={`modal-overlay${variant === "fill" ? " modal-overlay--fullscreen" : ""}`} backdropClassName="dialog-host" ariaLabel="이미지 확대 보기">
-      <button type="button" className="modal-close" onClick={() => setLightbox(false)} aria-label="닫기">✕</button>
+      <IconButton label="닫기" className="modal-close" onClick={() => setLightbox(false)}><X size={18} aria-hidden="true" /></IconButton>
       {current?.error ? errorContent : current?.url ? <img src={current.url} alt={`${alt} 확대`} className={variant === "fill" ? "modal-img-full" : undefined} onError={fail} onClick={event => event.stopPropagation()} /> : loading}
     </Dialog>
   </>;

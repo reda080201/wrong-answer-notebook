@@ -2,13 +2,13 @@ import { Button } from "../../../shared/ui/Button";
 import { createContext, useCallback, useContext, useMemo, useState, type MouseEvent } from "react";
 import { FileText, FolderInput, MoreHorizontal, Star } from "lucide-react";
 import type { LibraryFolder, LibraryNavigationGroup, LibraryNavigationPreference, LibraryPreferences, LearningResourceClassification, WrongAnswerEntry } from "../../../types";
-import { compareLibraryClassifications, getLibraryResourceGroup, normalizeLibraryPreferences, projectLibraryResource, resourceTypeLabel } from "../../../utils/libraryClassification";
+import { compareLibraryClassifications, getLibraryResourceGroup, normalizeLibraryPreferences, projectLibraryResource, resourceTypeLabel, type LibraryResourceEntry } from "../../../utils/libraryClassification";
 import Dialog from "../../../shared/ui/Dialog";
 import Menu from "../../../shared/ui/Menu";
 
 export interface LibraryExplorerProps {
   folders: LibraryFolder[];
-  entries: WrongAnswerEntry[];
+  entries: LibraryResourceEntry[];
   preferences?: LibraryPreferences;
   navigation?: LibraryNavigationPreference;
   onNavigationChange?(navigation: LibraryNavigationPreference): void;
@@ -32,7 +32,7 @@ const DEFAULT_LIBRARY_PREFERENCES: LibraryPreferences = {
   displayMode: "standard",
 };
 
-interface LibraryRowContextValue { displayMode: "standard" | "file"; folders: LibraryFolder[]; onFavorite?(entry: WrongAnswerEntry): Promise<void>; onClassify?(entryId: string): void; onMoveToFolder?(entryId: string, folderId?: string): void; }
+interface LibraryRowContextValue { displayMode: "standard" | "file"; folders: LibraryFolder[]; onFavorite?(entry: LibraryResourceEntry): Promise<void>; onClassify?(entryId: string): void; onMoveToFolder?(entryId: string, folderId?: string): void; }
 const LibraryRowContext = createContext<LibraryRowContextValue>({ displayMode: "standard", folders: [] });
 
 function childrenOf(folders: LibraryFolder[], parentId?: string) {
@@ -45,11 +45,11 @@ function folderPath(folder: LibraryFolder, folders: LibraryFolder[]): string[] {
   return result;
 }
 
-function countQuestions(entry: WrongAnswerEntry): number {
-  return entry.structuredQuestions?.length ?? entry.answerKey?.length ?? (entry.entryKind === "problem_sheet" ? Math.max(1, entry.question.split(/\n(?=\s*(?:\d+|[①-⑳])[.)、:])/).filter(Boolean).length) : 1);
+function countQuestions(entry: LibraryResourceEntry): number {
+  return entry.libraryQuestionCount ?? entry.structuredQuestions?.length ?? entry.answerKey?.length ?? (entry.entryKind === "problem_sheet" ? Math.max(1, (entry.question ?? "").split(/\n(?=\s*(?:\d+|[①-⑳])[.)、:])/).filter(Boolean).length) : 1);
 }
 
-function EntryRow({ entry, separateMockExams, onOpen, selected, onSelect }: { entry: WrongAnswerEntry; separateMockExams: boolean; onOpen(): void; selected?: boolean; onSelect?(): void }) {
+function EntryRow({ entry, separateMockExams, onOpen, selected, onSelect }: { entry: LibraryResourceEntry; separateMockExams: boolean; onOpen(): void; selected?: boolean; onSelect?(): void }) {
   const projection = projectLibraryResource(entry, { separateMockExams });
   const context = useContext(LibraryRowContext);
   const [favoriteSaving, setFavoriteSaving] = useState(false);

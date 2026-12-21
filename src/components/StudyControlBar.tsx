@@ -1,3 +1,4 @@
+import { Check, RotateCcw, Star } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReviewResult } from "../types";
 
@@ -159,14 +160,14 @@ export default function StudyControlBar({
         {!isConcept && (
           <div className="study-control-group study-control-group--review">
             <button type="button" aria-label="하단 다시" onClick={() => onReview("again")} disabled={reviewSaving !== null}>
-              ↺ 다시
+              <RotateCcw size={14} aria-hidden="true" /> 다시
             </button>
             <button type="button" aria-label="하단 어려웠음 평가" onClick={() => onReview("hard")} disabled={reviewSaving !== null}>
               어려웠음
             </button>
             {showSecondaryGood && (
               <button type="button" aria-label="하단 맞음" onClick={() => onReview("good")} disabled={reviewSaving !== null}>
-                ✓ 맞음
+                <Check size={14} aria-hidden="true" /> 맞음
               </button>
             )}
             <button
@@ -176,7 +177,8 @@ export default function StudyControlBar({
               aria-label={difficult ? "하단 어려운 문제 표시 해제" : "하단 어려운 문제로 표시"}
             aria-pressed={difficult}
           >
-              {difficult ? "★ 어려운 문제" : "☆ 어려운 문제로 표시"}
+              <Star size={14} fill={difficult ? "currentColor" : "none"} aria-hidden="true" />
+              {difficult ? "어려운 문제" : "어려운 문제로 표시"}
             </button>
           </div>
         )}

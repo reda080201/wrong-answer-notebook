@@ -1,3 +1,4 @@
+import LoadingPlaceholder from "../shared/ui/LoadingPlaceholder";
 import { Button } from "../shared/ui/Button";
 import { clampEntryPaneWidth, ENTRY_PANE_DEFAULT_WIDTH, ENTRY_PANE_MAX_WIDTH, ENTRY_PANE_MIN_WIDTH } from "../hooks/useUiShellPreferences";
 import NotebookCatalogRows from "./NotebookCatalogRows";
@@ -320,19 +321,21 @@ export default function EntryListPane({
         </section>
       )}
       {catalog ? (
-          <div aria-busy={!catalog.page && !catalog.error || catalog.loadingMore}>
-            {catalog.error && <div className="list-empty" role="alert"><p>{catalog.error}</p><button type="button" onClick={catalog.retry}>다시 불러오기</button></div>}
-            {!catalog.page && !catalog.error && <div className="list-empty" role="status">자료 목록을 불러오는 중…</div>}
-            {catalog.page?.items.length === 0 && <div className="list-empty" role="status">표시할 자료가 없습니다.</div>}
-            {catalog.page && <NotebookCatalogRows key={listKey} items={catalog.page.items} selectedId={selectedId} onSelect={selectEntry} />}
-            {catalog.page && catalog.page.items.length < catalog.page.total && <div className="entry-list-pagination">
-              <Button type="button" onClick={catalog.onMore} disabled={catalog.loadingMore}>
-                {catalog.loadingMore ? "불러오는 중…" : `더 보기 (${catalog.page.items.length} / ${catalog.page.total})`}
-              </Button>
-            </div>}
+          <div>
+            {!catalog.page && !catalog.error && <LoadingPlaceholder layout="list" message="자료 목록을 불러오는 중…" />}
+            <div aria-busy={catalog.loadingMore}>
+              {catalog.error && <div className="list-empty" role="alert"><p>{catalog.error}</p><button type="button" onClick={catalog.retry}>다시 불러오기</button></div>}
+              {catalog.page?.items.length === 0 && <div className="list-empty" role="status">표시할 자료가 없습니다.</div>}
+              {catalog.page && <NotebookCatalogRows key={listKey} items={catalog.page.items} selectedId={selectedId} onSelect={selectEntry} />}
+              {catalog.page && catalog.page.items.length < catalog.page.total && <div className="entry-list-pagination">
+                <Button type="button" onClick={catalog.onMore} disabled={catalog.loadingMore}>
+                  {catalog.loadingMore ? "불러오는 중…" : `더 보기 (${catalog.page.items.length} / ${catalog.page.total})`}
+                </Button>
+              </div>}
+            </div>
           </div>
       ) : loading ? (
-        <div className="list-empty" role="status" aria-busy="true">불러오는 중…<div className="entry-list-placeholder" aria-hidden="true" /></div>
+        <LoadingPlaceholder layout="list" message="목록을 불러오는 중…" />
       ) : filtered.length === 0 ? (
         <div className="list-empty" role="status">
           {entries.filter((entry) => entry.entryKind === activeSection).length === 0

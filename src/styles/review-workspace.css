@@ -1,7 +1,7 @@
 .review-panel {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: var(--z-review-workspace);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--surface-canvas, #f8fafc);
@@ -38,6 +38,12 @@
 .review-stats > div { display: flex; align-items: baseline; gap: 4px; }
 .review-stats dt { color: var(--text-muted); font-size: 12px; }
 .review-stats dd { margin: 0; font-size: 14px; font-weight: 700; }
+
+.review-card {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
 
 .review-card,
 .review-complete,

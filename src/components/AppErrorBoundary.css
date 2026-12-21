@@ -1,0 +1,35 @@
+.app-error-screen {
+  display: grid;
+  min-block-size: 100vh;
+  place-items: center;
+  padding: var(--space-6, 1.5rem);
+  background: var(--bg, Canvas);
+  color: var(--text, CanvasText);
+}
+
+.app-error-card {
+  width: min(100%, 28rem);
+  padding: var(--space-6, 1.5rem);
+  border: 1px solid var(--line-subtle, GrayText);
+  border-radius: var(--radius-dialog, .75rem);
+  background: var(--surface, Canvas);
+  box-shadow: var(--shadow-dialog, none);
+}
+
+.app-error-card h1 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-dialog-title);
+}
+
+.app-error-card p {
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+}
+
+.app-error-card .app-error-detail {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  font: var(--text-ui)/1.5 var(--font-mono, monospace);
+  overflow-wrap: anywhere;
+}

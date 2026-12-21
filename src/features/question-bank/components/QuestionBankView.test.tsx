@@ -125,6 +125,19 @@ describe("QuestionBankView", () => {
     vi.useRealTimers();
   });
 
+  it("reports a preference write failure after leaving the question bank", async () => {
+    const onPreferencesChange = vi.fn().mockRejectedValue(new Error("disk unavailable"));
+    const onPreferenceExitError = vi.fn();
+    const { unmount } = render(
+      <QuestionBankView entries={[entry]} onOpenQuestion={vi.fn()}
+        onPreferencesChange={onPreferencesChange} onPreferenceExitError={onPreferenceExitError} />,
+    );
+    fireEvent.change(screen.getByLabelText("정렬"), { target: { value: "difficulty" } });
+    unmount();
+    await act(async () => undefined);
+    expect(onPreferenceExitError).toHaveBeenCalledTimes(1);
+  });
+
   it("shows a retry affordance when persisting preferences fails", async () => {
     vi.useFakeTimers();
     const onPreferencesChange = vi
@@ -145,6 +158,27 @@ describe("QuestionBankView", () => {
       await Promise.resolve();
     });
     expect(onPreferencesChange).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("keeps a failed preference when a different setting changes during the write", async () => {
+    vi.useFakeTimers();
+    let rejectFirst: (error: Error) => void = () => undefined;
+    const onPreferencesChange = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectFirst = reject; }))
+      .mockResolvedValueOnce(undefined);
+    render(<QuestionBankView entries={[entry]} onOpenQuestion={vi.fn()} onPreferencesChange={onPreferencesChange} />);
+    fireEvent.change(screen.getByLabelText("보기 기준"), { target: { value: "source" } });
+    await act(async () => { vi.advanceTimersByTime(300); });
+    fireEvent.change(screen.getByLabelText("정렬"), { target: { value: "difficulty" } });
+    await act(async () => { vi.advanceTimersByTime(300); });
+    expect(onPreferencesChange).toHaveBeenCalledTimes(1);
+    await act(async () => { rejectFirst(new Error("disk unavailable")); });
+    expect(onPreferencesChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      lastViewMode: "source",
+      lastSort: "difficulty",
+    }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     vi.useRealTimers();
   });

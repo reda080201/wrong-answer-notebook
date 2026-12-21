@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { seedBrowserStorage } from "./fixtures/syntheticLifecycle";
+import { openSyntheticSheet, seedBrowserStorage } from "./fixtures/syntheticLifecycle";
 
 for (const theme of ["light", "dark"] as const) {
   test(`primary controls and settings have accessible names and contrast in ${theme}`, async ({ page }) => {
@@ -39,7 +39,7 @@ test.describe("touch controls", () => {
     await seedBrowserStorage(page, []);
     await page.goto("/");
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-    for (const name of ["앱 사이드바 접기", "필터"]) {
+    for (const name of ["앱 사이드바 접기", "오답노트", "설정", "필터", "복습 메뉴"]) {
       const control = page.getByRole("button", { name, exact: true });
       await expect(control).toBeVisible();
       const bounds = await control.boundingBox();
@@ -47,6 +47,41 @@ test.describe("touch controls", () => {
       expect(bounds?.width).toBeGreaterThanOrEqual(44);
     }
   });
+
+  test("exam sheet zoom buttons have 44px touch targets", async ({ page }) => {
+    await seedBrowserStorage(page);
+    await page.goto("/");
+    await openSyntheticSheet(page);
+    await page.getByTestId("problem-sheet-display-exam").click();
+    await page.getByRole("button", { name: "줌 조절 열기" }).click();
+    for (const name of ["줌 조절 접기", "문제지 축소", "문제지 확대", "초기화", "줌 컨트롤 숨기기"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      const bounds = (await button.boundingBox())!;
+      expect(bounds.width).toBeGreaterThanOrEqual(44);
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
+  });
+});
+
+test("forced colors preserves keyboard focus on search and settings controls", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await seedBrowserStorage(page, []);
+  await page.goto("/");
+  const search = page.locator(".toolbar .ui-search-field");
+  await search.locator("input").focus();
+  await expect(search).toHaveCSS("outline-style", "solid");
+  await expect(search).toHaveCSS("outline-width", "2px");
+  const opener = page.getByRole("button", { name: "설정", exact: true });
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "설정", exact: true });
+  await expect(dialog.getByRole("button", { name: "일반", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveCSS("outline-style", "solid");
 });
 
 test("saving an entry reports validation and successful persistence", async ({ page }) => {

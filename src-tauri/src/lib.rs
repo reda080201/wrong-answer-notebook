@@ -217,10 +217,18 @@ async fn browse_notebook_entries(
     subject: Option<String>,
     offset: usize,
     limit: usize,
+    options: Option<notebook_catalog::EntryBrowseOptions>,
 ) -> Result<notebook_catalog::EntryPage, String> {
     let store = Arc::clone(store.inner());
     tokio::task::spawn_blocking(move || {
-        notebook_catalog::entry_page(&store, &entry_kind, subject.as_deref(), offset, limit)
+        notebook_catalog::entry_page_with_options(
+            &store,
+            &entry_kind,
+            subject.as_deref(),
+            offset,
+            limit,
+            &options.unwrap_or_default(),
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -235,6 +243,31 @@ async fn preview_notebook_entry(
     tokio::task::spawn_blocking(move || notebook_catalog::entry_preview(&store, &entry_id))
         .await
         .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn list_library_metadata(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    offset: usize,
+) -> Result<notebook_catalog::LibraryMetadataPage, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || notebook_catalog::library_metadata(&store, offset))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn list_form_candidates(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_kind: String,
+    offset: usize,
+) -> Result<Vec<serde_json::Value>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        notebook_catalog::form_candidates(&store, &entry_kind, offset)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -344,6 +377,18 @@ async fn save_scoped_entry(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn remove_scoped_notebook_entry(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    entry_id: String,
+    revision: String,
+) -> Result<(), String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || notebook_db::remove_scoped(&store, &entry_id, &revision))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -1638,6 +1683,8 @@ pub fn run() {
             list_notebook_entries,
             browse_notebook_entries,
             preview_notebook_entry,
+            list_library_metadata,
+            list_form_candidates,
             read_notebook_entry,
             read_notebook_protection,
             browse_learning_cards,
@@ -1646,6 +1693,7 @@ pub fn run() {
             browse_notebook_questions,
             read_entry_for_edit,
             save_scoped_entry,
+            remove_scoped_notebook_entry,
             read_entry_exam_sessions,
             read_exam_history,
             read_exam_result,
@@ -1702,6 +1750,7 @@ pub fn run() {
             import_assets::commit_import_asset_session,
             import_assets::commit_import_asset_session_entry,
             import_assets::commit_import_asset_session_entries,
+            import_assets::append_scoped_notebook_entries,
             import_assets::discard_import_asset_session,
             import_assets::validate_import_asset_session,
             import_assets::cleanup_stale_import_asset_sessions,

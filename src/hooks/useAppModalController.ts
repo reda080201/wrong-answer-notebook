@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
 import type { SettingsTab } from "../components/SettingsModal";
-import type { WrongAnswerEntry } from "../types";
 
 export function useAppModalController() {
   const [showSettings, setShowSettings] = useState(false);
@@ -13,11 +12,6 @@ export function useAppModalController() {
     questionNumber: string;
     requestId: number;
   } | null>(null);
-  const [realExamStartEntry, setRealExamStartEntry] = useState<WrongAnswerEntry | null>(null);
-  const [realExamMinutes, setRealExamMinutes] = useState(50);
-  const [realExamShowTimer, setRealExamShowTimer] = useState(true);
-  const [realExamAnswerSheetOpen, setRealExamAnswerSheetOpen] = useState(true);
-  const [realExamAnswerSheetLayout, setRealExamAnswerSheetLayout] = useState<"auto" | "vertical" | "horizontal">("auto");
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
 
   const openSettings = useCallback((tab?: SettingsTab) => {
@@ -36,11 +30,6 @@ export function useAppModalController() {
     learningCandidateEntryId, setLearningCandidateEntryId,
     settingsInitialTab, setSettingsInitialTab,
     questionTarget, setQuestionTarget,
-    realExamStartEntry, setRealExamStartEntry,
-    realExamMinutes, setRealExamMinutes,
-    realExamShowTimer, setRealExamShowTimer,
-    realExamAnswerSheetOpen, setRealExamAnswerSheetOpen,
-    realExamAnswerSheetLayout, setRealExamAnswerSheetLayout,
     dismissedUpdateVersion, setDismissedUpdateVersion,
     openSettings, closeSettings,
     controller,

@@ -1,15 +1,21 @@
+import ImportAnswerPreview from "./ImportAnswerPreview";
+import { generateAiImportText } from "../services/generateAiImportText";
+import VisualPaperImportPanel from "./VisualPaperImportPanel";
+import { createImportCommitActions, type ImportCommitCallbacks } from "../services/createImportCommitActions";
+import { readImportPackage } from "../services/readImportPackage";
+import { useVisualPaperImport, type VisualPaperImportCallbacks } from "../hooks/useVisualPaperImport";
+import ImportSourceLauncher from "./ImportSourceLauncher";
+import ImportImagePreprocessor from "./ImportImagePreprocessor";
+import { IconButton } from "../../../shared/ui/IconButton";
 import { Button } from "../../../shared/ui/Button";
 import { X as CloseIcon } from "lucide-react";
-import { applyNewStudyAssessments, canPreserveAssessmentDraft, sameVisionSourceHashes } from "../vision/preserveAssessmentEdits";
 import OperationError from "../../../shared/ui/OperationError";
-import MixedPageRoleDialog, { type PageRoleSource, type PageRoleSelection } from "../vision/MixedPageRoleDialog";
-import type { PageRoleReviewer } from "../vision/pageRoles";
+import MixedPageRoleDialog from "../vision/MixedPageRoleDialog";
 import { clearAssessmentCheckpoint } from "../vision/assessmentCheckpoint";
 import type { SourceRole } from "../vision/assessmentFlow";
-import { VisionImportBridge } from "../vision/VisionImportBridge";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { v4 as uuidv4 } from "uuid";
-import { deleteImage, saveImageFiles } from "../../../api";
+import { deleteImage } from "../../../api";
 import type {
   AiProviderSettings,
   AiProviderStatus,
@@ -24,9 +30,7 @@ import type {
 import { SUBJECTS } from "../../../types";
 import type { SettingsTab } from "../../../components/SettingsModal";
 import {
-  parseAllInOneImport,
   parseImportedStudyText,
-  isSafeImportAssetReference,
   readImportFile,
   type ImportedStudyDocument,
   type ImportedStudyText,
@@ -37,58 +41,47 @@ import {
   isConceptKnowledgeJson,
   tryParseConceptKnowledgeText,
 } from "../../../utils/conceptKnowledgeImport";
-import { classifyImportValidationIssues, validateImportedStudyData, type ImportInputProvenance } from "../../../utils/importValidation";
 import {
-  normalizeImportAudit,
-  parseExpectedQuestionNumbers,
-} from "../../../utils/importAudit";
+  classifyImportValidationIssues,
+  validateImportedStudyData,
+  type ImportInputProvenance,
+} from "../../../utils/importValidation";
+import { normalizeImportAudit, parseExpectedQuestionNumbers } from "../../../utils/importAudit";
 import { buildMathSolutionPrompt, type GptSolutionApplyMode } from "../../../utils/gptSolution";
 import { parseQuestionText } from "../../../utils/textLayout";
 import ImageField from "../../../components/ImageField";
 import ConceptImportPreviewModal from "../../../components/ConceptImportPreviewModal";
 import ImportEntriesPreviewModal from "../../../components/ImportEntriesPreviewModal";
 import { cloneEntryDraft, mergeEntryDraft } from "../../../features/entries/model/entryDraft";
-import { IMPORT_LIMITS } from "../../../features/import/services/importLimits";
-import { useObjectUrlResources } from "../hooks/useObjectUrlResources";
-import { readZipImport, type ZipImportAsset } from "../../../features/import/services/zipImport";
-import { collectEntryImportImageReferences, mapEntryImportImageReferences } from "../../../utils/importImageReferences";
 import Dialog from "../../../shared/ui/Dialog";
 import { useAppDialog } from "../../../shared/ui/AppDialogProvider";
 import FigureReviewCard from "../../../features/figures/components/FigureReviewCard";
 import { useImportFigureUrls } from "../../figures/components/useImportFigureUrls";
-import { normalizeImportImageKey } from "../../../utils/importImageReferences";
 import type { SupplementalImportMode } from "../../../features/supplemental-resources/model/supplementalResource";
 import { supplementalModeLabel } from "../../../features/supplemental-resources/model/supplementalResource";
 import ImportValidationSummary from "./ImportValidationSummary";
 import TextReviewSplitView from "./TextReviewSplitView";
 import StructuredQuestionReviewEditor from "./StructuredQuestionReviewEditor";
-import {
-  removeFigureFromImportDraft,
-} from "../services/importDraftCanonical";
+import { removeFigureFromImportDraft } from "../services/importDraftCanonical";
 import ImportReviewWorkspace from "./ImportReviewWorkspace";
 import ImportAnswerReviewList from "./ImportAnswerReviewList";
 import ImportActiveQuestionReview from "./ImportActiveQuestionReview";
 import ImportSaveFooter from "./ImportSaveFooter";
-import { canonicalizeImportDraftForSave, updateImportDraftQuestions, updateLegacyImportDraftQuestion } from "../services/importSavePolicy";
+import {
+  updateImportDraftQuestions,
+  updateLegacyImportDraftQuestion,
+} from "../services/importSavePolicy";
 import { useImportSaveCoordinator } from "../hooks/useImportSaveCoordinator";
-import { validateImportImage } from "../services/validateImportImage";
-import { validateImportAssetReferences } from "../services/zipImport";
-import { FileUp, Maximize2 } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 import ImportSourcePreview from "./ImportSourcePreview";
 import FeatureErrorBoundary from "../../../components/FeatureErrorBoundary";
 import { normalizeQuestionNumber } from "../../../utils/questionMeta";
-import type { ImportAssetSessionManifest } from "../../import-workspace/model/importWorkspace";
-import type { VisualImportProgress } from "../../../utils/visualImportFiles";
 
-import { VisualPaperImportError, type VisualPaperImportResult } from "../services/visualPaperImportResult";
 export { VisualPaperImportError } from "../services/visualPaperImportResult";
 export type { VisualPaperImportResult } from "../services/visualPaperImportResult";
 
-interface ImportFromGptModalProps {
+interface ImportFromGptModalProps extends VisualPaperImportCallbacks, ImportCommitCallbacks {
   onClose: () => void;
-  onApply: (data: Partial<EntryFormData>, applyMode?: GptSolutionApplyMode, assetFiles?: File[], savedImageFilenames?: string[], sourceFilename?: string) => Promise<void> | void;
-  onApplyEntries?: (entries: Partial<EntryFormData>[], assetFiles?: File[], assetSession?: ImportAssetSessionManifest) => Promise<void> | void;
-  onOpenWorkspace?: (entries: Partial<EntryFormData>[], assetFiles?: File[], assetSession?: ImportAssetSessionManifest, visionJob?: import("../vision/visionJob").VisionJobDraft, originalFiles?: File[]) => Promise<void> | void;
   recoveryNotice?: ReactNode;
   commitLocked?: boolean;
   onRecoverCommit?: () => Promise<void>;
@@ -97,9 +90,6 @@ interface ImportFromGptModalProps {
   aiProvider?: AiProviderSettings;
   aiProviderStatus?: AiProviderStatus | null;
   onGenerateWithAi?: (prompt: string, inputText: string, imageFilenames: string[]) => Promise<string>;
-  onAnalyzeVisualFile?: (file: File, signal: AbortSignal, onProgress: (progress: VisualImportProgress | { phase: "stage" | "analyze"; current: number; total?: number; indeterminate?: boolean; stageLabel?: string }) => void, roles?: SourceRole[], assessmentEnabled?: boolean, reviewPages?: PageRoleReviewer) => Promise<VisualPaperImportResult>;
-  onAnalyzeVisualFiles?: (file: File[], signal: AbortSignal, onProgress: (progress: VisualImportProgress | { phase: "stage" | "analyze"; current: number; total?: number; indeterminate?: boolean; stageLabel?: string }) => void, roles?: SourceRole[], assessmentEnabled?: boolean, reviewPages?: PageRoleReviewer) => Promise<VisualPaperImportResult>;
-  onDiscardAssetSession?: (session: ImportAssetSessionManifest) => Promise<void> | void;
   selectedPromptTemplateId?: string;
   onPromptTemplateSelect?: (templateId: string) => void;
   onSavePromptTemplate?: (template: PromptTemplate) => Promise<void>;
@@ -114,30 +104,12 @@ function cloneDraft(data: Partial<EntryFormData>): Partial<EntryFormData> {
   return cloneEntryDraft(mergeEntryDraft(data));
 }
 
-function answerDifficultyLabel(value: SheetAnswerItem["difficulty"]) {
-  if (value === "high") return "상";
-  if (value === "medium") return "중";
-  if (value === "low") return "하";
-  return "자동";
-}
-
-const imageFileKey = normalizeImportImageKey;
-
 export function entryKindAutoLabel(entryKind: EntryFormData["entryKind"]): string {
   if (entryKind === "lecture") return "특강자료로 자동 판정됨";
   if (entryKind === "concept") return "개념노트로 자동 판정됨";
   if (entryKind === "wrong_answer") return "개별 오답으로 자동 판정됨";
   return "문제지로 자동 판정됨";
 }
-
-function isSupportedImageFile(name: string): boolean {
-  return /\.(png|jpe?g|webp)$/i.test(name);
-}
-
-const MAX_IMPORT_JSON_BYTES = IMPORT_LIMITS.MAX_JSON_BYTES;
-const MAX_IMPORT_IMAGE_COUNT = IMPORT_LIMITS.MAX_IMAGE_COUNT;
-const MAX_IMPORT_IMAGE_BYTES = IMPORT_LIMITS.MAX_IMAGE_BYTES;
-const MAX_IMPORT_TOTAL_IMAGE_BYTES = IMPORT_LIMITS.MAX_UNCOMPRESSED_BYTES;
 
 function withExpectedQuestionNumbers(
   data: Partial<EntryFormData>,
@@ -168,125 +140,6 @@ function expectedPromptInstruction(expectedQuestionNumbers: string[]): string {
     `- 예상 문제 번호는 ${expectedQuestionNumbers.join(", ")} 입니다.`,
     "- 이 번호가 모두 감지되는지 audit.expectedQuestionNumbers와 audit.missingQuestionNumbers에 반드시 반영하세요.",
   ].join("\n");
-}
-
-function assertImportJsonSize(name: string, size: number) {
-  if (size > MAX_IMPORT_JSON_BYTES) {
-    throw new Error(`${name} 파일이 너무 큽니다. JSON은 ${MAX_IMPORT_JSON_BYTES / 1024 / 1024}MB 이하만 가져올 수 있습니다.`);
-  }
-}
-
-function assertImportImages(files: File[]) {
-  if (files.length > MAX_IMPORT_IMAGE_COUNT) {
-    throw new Error(`이미지가 너무 많습니다. 한 번에 ${MAX_IMPORT_IMAGE_COUNT}개 이하만 가져올 수 있습니다.`);
-  }
-  const total = files.reduce((sum, file) => sum + file.size, 0);
-  if (total > MAX_IMPORT_TOTAL_IMAGE_BYTES) {
-    throw new Error(`이미지 전체 용량이 너무 큽니다. 전체 ${MAX_IMPORT_TOTAL_IMAGE_BYTES / 1024 / 1024}MB 이하만 가져올 수 있습니다.`);
-  }
-  const oversized = files.find((file) => file.size > MAX_IMPORT_IMAGE_BYTES);
-  if (oversized) {
-    throw new Error(`${oversized.name} 파일이 너무 큽니다. 이미지는 파일당 ${MAX_IMPORT_IMAGE_BYTES / 1024 / 1024}MB 이하만 가져올 수 있습니다.`);
-  }
-}
-
-function ImagePreprocessor({ onAddImage }: { onAddImage: (filename: string) => void }) {
-  const [file, setFile] = useState<File | null>(null);
-  const previewItems = useMemo(() => file ? [{ key: "preview", file }] : [], [file]);
-  const preview = useObjectUrlResources(previewItems).preview?.url ?? "";
-  const [rotation, setRotation] = useState(0);
-  const [grayscale, setGrayscale] = useState(false);
-  const [contrast, setContrast] = useState(110);
-  const [error, setError] = useState<string | null>(null);
-
-  const process = async () => {
-    if (!file) return;
-    setError(null);
-    try {
-      const image = await loadImage(preview);
-      const rotateRight = ((rotation % 360) + 360) % 360;
-      const swapped = rotateRight === 90 || rotateRight === 270;
-      const canvas = document.createElement("canvas");
-      canvas.width = swapped ? image.height : image.width;
-      canvas.height = swapped ? image.width : image.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("이미지 보정 캔버스를 만들지 못했습니다.");
-      ctx.filter = `${grayscale ? "grayscale(1)" : ""} contrast(${contrast}%)`.trim();
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate((rotateRight * Math.PI) / 180);
-      ctx.drawImage(image, -image.width / 2, -image.height / 2);
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((result) => {
-          if (result) resolve(result);
-          else reject(new Error("보정 이미지를 만들지 못했습니다."));
-        }, "image/png");
-      });
-      const processed = new File([blob], `processed-${file.name.replace(/\.[^.]+$/, "")}.png`, {
-        type: "image/png",
-      });
-      const [filename] = await saveImageFiles([processed]);
-      if (filename) onAddImage(filename);
-    } catch (processError) {
-      setError(processError instanceof Error ? processError.message : "이미지를 보정하지 못했습니다.");
-    }
-  };
-
-  return (
-    <div className="image-preprocessor">
-      <div className="form-field full">
-        <label htmlFor="preprocess-image">GPT용 사진 보정</label>
-        <input
-          id="preprocess-image"
-          type="file"
-          accept="image/*"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        />
-      </div>
-      {preview && (
-        <>
-          <div className="image-preprocess-preview">
-            <img
-              src={preview}
-              alt=""
-              style={{ transform: `rotate(${rotation}deg)`, filter: `${grayscale ? "grayscale(1)" : ""} contrast(${contrast}%)` }}
-            />
-          </div>
-          <div className="image-preprocess-controls">
-            <Button type="button" size="compact" onClick={() => setRotation((value) => value + 90)}>
-              90도 회전
-            </Button>
-            <label>
-              <input type="checkbox" checked={grayscale} onChange={(event) => setGrayscale(event.target.checked)} />
-              흑백
-            </label>
-            <label>
-              명암
-              <input
-                type="range"
-                min="80"
-                max="180"
-                value={contrast}
-                onChange={(event) => setContrast(Number(event.target.value))}
-              />
-            </label>
-            <Button type="button" size="compact" onClick={process}>
-              보정 이미지 첨부
-            </Button>
-          </div>
-        </>
-      )}
-      {error && <p className="image-field-error">{error}</p>}
-    </div>
-  );
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("이미지를 불러오지 못했습니다."));
-    image.src = src;
-  });
 }
 
 export default function ImportFromGptModal({
@@ -337,6 +190,7 @@ export default function ImportFromGptModal({
   const defaultPromptId = isSolutionMode
     ? availablePromptTemplates[0]?.id ?? ""
     : selectedPromptTemplateId ?? availablePromptTemplates[0]?.id ?? "";
+  const [hasUnsavedInput, setHasUnsavedInput] = useState(false);
   const [rawText, setRawText] = useState("");
   const [textFallbackInput, setTextFallbackInput] = useState<string | null>(null);
   const [inlineReviewOpen, setInlineReviewOpen] = useState(false);
@@ -351,7 +205,6 @@ export default function ImportFromGptModal({
   const [aiGenerating, setAiGenerating] = useState(false);
   const [discardAssessmentOpen, setDiscardAssessmentOpen] = useState(false);
   const [pendingVisualFiles, setPendingVisualFiles] = useState<File[]>([]);
-  const [pageReview, setPageReview] = useState<{ sources: PageRoleSource[]; finish(roles: PageRoleSelection[] | null): void } | null>(null);
   const [visualAssessmentEnabled, setVisualAssessmentEnabled] = useState(true);
   const [visualSourceRoles, setVisualSourceRoles] = useState<SourceRole[]>([]);
   const [activePromptId, setActivePromptId] = useState(defaultPromptId);
@@ -370,19 +223,26 @@ export default function ImportFromGptModal({
   const [reviewWorkspaceOpen, setReviewWorkspaceOpen] = useState(false);
   const [activeReviewQuestionIndex, setActiveReviewQuestionIndex] = useState(0);
   const [zipProgress, setZipProgress] = useState<{ phase: string; completed: number; total: number } | null>(null);
-  const [visualProgress, setVisualProgress] = useState<{ phase: "rasterize" | "stage" | "analyze"; current: number; total?: number; indeterminate?: boolean; stageLabel?: string } | null>(null);
-  const [visualResult, setVisualResult] = useState<VisualPaperImportResult | null>(null);
-  const [visualCleanupSession, setVisualCleanupSession] = useState<ImportAssetSessionManifest | null>(null);
-  const [failedVision, setFailedVision] = useState<{ text: string; files: File[] } | null>(null);
-  const [visualCleanupError, setVisualCleanupError] = useState<string | null>(null);
-  const visualControllerRef = useRef<AbortController | null>(null);
-  const visualRequestIdRef = useRef(0);
   const visualFileInputRef = useRef<HTMLInputElement>(null);
-  const preserveVisualSessionRef = useRef(false);
-  const visualResultRef = useRef<VisualPaperImportResult | null>(null);
-  const visualCleanupSessionRef = useRef<ImportAssetSessionManifest | null>(null);
-  const closeAfterVisualAbortRef = useRef(false);
-  const closeAfterCleanupRef = useRef(false);
+  const {
+    pageReview, visualProgress, visualResult, visualCleanupSession, visualCleanupError, failedVision,
+    retryVisualCleanup, analyzeVisualPaper, discardCurrentVisualSession, cancelVisualAnalysis,
+    preserveVisualSession, updateVisionDraft,
+  } = useVisualPaperImport({
+    fallbackSubject, draft, draftRef, visualSourceRoles, visualAssessmentEnabled,
+    onAnalyzeVisualFile, onAnalyzeVisualFiles, onDiscardAssetSession, onOpenWorkspace, onClose,
+    setAiGenerating, setOperationError, setHasUnsavedInput,
+    onDraftReady: ({ text, entry, message }) => {
+      setRawText(text);
+      setFilename("visual-paper-import.json");
+      setDraftOverride(entry);
+      setBatchImport(null);
+      setEntryKindResolution(null);
+      setImportWarnings([]);
+      setImages([]);
+      setCopyMessage(message);
+    },
+  });
   const resolveFigureUrl = useImportFigureUrls(assetFiles, visualResult?.assetSession);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const zipAbortRef = useRef<AbortController | null>(null);
@@ -394,7 +254,6 @@ export default function ImportFromGptModal({
     draftOverride: Partial<EntryFormData> | null;
     batchImport: ImportedStudyDocument | null;
   } | undefined>(undefined);
-  const [hasUnsavedInput, setHasUnsavedInput] = useState(false);
   const preserveSupplementalImagesRef = useRef(false);
   // Supplemental drafts can be cancelled after an image was removed from the UI.
   // Keep the complete set created by this modal so those final-store files are not orphaned.
@@ -584,7 +443,7 @@ export default function ImportFromGptModal({
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
-    if (!(await discardVisualSession(visualResultRef.current?.assetSession ?? visualCleanupSessionRef.current))) return;
+    if (!(await discardCurrentVisualSession())) return;
     setOperationError(null);
     try {
       setHasUnsavedInput(true);
@@ -600,198 +459,6 @@ export default function ImportFromGptModal({
           ? fileError.message
           : "파일을 읽지 못했습니다.",
       );
-    }
-  };
-
-  const discardVisualSession = async (session: ImportAssetSessionManifest | null) => {
-    if (!session || preserveVisualSessionRef.current) return true;
-    try {
-      await onDiscardAssetSession?.(session);
-      setVisualResult((current) => {
-        const next = current?.assetSession.id === session.id ? null : current;
-        visualResultRef.current = next;
-        return next;
-      });
-      setVisualCleanupSession((current) => {
-        const next = current?.id === session.id ? null : current;
-        visualCleanupSessionRef.current = next;
-        return next;
-      });
-      setVisualCleanupError(null);
-      return true;
-    } catch (cleanupError) {
-      setVisualCleanupSession(session);
-      visualCleanupSessionRef.current = session;
-      setVisualCleanupError(cleanupError instanceof Error ? cleanupError.message : "임시 파일을 정리하지 못했습니다.");
-      return false;
-    }
-  };
-
-  const retryVisualCleanup = async () => {
-    if (!visualCleanupSession) return true;
-    setVisualProgress({ phase: "stage", current: 0, indeterminate: true });
-    try {
-      await onDiscardAssetSession?.(visualCleanupSession);
-      setVisualCleanupSession(null);
-      visualCleanupSessionRef.current = null;
-      setVisualCleanupError(null);
-      setVisualResult((current) => {
-        const next = current?.assetSession.id === visualCleanupSession.id ? null : current;
-        visualResultRef.current = next;
-        return next;
-      });
-      if (closeAfterCleanupRef.current) {
-        closeAfterCleanupRef.current = false;
-        onClose();
-      }
-      return true;
-    } catch (cleanupError) {
-      setVisualCleanupError(cleanupError instanceof Error ? cleanupError.message : "임시 파일을 정리하지 못했습니다.");
-      visualCleanupSessionRef.current = visualCleanupSession;
-      return false;
-    } finally {
-      setVisualProgress(null);
-    }
-  };
-
-  const analyzeVisualPaper = async (file?: File | File[]) => {
-    if (!file || Array.isArray(file) && !file.length) return;
-    if (!onAnalyzeVisualFile) {
-      setOperationError("PDF/이미지 분석은 데스크톱 앱과 사용 가능한 AI provider가 필요합니다.");
-      return;
-    }
-    const requestId = ++visualRequestIdRef.current;
-    visualControllerRef.current?.abort();
-    const previousVisualResult = visualResultRef.current;
-    const previousVisionJob = previousVisualResult?.visionJob;
-    const previousAssessmentDraft = draft;
-    const draftBindings = (value: Partial<EntryFormData> | null) => JSON.stringify([
-      value?.structuredQuestions?.map(question => [question.questionNumber, question.source, question.figureIds]),
-      value?.questionMeta?.map(meta => meta.questionNumber),
-    ]);
-    const previousBindings = draftBindings(previousAssessmentDraft);
-    const previousSession = visualResultRef.current?.assetSession ?? visualCleanupSessionRef.current;
-    // Failed cleanup must finish before another session is created. A usable
-    // prior analysis, however, remains intact until its replacement is ready.
-    if (visualCleanupSessionRef.current && !(await retryVisualCleanup())) return;
-    if (requestId !== visualRequestIdRef.current) return;
-    const controller = new AbortController();
-    visualControllerRef.current = controller;
-    setAiGenerating(true);
-    setOperationError(null);
-    setVisualProgress({ phase: "rasterize", current: 0, indeterminate: true });
-    let replacementSession: ImportAssetSessionManifest | null = null;
-    try {
-      const reportProgress: Parameters<NonNullable<typeof onAnalyzeVisualFile>>[2] = progress => {
-        if (requestId === visualRequestIdRef.current && !controller.signal.aborted) setVisualProgress(progress);
-      };
-      const reviewPages: PageRoleReviewer = (sources, signal) => new Promise((resolve, reject) => {
-        const abort = () => { setPageReview(null); reject(new DOMException("페이지 검토 취소", "AbortError")); };
-        if (signal.aborted) { abort(); return; }
-        signal.addEventListener("abort", abort, { once: true });
-        setPageReview({ sources, finish: roles => { signal.removeEventListener("abort", abort); setPageReview(null); if (!roles) { controller.abort(); reject(new DOMException("페이지 검토 취소", "AbortError")); } else resolve(roles); } });
-      });
-      const result = await (Array.isArray(file) && onAnalyzeVisualFiles ? onAnalyzeVisualFiles(file, controller.signal, reportProgress, visualSourceRoles, visualAssessmentEnabled, reviewPages) : onAnalyzeVisualFile(Array.isArray(file) ? file[0] : file, controller.signal, reportProgress, visualSourceRoles, visualAssessmentEnabled, reviewPages));
-      replacementSession = result.assetSession;
-      if (requestId !== visualRequestIdRef.current || controller.signal.aborted) {
-        await discardVisualSession(result.assetSession);
-        return;
-      }
-      const imported = parseAllInOneImport(result.responseText, "visual-paper-import.json", fallbackSubject);
-      const sameOriginal = sameVisionSourceHashes(previousVisionJob, result.visionJob);
-      const preservePriorDraft = imported.entries.length === 1 && canPreserveAssessmentDraft(previousAssessmentDraft, previousVisionJob, result.visionJob);
-      if (sameOriginal && previousVisionJob && !preservePriorDraft) throw new Error("같은 원본의 문항 키 또는 출처 연결이 바뀌었습니다. 기존 초안을 보존하고 새 결과를 폐기했습니다.");
-      const hostEvidence = result.visionJob?.assessmentEvidence;
-      if (hostEvidence?.stages.length && hostEvidence.stages.every(stage => stage.receipt.provider === "openai" && stage.receipt.model.startsWith("gpt-") && stage.receipt.providerRequestId)) {
-        for (const entry of imported.entries) {
-          entry.questionMeta = entry.questionMeta?.map(meta => meta.studyAssessment ? { ...meta, assessmentEvidence: { provider: "openai", model: hostEvidence.stages.at(-1)!.receipt.model, requestIds: hostEvidence.stages.map(stage => stage.receipt.providerRequestId), responseHashes: hostEvidence.stages.map(stage => stage.receipt.responseHash), sourceHashes: result.visionJob!.sourceFiles.map(source => source.sha256), completedAt: new Date(hostEvidence.stages.at(-1)!.receipt.completedAtMs).toISOString(), independent: hostEvidence.independent }, rating: { ...meta.rating, evaluationSource: meta.rating?.evaluationSource === "manual" ? "manual" : "gpt" }, classification: { ...meta.classification, difficultySource: meta.classification?.difficultySource === "manual" ? "manual" : "gpt" } } : meta);
-          entry.answerKey = entry.answerKey?.map(answer => answer.answerProvenance ? { ...answer, answerProvenance: { ...answer.answerProvenance, independent: hostEvidence.independent } } : answer);
-        }
-      }
-      if (imported.entries.length > 1) {
-        if (!onOpenWorkspace) throw new Error("여러 자료의 관측 결과는 작업실에서 함께 검토해야 합니다. 작업 묶음 내보내기를 사용할 수 있습니다.");
-        const mapping = result.assetSession.sourceToStaged ?? {};
-        const map = (filename: string) => {
-          const staged = mapping[normalizeImportImageKey(filename)];
-          if (!staged) throw new Error(`관측 원본 자산 연결이 없습니다: ${filename}`);
-          return staged;
-        };
-        const entries = imported.entries.map(entry => ({ ...entry, ...mapEntryImportImageReferences(entry, map) }));
-        await onOpenWorkspace(entries, [], result.assetSession, result.visionJob, result.originalFiles);
-        replacementSession = null;
-        if (previousSession?.id !== result.assetSession.id) await discardVisualSession(previousSession);
-        preserveVisualSessionRef.current = true;
-        onClose();
-        return;
-      }
-      if (preservePriorDraft && previousVisualResult) {
-        if (draftBindings(draftRef.current) !== previousBindings) throw new Error("분석 중 문항 연결이 바뀌었습니다. 현재 편집을 유지하고 평가 반영을 중단했습니다.");
-        // The old draft still points at the old staged assets, so keep that session
-        // alive and discard the newly-created session after extracting its assessment.
-        // A reused id means the analyzer returned the existing session itself.
-        // Discarding it would invalidate the references in the preserved draft.
-        if (result.assetSession.id !== previousVisualResult.assetSession.id) await discardVisualSession(result.assetSession);
-        replacementSession = null;
-        if (requestId !== visualRequestIdRef.current || controller.signal.aborted) return;
-        if (draftBindings(draftRef.current) !== previousBindings) throw new Error("분석 중 문항 연결이 바뀌었습니다. 현재 편집을 유지하고 평가 반영을 중단했습니다.");
-        const preservedDraft = applyNewStudyAssessments(draftRef.current!, imported.entries[0]);
-        const preservedResult: VisualPaperImportResult = {
-          ...previousVisualResult,
-          visionAnalysisText: result.visionAnalysisText,
-          visionJob: result.visionJob,
-        };
-        setHasUnsavedInput(true);
-        setVisualResult(preservedResult);
-        visualResultRef.current = preservedResult;
-        setFailedVision(null);
-        setRawText(previousVisualResult.responseText);
-        setFilename("visual-paper-import.json");
-        setDraftOverride(preservedDraft);
-        setBatchImport(null);
-        setEntryKindResolution(null);
-        setImportWarnings([]);
-        setImages([]);
-        setCopyMessage("기존 본문·답·카드와 원본을 유지하고 새 GPT 평가만 반영했습니다.");
-        return;
-      }
-      setHasUnsavedInput(true);
-      setVisualResult(result);
-      setFailedVision(null);
-      visualResultRef.current = result;
-      replacementSession = null;
-      if (previousSession?.id !== result.assetSession.id) await discardVisualSession(previousSession);
-      setRawText(result.responseText);
-      setFilename("visual-paper-import.json");
-      setDraftOverride(imported.entries[0]);
-      setBatchImport(null);
-      setEntryKindResolution(null);
-      setImportWarnings([]);
-      setImages([]);
-      setCopyMessage("관측 결과와 원본을 불러왔습니다. PNG 후보 생성은 별도이며 원본을 검토해 저장할 수 있습니다.");
-    } catch (analysisError) {
-      if (replacementSession) await discardVisualSession(replacementSession);
-      if (requestId !== visualRequestIdRef.current || controller.signal.aborted) return;
-      if (analysisError instanceof VisualPaperImportError && analysisError.analysisText) { setFailedVision({ text: analysisError.analysisText, files: analysisError.originalFiles ?? [] }); setHasUnsavedInput(true); }
-      if (analysisError instanceof VisualPaperImportError && analysisError.assetSession) {
-        setVisualCleanupSession(analysisError.assetSession);
-        visualCleanupSessionRef.current = analysisError.assetSession;
-      }
-      if (!(analysisError instanceof DOMException && analysisError.name === "AbortError")) {
-        if (requestId === visualRequestIdRef.current && !controller.signal.aborted) setOperationError(analysisError instanceof Error ? analysisError.message : "PDF/이미지 분석에 실패했습니다.");
-      }
-    } finally {
-      if (requestId === visualRequestIdRef.current) {
-        visualControllerRef.current = null;
-        setAiGenerating(false);
-        setVisualProgress(null);
-      }
-      if (closeAfterVisualAbortRef.current && requestId === visualRequestIdRef.current - 1) {
-        closeAfterVisualAbortRef.current = false;
-        setAiGenerating(false);
-        setVisualProgress(null);
-        const session = visualResultRef.current?.assetSession ?? visualCleanupSessionRef.current;
-        if (await discardVisualSession(session)) onClose();
-      }
     }
   };
 
@@ -831,128 +498,36 @@ export default function ImportFromGptModal({
     setAiGenerating(true);
     setOperationError(null);
     try {
-      const inputText = isSolutionMode && sourceEntry
-        ? [
-            sourceEntry.title,
-            sourceEntry.question,
-            sourceEntry.myAnswer && `내 답: ${sourceEntry.myAnswer}`,
-            sourceEntry.correctAnswer && `정답: ${sourceEntry.correctAnswer}`,
-            sourceEntry.memo && `메모: ${sourceEntry.memo}`,
-          ].filter(Boolean).join("\n\n")
-        : rawText;
-      if (mode === "vision" && !hasAiVisionImages) {
-        throw new Error("Gemini Vision을 사용하려면 먼저 문제/답안지 이미지를 첨부해 주세요.");
-      }
-      const aiText = await onGenerateWithAi(activePromptContent, inputText, mode === "vision" ? aiImageFilenames : []);
-      const conceptValue = tryParseConceptKnowledgeText(aiText);
-      if (conceptValue && (isConceptKnowledgeJson(conceptValue) || isAppCompatibleEntriesJson(conceptValue))) {
-        setHasUnsavedInput(true);
-        setRawText(aiText);
-        setFilename("gemini.json");
-        setDraftOverride(null);
-        setBatchImport(null);
-        setEntryKindResolution(null);
-        setImportWarnings([]);
-        setDismissedConceptPreviewKey("");
-        setCopyMessage("AI provider 개념 자료 JSON을 가져왔습니다.");
-        return;
-      }
-      const parsedText = parseImportedStudyText(aiText, "gemini.json", fallbackSubject);
-      if (parsedText.detectedFormat !== "json") {
-        throw new Error("Gemini 응답이 순수 JSON 객체가 아닙니다.");
-      }
-      validateImportedStudyData(parsedText.data, validationContext);
+      const { text, concept } = await generateAiImportText({
+        generate: onGenerateWithAi,
+        prompt: activePromptContent,
+        rawText,
+        solutionEntry: isSolutionMode ? sourceEntry : undefined,
+        imageFilenames: mode === "vision" ? aiImageFilenames : [],
+        mode,
+        fallbackSubject,
+        validationContext,
+      });
       setHasUnsavedInput(true);
-      setRawText(aiText);
+      setRawText(text);
       setFilename("gemini.json");
       setDraftOverride(null);
       setBatchImport(null);
       setEntryKindResolution(null);
       setImportWarnings([]);
-      setCopyMessage("AI provider 결과를 가져왔습니다.");
+      if (concept) setDismissedConceptPreviewKey("");
+      setCopyMessage(concept ? "AI로 정리한 개념 자료를 가져왔습니다." : "AI로 정리한 자료를 가져왔습니다.");
     } catch (aiError) {
       setOperationError(
         `${
           aiError instanceof Error && aiError.message
             ? aiError.message
-            : "AI provider 호출에 실패했습니다."
-        } 이번 호출만 실패했으며 설정은 유지됩니다. manual 붙여넣기를 사용할 수 있습니다.`,
+            : "AI 요청에 실패했습니다."
+        } 기존 설정은 유지됩니다. AI 답변을 직접 붙여넣을 수도 있습니다.`,
       );
     } finally {
       setAiGenerating(false);
     }
-  };
-
-  const collectAllInOneFiles = async (files: File[]) => {
-    const zipFile = files.find((file) => file.name.toLowerCase().endsWith(".zip"));
-    if (zipFile) {
-      const controller = new AbortController();
-      zipAbortRef.current = controller;
-      const result = await readZipImport(zipFile, { signal: controller.signal, onProgress: setZipProgress });
-      assertImportImages(result.imageFiles);
-      assertImportJsonSize(result.jsonName, new Blob([result.jsonText]).size);
-      return result;
-    }
-
-    const jsonFiles = files.filter((file) => file.name.toLowerCase().endsWith(".json"));
-    if (jsonFiles.length !== 1) throw new Error("import.json 1개와 이미지 파일들을 함께 선택해 주세요.");
-    assertImportJsonSize(jsonFiles[0].name, jsonFiles[0].size);
-    const imageFiles = files.filter((file) => isSupportedImageFile(file.name));
-    assertImportImages(imageFiles);
-    await Promise.all(imageFiles.map(validateImportImage));
-    return {
-      jsonText: await jsonFiles[0].text(),
-      jsonName: jsonFiles[0].name,
-      imageFiles,
-      imageAssets: imageFiles.map((file) => ({ sourcePath: file.name, file })),
-    };
-  };
-
-  const buildAllInOneDocument = async (
-    jsonText: string,
-    jsonName: string,
-    imageFiles: File[],
-    imageAssets: ZipImportAsset[] = imageFiles.map((file) => ({ sourcePath: file.name, file })),
-  ): Promise<ImportedStudyDocument> => {
-    const imported = parseAllInOneImport(jsonText, jsonName, fallbackSubject);
-    validateImportAssetReferences(jsonText, imageAssets.map(asset => asset.sourcePath));
-    const imageKeys = imageFiles.map((file) => imageFileKey(file.name));
-    const duplicateKey = imageKeys.find((key, index) => imageKeys.indexOf(key) !== index);
-    if (duplicateKey) throw new Error(`중복된 이미지 파일명이 있습니다: ${duplicateKey}`);
-    const imageByName = new Map(imageAssets.map((asset) => [imageFileKey(asset.sourcePath), asset.file]));
-    const filesToSave: File[] = [];
-    const fileIndexByKey = new Map<string, number>();
-    const warnings: string[] = [];
-
-    for (const entry of imported.entries) {
-      const allReferenced = collectEntryImportImageReferences(entry);
-      const unsafeReference = allReferenced.find((image) => !isSafeImportAssetReference(image));
-      if (unsafeReference) throw new Error(`JSON의 이미지 참조 \`${unsafeReference}\`가 안전한 파일명이 아닙니다.`);
-      const referenced = allReferenced;
-      for (const image of referenced) {
-        const key = imageFileKey(image);
-        const file = imageByName.get(key);
-        if (!file) {
-          throw new Error(`JSON에서 참조한 이미지 \`${image}\`를 찾을 수 없습니다.`);
-        }
-        if (fileIndexByKey.has(key)) continue;
-        fileIndexByKey.set(key, filesToSave.length);
-        filesToSave.push(file);
-      }
-    }
-
-    return {
-      ...imported,
-      assetFiles: filesToSave,
-      warnings: [...(imported.warnings ?? []), ...warnings],
-      entries: imported.entries.map((entry) => ({
-        ...entry,
-        ...mapEntryImportImageReferences(entry, (image) => {
-          if (!isSafeImportAssetReference(image)) return undefined;
-          return fileIndexByKey.has(imageFileKey(image)) ? image : undefined;
-        }, { removeUnmapped: true }),
-      })),
-    };
   };
 
   const handleAllInOneFiles = async (fileList: FileList | null) => {
@@ -961,9 +536,13 @@ export default function ImportFromGptModal({
     setOperationError(null);
     setZipProgress({ phase: "inspect", completed: 0, total: 0 });
     try {
-        setHasUnsavedInput(true);
-      const { jsonText, jsonName, imageFiles, imageAssets } = await collectAllInOneFiles(files);
-      const linkedDocument = await buildAllInOneDocument(jsonText, jsonName, imageFiles, imageAssets);
+      setHasUnsavedInput(true);
+      const controller = new AbortController();
+      zipAbortRef.current = controller;
+      const { jsonText, jsonName, document: linkedDocument } = await readImportPackage(files, fallbackSubject, {
+        signal: controller.signal,
+        onProgress: setZipProgress,
+      });
       setRawText(jsonText);
       setFilename(jsonName);
       if (linkedDocument.entries.length === 1) {
@@ -1037,96 +616,6 @@ export default function ImportFromGptModal({
     setDraft((current) => current ? removeFigureFromImportDraft(current, id) : current);
   };
 
-  const apply = async () => {
-    if (!draft || !canApply) {
-      setOperationError(applyBlockReason ?? "가져오기 항목을 확인해 주세요.");
-      return;
-    }
-    const normalizedDraft = canonicalizeImportDraftForSave(draft);
-    const finalPolicy = classifyImportValidationIssues(validateImportedStudyData(normalizedDraft, validationContext));
-    if (finalPolicy.blocking.length > 0) {
-      setOperationError("누락 문제가 있어 적용할 수 없습니다. 본문/JSON을 수정하거나 다시 가져와 주세요.");
-      return;
-    }
-    const supplementalImages = isSupplementalMode
-      ? [...new Set([...(draft.sourcePageImages ?? []), ...(draft.questionImages ?? []), ...images])]
-      : [];
-    const stagedImageMap = new Map<string, string>();
-    if (visualResult?.assetSession.sourceToStaged) {
-      Object.entries(visualResult.assetSession.sourceToStaged).forEach(([source, staged]) => {
-        stagedImageMap.set(normalizeImportImageKey(source), staged);
-        stagedImageMap.set(normalizeImportImageKey(staged), staged);
-      });
-    }
-    const safeDraft = visualResult
-      ? mapEntryImportImageReferences(normalizedDraft, (filename) => stagedImageMap.get(normalizeImportImageKey(filename)), { removeUnmapped: true })
-      : normalizedDraft;
-    const nextData = {
-      ...safeDraft,
-      questionImages: isSolutionMode
-        ? sourceEntry?.questionImages ?? []
-        : isSupplementalMode ? [] : visualResult ? safeDraft.questionImages ?? [] : [...new Set([...(draft.questionImages ?? []), ...images])],
-      sourcePageImages: isSupplementalMode
-        ? supplementalImages
-        : visualResult?.sourcePageImages ?? draft.sourcePageImages ?? [],
-    };
-    const saved = await importSaveCoordinator.run(async () => {
-      if (isSupplementalMode) {
-        await onApply(
-          nextData,
-          undefined,
-          assetFiles,
-          [...createdSupplementalImagesRef.current],
-          filename,
-        );
-      } else if (!isSolutionMode && onApplyEntries) {
-        // A reviewed problem sheet is already canonical import data. Sending it
-        // through EntryForm would create a second, competing edit surface.
-        if (visualResult?.assetSession) await onApplyEntries([nextData], assetFiles, visualResult.assetSession);
-        else await onApplyEntries([nextData], assetFiles);
-      } else {
-        if (assetFiles.length > 0) {
-          await onApply(nextData, isSolutionMode ? applyMode : undefined, assetFiles);
-        } else {
-          await onApply(nextData, isSolutionMode ? applyMode : undefined);
-        }
-      }
-    });
-    if (saved) {
-      if (isSupplementalMode) preserveSupplementalImagesRef.current = true;
-      if (visualResult?.assetSession) preserveVisualSessionRef.current = true;
-      await discardAndClose();
-    }
-  };
-
-  const quickSave = async () => {
-    if (!draft || !onApplyEntries || isSolutionMode || isSupplementalMode) return;
-    if (!canApply) {
-      setOperationError(applyBlockReason ?? "가져오기 항목을 확인해 주세요.");
-      return;
-    }
-    const normalizedDraft = canonicalizeImportDraftForSave(draft);
-    const finalPolicy = classifyImportValidationIssues(validateImportedStudyData(normalizedDraft, validationContext));
-    if (finalPolicy.blocking.length) {
-      setOperationError("차단 항목을 해결한 뒤 저장할 수 있습니다.");
-      return;
-    }
-    const saved = await importSaveCoordinator.run(async () => {
-      if (visualResult?.assetSession) await onApplyEntries([normalizedDraft], assetFiles, visualResult.assetSession);
-      else await onApplyEntries([normalizedDraft], assetFiles);
-    });
-    if (saved) {
-      if (visualResult?.assetSession) preserveVisualSessionRef.current = true;
-      await discardAndClose();
-    }
-  };
-
-  const openWorkspace = async () => {
-    if (!draft || !onOpenWorkspace || isSolutionMode || isSupplementalMode) return;
-    const opened = await importSaveCoordinator.run(async () => { await onOpenWorkspace([canonicalizeImportDraftForSave(draft)], assetFiles, visualResult?.assetSession, visualResult?.visionJob, visualResult?.originalFiles); });
-    if (opened) { if (visualResult?.assetSession) preserveVisualSessionRef.current = true; onClose(); }
-  };
-
   const updateLegacyQuestionText = (value: string) => {
     setDraft((current) => {
       if (!current) return current;
@@ -1147,11 +636,7 @@ export default function ImportFromGptModal({
 
   const discardAndClose = async () => {
     if (saving || aiGenerating) return;
-    const visualSession = visualResultRef.current?.assetSession ?? visualCleanupSessionRef.current;
-    if (!(await discardVisualSession(visualSession))) {
-      closeAfterCleanupRef.current = true;
-      return;
-    }
+    if (!(await discardCurrentVisualSession(true))) return;
     if (isSupplementalMode && !preserveSupplementalImagesRef.current) {
       void Promise.all(
         [...createdSupplementalImagesRef.current].map((filename) =>
@@ -1166,9 +651,7 @@ export default function ImportFromGptModal({
     if (commitLocked) { onClose(); return; }
     if (saving) return;
     if (aiGenerating) {
-      closeAfterVisualAbortRef.current = true;
-      visualRequestIdRef.current += 1;
-      visualControllerRef.current?.abort();
+      cancelVisualAnalysis(true);
       return;
     }
     if (isDirty) {
@@ -1177,6 +660,26 @@ export default function ImportFromGptModal({
     }
     void discardAndClose();
   };
+
+  const runCommit = (action: "apply" | "quickSave" | "openWorkspace") => createImportCommitActions({
+    draft, canApply, applyBlockReason, validationContext, isSupplementalMode, isSolutionMode,
+    images, visualResult, sourceEntry, assetFiles, filename, applyMode,
+    supplementalImages: () => [...createdSupplementalImagesRef.current],
+    onApply, onApplyEntries, onOpenWorkspace, setOperationError,
+    runSave: importSaveCoordinator.run,
+    onSaved: async () => {
+      if (isSupplementalMode) preserveSupplementalImagesRef.current = true;
+      if (visualResult?.assetSession) preserveVisualSession();
+      await discardAndClose();
+    },
+    onWorkspaceOpened: () => {
+      if (visualResult?.assetSession) preserveVisualSession();
+      onClose();
+    },
+  })[action]();
+  const apply = () => runCommit("apply");
+  const quickSave = () => runCommit("quickSave");
+  const openWorkspace = () => runCommit("openWorkspace");
 
   return (
     <>
@@ -1199,7 +702,7 @@ export default function ImportFromGptModal({
                 설정
               </Button>
             )}
-            <button type="button" className="btn-icon" onClick={handleClose} aria-label="닫기"><CloseIcon size={18} aria-hidden="true" /></button>
+            <IconButton label="닫기" onClick={handleClose}><CloseIcon size={18} aria-hidden="true" /></IconButton>
           </div>}
         footer={<div className="import-modal-footer">
           {draft && !canApply && applyBlockReason && <p className="import-apply-reason" role="status">{applyBlockReason}</p>}
@@ -1216,8 +719,8 @@ export default function ImportFromGptModal({
         {!isSolutionMode && !isSupplementalMode && <nav className="import-mode-tabs" aria-label="시험지 가져오기 방식">
           {([['file', '파일 / ZIP / JSON'], ['gpt', 'GPT 결과'], ['visual', 'PDF / 이미지 분석'], ['direct', '직접 입력']] as const).map(([value, label]) => <button key={value} type="button" disabled={saving} className={importInputMode === value ? "active" : ""} aria-pressed={importInputMode === value} onClick={() => {
             if (!commitLocked && importInputMode === "visual" && value !== "visual") {
-              visualControllerRef.current?.abort();
-              void discardVisualSession(visualResultRef.current?.assetSession ?? visualCleanupSessionRef.current);
+              cancelVisualAnalysis();
+              void discardCurrentVisualSession();
             }
             setImportInputMode(value);
           }}>{label}</button>)}
@@ -1231,63 +734,51 @@ export default function ImportFromGptModal({
           <div className={`import-grid${importInputMode === "visual" && !draft ? " import-grid--analysis-only" : ""}`} inert={commitLocked || saving}>
             <section className="import-pane">
               {!isSolutionMode && !isSupplementalMode && importInputMode === "visual" && (
-                <section className="import-visual-paper" aria-label="PDF 또는 이미지 시험지 분석">
-                  <div className="import-source-launcher-heading">
-                    <FileUp size={20} aria-hidden="true" />
-                    <div><h3>PDF / 이미지 시험지 가져오기</h3><p>원본 페이지를 보존하고 분석 결과를 검토한 뒤 저장합니다. GPT 사전 평가는 페이지를 나누어 진행하며, 기존 원본 관측은 최대 12페이지를 지원합니다.</p></div>
-                  </div>
-                  <label className="ui-button ui-button--secondary" htmlFor="visual-paper-file">PDF 또는 이미지 선택</label>
-                  <input ref={visualFileInputRef} id="visual-paper-file" multiple className="import-source-file-input" type="file" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-label="PDF 또는 이미지 시험지 파일 선택" disabled={aiGenerating || saving || Boolean(visualCleanupSession)} onChange={(event) => { const input = event.currentTarget; const files = Array.from(input.files ?? []); setPendingVisualFiles(files); setVisualSourceRoles(files.map(() => "problem")); input.value = ""; }} />
-                  {!!pendingVisualFiles.length && <section className="import-analysis-setup" aria-label="분석할 원본과 역할"><h4>분석 방식과 자료 역할</h4><label className="import-analysis-choice"><input type="checkbox" checked={visualAssessmentEnabled} disabled={aiGenerating} onChange={event => setVisualAssessmentEnabled(event.target.checked)} />GPT 사전 풀이·평가 사용</label><p className="form-hint">{visualAssessmentEnabled ? "공식 OpenAI GPT가 문제를 풀고 난이도·중요도를 평가합니다." : "설정한 AI 제공자가 문항을 관측합니다. 사전 풀이·평가는 수행하지 않습니다."}</p><p>각 파일에 문제와 답안 중 어떤 내용이 있는지 선택하세요.</p>{pendingVisualFiles.map((file,index) => <label key={`${index}-${file.name}`} className="form-field">{file.name}<select aria-label={`${file.name} 자료 역할`} value={visualSourceRoles[index]} disabled={aiGenerating} onChange={event => setVisualSourceRoles(current => current.map((role,i) => i === index ? event.target.value as SourceRole : role))}><option value="problem">문제만 있는 자료</option><option value="answer">답안·해설 자료</option><option value="mixed">문제·답안 혼합 / 구분 불명확</option></select></label>)}<details className="import-analysis-help"><summary>혼합 자료·재개·이전 평가 안내</summary><p className="form-hint">혼합 자료는 정답 노출을 배제할 수 없어 독립 풀이 여부를 미확인으로 기록합니다. 중단된 평가는 같은 원본과 역할로 재개할 수 있습니다. 앱을 다시 시작하거나 평가 기록을 수정하면 실행 증거를 재사용하지 않아 풀이·평가 API가 다시 호출될 수 있습니다.</p><button type="button" className="btn-link" disabled={aiGenerating} onClick={() => setDiscardAssessmentOpen(true)}>이전 평가 초안 관리</button></details><Dialog open={discardAssessmentOpen} title="이전 평가 초안을 폐기할까요?" onClose={() => setDiscardAssessmentOpen(false)} footer={<div className="dialog-footer-actions"><Button type="button" onClick={() => setDiscardAssessmentOpen(false)}>유지하기</Button><Button type="button" variant="danger" onClick={() => { try { clearAssessmentCheckpoint(); setDiscardAssessmentOpen(false); setCopyMessage("평가 초안만 폐기했습니다. 저장된 자료와 원본 파일은 유지됩니다."); } catch { setOperationError("평가 초안을 정리하지 못했습니다. 다시 시도하세요."); } }}>평가 초안만 폐기</Button></div>}><p>아직 저장하지 않은 GPT 풀이·점수와 재개 기록이 삭제됩니다. 원본 파일과 이미 저장한 시험지는 유지됩니다.</p></Dialog><div className="import-analysis-start"><p className="form-hint">선택한 파일 {pendingVisualFiles.length}개 · {visualAssessmentEnabled ? "GPT 풀이·평가" : "원본 관측"}<br />설정한 AI 제공자에게 자료를 전송하며 API 요금이 발생할 수 있습니다.</p>{visualSourceRoles.every(role => role === "answer") && <p className="form-hint">문제가 포함된 파일을 하나 이상 선택하세요.</p>}{draft && <Button type="button" variant="primary" disabled={aiGenerating || saving || Boolean(visualCleanupSession) || !aiProviderStatus?.available || visualSourceRoles.every(role => role === "answer")} onClick={() => void analyzeVisualPaper(pendingVisualFiles)}>{visualAssessmentEnabled ? "GPT 풀이·평가 시작" : "원본 관측 시작"}</Button>}</div></section>}
-                  {aiGenerating && <div className="import-visual-progress" role="status" aria-live="polite">
-                    <span>{visualProgress?.stageLabel ?? (visualProgress?.phase === "rasterize" ? `페이지 변환 중${visualProgress.total ? ` ${visualProgress.current} / ${visualProgress.total}` : "…"}` : visualProgress?.phase === "stage" ? "원본 페이지 임시 보관 중…" : "AI가 문항을 분석하고 있습니다…")}</span>
-                    {visualProgress?.total && !visualProgress.indeterminate ? <progress aria-label="원본 분석 진행" max={visualProgress.total} value={visualProgress.current} /> : <progress aria-label="원본 분석 진행" />}
-                    <p className="form-hint">분석 결과는 검토 전까지 자료함에 저장되지 않습니다. 완료 시간은 제공자와 자료 크기에 따라 달라집니다.</p>
-                    <Button type="button" size="compact" onClick={() => visualControllerRef.current?.abort()}>분석 취소</Button>
-                  </div>}
-                  <VisionImportBridge key={visualResult?.assetSession.id ?? (failedVision ? "failed-vision" : "external-vision")} initialAnalysis={visualResult?.visionAnalysisText ?? failedVision?.text} initialFiles={visualResult?.originalFiles ?? failedVision?.files} expectedSources={visualResult?.visionJob?.sourceFiles} initialDraftText={visualResult?.visionJob?.draftAnalysisText} disabled={saving || aiGenerating} onDraftChange={text => { setHasUnsavedInput(true); setVisualResult(current => { if (!current?.visionJob) return current; const next = { ...current, visionJob: { ...current.visionJob, draftAnalysisText: text } }; visualResultRef.current = next; return next; }); }} />
-                  {visualResult && <p className="form-hint" role="status">원본 {visualResult.sourcePageImages.length}페이지를 보존했습니다. {questionCount || "문항 수를 확인해 주세요"}문항을 검토한 뒤 저장할 수 있습니다.</p>}
-                  {error && <OperationError message={error} />}
-                  {!aiProviderStatus?.available && <div className="form-hint">AI 분석을 사용할 수 없습니다. {onOpenSettings && <Button type="button" size="compact" onClick={() => onOpenSettings("ai")}>AI 설정 열기</Button>}</div>}
-                </section>
+                <VisualPaperImportPanel
+                  fileInputRef={visualFileInputRef}
+                  pendingVisualFiles={pendingVisualFiles}
+                  onFilesSelected={files => {
+                    setPendingVisualFiles(files);
+                    setVisualSourceRoles(files.map(() => "problem"));
+                  }}
+                  visualSourceRoles={visualSourceRoles}
+                  onRoleChange={(index, role) => setVisualSourceRoles(current => current.map((value, i) => i === index ? role : value))}
+                  visualAssessmentEnabled={visualAssessmentEnabled}
+                  setVisualAssessmentEnabled={setVisualAssessmentEnabled}
+                  discardAssessmentOpen={discardAssessmentOpen}
+                  setDiscardAssessmentOpen={setDiscardAssessmentOpen}
+                  onDiscardAssessment={() => {
+                    try {
+                      clearAssessmentCheckpoint();
+                      setDiscardAssessmentOpen(false);
+                      setCopyMessage("평가 초안만 폐기했습니다. 저장된 자료와 원본 파일은 유지됩니다.");
+                    } catch {
+                      setOperationError("평가 초안을 정리하지 못했습니다. 다시 시도하세요.");
+                    }
+                  }}
+                  aiGenerating={aiGenerating}
+                  saving={saving}
+                  cleanupPending={Boolean(visualCleanupSession)}
+                  aiProviderStatus={aiProviderStatus}
+                  hasDraft={Boolean(draft)}
+                  questionCount={questionCount}
+                  error={error}
+                  visualResult={visualResult}
+                  visualProgress={visualProgress}
+                  failedVision={failedVision}
+                  analyzeVisualPaper={analyzeVisualPaper}
+                  cancelVisualAnalysis={cancelVisualAnalysis}
+                  updateVisionDraft={updateVisionDraft}
+                  onOpenSettings={onOpenSettings}
+                />
               )}
               {!isSolutionMode && !isSupplementalMode && importInputMode === "file" && (
-                <section className="import-source-launcher" aria-labelledby="import-source-title">
-                  <div className="import-source-launcher-heading">
-                    <FileUp size={20} aria-hidden="true" />
-                    <div>
-                      <h3 id="import-source-title">파일에서 가져오기</h3>
-                      <p>ZIP 또는 JSON과 이미지 파일을 함께 가져오면 연결 상태를 검사합니다. 텍스트나 단일 JSON 파일은 아래에서 가져오세요.</p>
-                    </div>
-                  </div>
-                  <div className="import-source-actions">
-                    <label className="ui-button ui-button--primary" htmlFor="gpt-all-in-one-file">ZIP·JSON·이미지 묶음 선택</label>
-                    <input
-                      id="gpt-all-in-one-file"
-                      className="import-source-file-input"
-                      aria-label="올인원 가져오기"
-                      type="file"
-                      multiple
-                      accept=".zip,.json,.png,.jpg,.jpeg,.webp,application/zip,application/json,image/png,image/jpeg,image/webp"
-                      onChange={(event) => handleAllInOneFiles(event.target.files)}
-                    />
-                    <label className="ui-button ui-button--secondary" htmlFor="gpt-import-file">텍스트·단일 JSON 파일</label>
-                    <input
-                      id="gpt-import-file"
-                      className="import-source-file-input"
-                      aria-label="텍스트 파일 업로드"
-                      type="file"
-                      accept=".txt,.md,.json,text/plain,text/markdown,application/json"
-                      onChange={(event) => handleFile(event.target.files?.[0])}
-                    />
-                  </div>
-                  {zipProgress && (
-                    <div className="import-zip-progress" role="status" aria-live="polite">
-                      <span>{zipProgress.phase === "inspect" ? "ZIP 검사 중…" : `이미지 확인 중 ${zipProgress.completed} / ${zipProgress.total}`}</span>
-                      <Button type="button" size="compact" onClick={() => zipAbortRef.current?.abort()}>취소</Button>
-                    </div>
-                  )}
-                </section>
+                <ImportSourceLauncher
+                  onSelectPackage={handleAllInOneFiles}
+                  onSelectText={handleFile}
+                  zipProgress={zipProgress}
+                  onCancel={() => zipAbortRef.current?.abort()}
+                />
               )}
               {!isSolutionMode && !isSupplementalMode && importInputMode !== "file" && <>
                 <input id="gpt-all-in-one-file" className="import-source-file-input" aria-label="올인원 가져오기" type="file" multiple accept=".zip,.json,.png,.jpg,.jpeg,.webp,application/zip,application/json,image/png,image/jpeg,image/webp" onChange={(event) => handleAllInOneFiles(event.target.files)} />
@@ -1599,7 +1090,7 @@ export default function ImportFromGptModal({
 
               {!isSolutionMode && importInputMode === "gpt" && (
                 <>
-                  <ImagePreprocessor
+                  <ImportImagePreprocessor
                     onAddImage={(filenameToAdd) => {
                       rememberSupplementalImages([filenameToAdd]);
                       setImages((current) => [...current, filenameToAdd]);
@@ -1798,111 +1289,12 @@ export default function ImportFromGptModal({
                   </div>
 
                   {(isSolutionMode || isSupplementalMode || !(draft.structuredQuestions?.length)) && answerKey.length > 0 && (
-                    <div className="import-answer-preview">
-                      <h4>답안지 미리보기</h4>
-                      <div className="import-answer-table">
-                        {answerKey.map((item) => (
-                          <div key={item.id} className="import-answer-row import-answer-row--editable">
-                            <input
-                              aria-label={`${item.questionNumber || "답안"} 문항 번호`}
-                              value={item.questionNumber}
-                              onChange={(event) => updateAnswer(item.id, { questionNumber: event.target.value })}
-                            />
-                            <input
-                              aria-label={`${item.questionNumber || "답안"} 정답`}
-                              value={item.answer}
-                              onChange={(event) => updateAnswer(item.id, { answer: event.target.value })}
-                            />
-                            <span className="import-answer-value">{item.answer || "정답 없음"}</span>
-                            {item.needsReview && <small className="answer-review-badge">검토 필요</small>}
-                            <select
-                              aria-label={`${item.questionNumber || "답안"} 난이도`}
-                              value={item.difficulty ?? ""}
-                              onChange={(event) =>
-                                updateAnswer(item.id, {
-                                  difficulty: event.target.value
-                                    ? (event.target.value as SheetAnswerItem["difficulty"])
-                                    : undefined,
-                                })
-                              }
-                            >
-                              <option value="">{answerDifficultyLabel(undefined)}</option>
-                              <option value="low">하</option>
-                              <option value="medium">중</option>
-                              <option value="high">상</option>
-                            </select>
-                            <textarea
-                              aria-label={`${item.questionNumber || "답안"} 풀이`}
-                              value={item.explanation}
-                              onChange={(event) => updateAnswer(item.id, { explanation: event.target.value })}
-                            />
-                            <details className="import-answer-details" open={importDetailOpen}>
-                              <summary>상세 편집</summary>
-                            <textarea
-                              aria-label={`${item.questionNumber || "답안"} 풀이 전략`}
-                              value={item.strategy ?? ""}
-                              onChange={(event) => updateAnswer(item.id, { strategy: event.target.value })}
-                              placeholder="풀이 전략"
-                            />
-                            <textarea
-                              aria-label={`${item.questionNumber || "답안"} 풀이 단계`}
-                              value={(item.steps ?? []).join("\n")}
-                              onChange={(event) =>
-                                updateAnswer(item.id, {
-                                  steps: event.target.value
-                                    .split(/\r?\n/)
-                                    .map((step) => step.trim())
-                                    .filter(Boolean),
-                                })
-                              }
-                              placeholder="한 줄에 한 단계"
-                            />
-                            <textarea
-                              aria-label={`${item.questionNumber || "답안"} 보기별 판단`}
-                              value={(item.choiceJudgements ?? [])
-                                .map((judgement) => [judgement.marker, judgement.text].filter(Boolean).join(": "))
-                                .join("\n")}
-                              onChange={(event) =>
-                                updateAnswer(item.id, {
-                                  choiceJudgements: event.target.value
-                                    .split(/\r?\n/)
-                                    .map((line) => {
-                                      const match = line.match(/^\s*([^:：]{1,12})[:：]\s*(.+)$/);
-                                      return match
-                                        ? { marker: match[1].trim(), text: match[2].trim() }
-                                        : { marker: "", text: line.trim() };
-                                    })
-                                    .filter((judgement) => judgement.text),
-                                })
-                              }
-                              placeholder="①: 조건 불만족"
-                            />
-                            <textarea
-                              aria-label={`${item.questionNumber || "답안"} 오답 포인트`}
-                              value={item.wrongPoint ?? ""}
-                              onChange={(event) => updateAnswer(item.id, { wrongPoint: event.target.value })}
-                              placeholder="오답 포인트"
-                            />
-                            <textarea
-                              aria-label={`${item.questionNumber || "답안"} 복습 포인트`}
-                              value={item.reviewPoint ?? ""}
-                              onChange={(event) => updateAnswer(item.id, { reviewPoint: event.target.value })}
-                              placeholder="복습 포인트"
-                            />
-                            <textarea
-                              aria-label={`${item.questionNumber || "답안"} 문제별 메모`}
-                              value={item.notes ?? ""}
-                              onChange={(event) => updateAnswer(item.id, { notes: event.target.value })}
-                              placeholder="문제별 메모"
-                            />
-                            </details>
-                            <button type="button" className="btn-icon danger btn-sm-text" onClick={() => removeAnswer(item.id)}>
-                              삭제
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <ImportAnswerPreview
+                      answerKey={answerKey}
+                      importDetailOpen={importDetailOpen}
+                      updateAnswer={updateAnswer}
+                      removeAnswer={removeAnswer}
+                    />
                   )}
 
                   {(isSolutionMode || isSupplementalMode || !(draft.structuredQuestions?.length)) && figures.length > 0 && (

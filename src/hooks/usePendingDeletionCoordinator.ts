@@ -20,6 +20,7 @@ interface Options {
   restore(pending: PendingDeletion): Promise<void>;
   setSelectedId(id: string | null): void;
   onFinalizeEntry?(entryId: string): Promise<void>;
+  readLiveEntry?(id: string): Promise<WrongAnswerEntry | null>;
 }
 
 export function getProtectedPendingImageReferences(
@@ -102,7 +103,7 @@ export async function finalizePendingDeletionRecords(
 }
 
 /** Coordinates persisted deletion records without deleting a shared image early. */
-export function usePendingDeletionCoordinator({ autoLoad = true, entries, restore, setSelectedId, onFinalizeEntry }: Options) {
+export function usePendingDeletionCoordinator({ autoLoad = true, entries, restore, setSelectedId, onFinalizeEntry, readLiveEntry }: Options) {
   const entriesRef = useRef(entries);
   const [pending, setPending] = useState<PendingDeletion[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -126,10 +127,13 @@ export function usePendingDeletionCoordinator({ autoLoad = true, entries, restor
       const backend = getStorageBackend();
       if (!backend.loadPendingDeletions || !backend.savePendingDeletions) return;
       const records = await backend.loadPendingDeletions();
-      const result = await finalizePendingDeletionRecords(records, entriesRef.current, (filename, excludeIds) => deleteImage(filename, { excludePendingDeletionIds: excludeIds }));
+      const live = readLiveEntry
+        ? (await Promise.all([...new Set(records.map(record => record.entry.id))].map(readLiveEntry))).filter(entry => entry !== null)
+        : entriesRef.current;
+      const result = await finalizePendingDeletionRecords(records, live, (filename, excludeIds) => deleteImage(filename, { excludePendingDeletionIds: excludeIds }));
       const graphFailures = new Set<string>();
       if (onFinalizeEntry) {
-        const liveEntryIds = new Set(entriesRef.current.map((entry) => entry.id));
+        const liveEntryIds = new Set(live.map((entry) => entry.id));
         const graphCleanupIds = [...new Set(
           records
             .filter((record) => Date.parse(record.finalizeAfter) <= Date.now())
@@ -182,7 +186,7 @@ export function usePendingDeletionCoordinator({ autoLoad = true, entries, restor
       finalizePromiseRef.current = null;
     });
     return finalizePromiseRef.current;
-  }, [autoLoad, onFinalizeEntry, runExclusively]);
+  }, [autoLoad, onFinalizeEntry, readLiveEntry, runExclusively]);
 
   useEffect(() => {
     if (!autoLoad) return;
@@ -261,6 +265,7 @@ export function usePendingDeletionCoordinator({ autoLoad = true, entries, restor
     error,
     record,
     undo,
+    runExclusively,
     finalizeExpired,
     flush: finalizeExpired,
   };

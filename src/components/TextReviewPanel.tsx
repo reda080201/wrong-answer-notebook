@@ -1,3 +1,4 @@
+import { getScrollBehavior } from "../shared/ui/motion";
 import { Button } from "../shared/ui/Button";
 import { useMemo, useRef, useState } from "react";
 import type { StructuredQuestion, WrongAnswerEntry } from "../types";
@@ -229,7 +230,7 @@ export default function TextReviewPanel({
     const target = targetIds.map((targetId) => document.getElementById(targetId)).find(Boolean);
     if (target instanceof HTMLElement) {
       target.focus();
-      target.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      target.scrollIntoView?.({ block: "center", behavior: getScrollBehavior() });
     } else {
       document.getElementById(`text-review-segment-trigger-${activeQuestionNumber}-${segmentId}`)?.focus();
     }
@@ -260,7 +261,6 @@ export default function TextReviewPanel({
     <Dialog open onClose={requestClose} className={`text-review-panel ${isStructured ? "text-review-panel--structured" : "text-review-panel--drawer"}`} ariaLabel="텍스트 검수" closeDisabled={saving} busy={saving}>
         <header className="modal-head">
           <div>
-            <span className="modal-eyebrow">Text Review</span>
             <h2>텍스트 검수</h2>
           </div>
           <div className="text-review-head-actions">
@@ -307,7 +307,7 @@ export default function TextReviewPanel({
             </nav>
             <section className="text-review-structured-editor" aria-label="구조화된 문제 편집 영역">
               <div className="text-review-structured-heading">
-                <div><span className="modal-eyebrow">Structured Review</span><h3>{activeQuestionNumber ? `${activeQuestionNumber}번 문항` : "문항 선택"}</h3></div>
+                <div><h3>{activeQuestionNumber ? `${activeQuestionNumber}번 문항` : "문항 선택"}</h3></div>
                 <span className="text-review-structured-status">문항별 segment를 직접 검수합니다.</span>
               </div>
               {activeStructuredQuestion?.warning && (

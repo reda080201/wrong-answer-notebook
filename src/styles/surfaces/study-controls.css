@@ -14,10 +14,10 @@
   z-index: 30;
   display: grid;
   gap: 0.3rem;
-  padding: 0.3rem 0.6rem;
   border-top: 1px solid var(--control-border, var(--border));
   background: var(--control-bg, rgba(248, 250, 252, 0.96));
-  box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06);
+  padding: 1px var(--space-3);
+  box-shadow: none;
 }
 
 .study-control-row {
@@ -32,6 +32,7 @@
   min-height: 48px;
   justify-content: center;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .study-control-row--compact {
@@ -59,7 +60,7 @@
   min-width: 0;
   padding: 0.25rem;
   border: 1px solid var(--control-border, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--surface, #fff);
 }
 
@@ -73,9 +74,9 @@
   min-height: 32px;
   padding: 0.36rem 0.56rem;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: var(--text-helper);
   font-weight: 800;
   white-space: nowrap;
 }
@@ -113,7 +114,7 @@
   min-width: 4.4rem;
   padding: 0;
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: var(--text-caption);
   font-weight: 900;
   text-align: center;
 }
@@ -154,7 +155,7 @@
   padding: 0.55rem 0.7rem;
   resize: vertical;
   border: 1px solid var(--control-border, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
   color: var(--text);
   line-height: 1.45;
@@ -171,7 +172,7 @@
   position: fixed;
   right: 1.2rem;
   bottom: 5.8rem;
-  z-index: 1600;
+  z-index: var(--z-study-overlay);
   display: grid;
   gap: 0.45rem;
   width: min(320px, calc(100vw - 2rem));
@@ -181,11 +182,11 @@
 .study-toast {
   padding: 0.72rem 0.85rem;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
-  font-size: 0.84rem;
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-ui);
   font-weight: 800;
 }
 
@@ -205,4 +206,18 @@
   grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
   gap: 1rem;
   align-items: start;
+}
+
+.study-control-group--review button > svg {
+  display: inline-block;
+  vertical-align: text-bottom;
+}
+
+@media (max-width: 768px) {
+
+  .study-control-row--primary {
+    grid-template-columns: auto minmax(9.5rem, 1fr) auto;
+    gap: 0.4rem;
+    width: 100%;
+  }
 }

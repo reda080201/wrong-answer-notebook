@@ -16,7 +16,6 @@
   border: 0;
   border-bottom: 1px solid var(--border);
   background: var(--focus-nav-bg);
-  backdrop-filter: blur(12px);
 }
 
 .detail-panel--focus-expanded .focused-sheet-nav strong {

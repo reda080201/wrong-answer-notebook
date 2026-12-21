@@ -7,7 +7,7 @@ import ZoomableImageViewer from "./ZoomableImageViewer";
 import SemanticFigureView from "../features/figures/components/SemanticFigureView";
 import { resolveFigureRepresentation } from "../features/figures/services/figureRepresentation";
 import InlineQuestionText from "./InlineQuestionText";
-import { renderAnnotatedText } from "../utils/annotations";
+import { renderAnnotatedText, TextAnnotationMark } from "../utils/annotations";
 import type { TextRangeAnnotation } from "../types";
 import QuestionChoiceList from "./QuestionChoiceList";
 import { tokenizeMathForDisplay } from "./MathText";
@@ -35,7 +35,7 @@ function renderCanonicalAnnotatedText(text: string, offset: number, ranges: Arra
     const math = <MathText text={token.raw} />;
     if (!annotations.length) return <span key={`raw-math-${index}`} {...common} data-canonical-raw-atomic="true">{math}</span>;
     const annotation = annotations[0];
-    return <span key={`raw-math-${index}`} {...common} data-canonical-raw-atomic="true"><mark className={`ann-${annotation.tool}`} data-ann-id={annotation.id}>{math}</mark></span>;
+    return <span key={`raw-math-${index}`} {...common} data-canonical-raw-atomic="true"><TextAnnotationMark annotation={annotation}>{math}</TextAnnotationMark></span>;
   });
 }
 

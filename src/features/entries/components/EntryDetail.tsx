@@ -1,7 +1,16 @@
+import { entryQuestionNavigation } from "../hooks/entryQuestionNavigation";
+import type { PersistQuestionRenderInput, UpdateQuestionRenderInput } from "../hooks/useQuestionRenderPersistence";
+import { useEntryDetailSearch } from "../hooks/useEntryDetailSearch";
+import { useEntryDetailReview, type EntryDetailReviewQueue } from "../hooks/useEntryDetailReview";
+import EntryDetailExportDialogs from "./EntryDetailExportDialogs";
+import { useEntryDetailEdits } from "../hooks/useEntryDetailEdits";
+import { useEntryAssessmentConfirmation } from "./useEntryAssessmentConfirmation";
+import { useEntryDetailViewPreferences } from "../hooks/useEntryDetailViewPreferences";
+import { EntryAnswerKey, EntryAnswerToolbar } from "./EntryAnswerKey";
+import { getScrollBehavior } from "../../../shared/ui/motion";
 import { Button } from "../../../shared/ui/Button";
 import QuestionMoveStatus from "../../../components/QuestionMoveStatus";
 import { getEntryTitle } from "../../../utils/entry";
-import AssessmentCard from "../../import/vision/AssessmentCard";
 import { publishStudySelection } from "../../study-ai/activeSelection";
 import { getEntryCanonicalAnnotationContext } from "../../../utils/canonicalAnnotations";
 import { solutionQuestionKey } from "../../solutions/solutionModel";
@@ -10,37 +19,42 @@ import OriginalPageStudyView from "../../solutions/OriginalPageStudyView";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { ChevronDown, ChevronUp, Search, X, Highlighter, Underline, Eraser } from "lucide-react";
-import type { AiProviderStatus, Annotation, AnnotationTool, ChatGptMcpPreferences, ChecklistItem, ExamPreferences, ExamPrintPreferences, ExamSession, ExportScopeMode, McpSendOptions, ProblemSheetDisplayMode, QuestionMeta, ReviewResult, SheetAnswerItem, ViewPreferences, WrongAnswerEntry } from "../../../types";
+import type {
+  AiProviderStatus,
+  Annotation,
+  AnnotationTool,
+  ChatGptMcpPreferences,
+  ChecklistItem,
+  ExamPreferences,
+  ExamPrintPreferences,
+  ExamSession,
+  ExportScopeMode,
+  ProblemSheetDisplayMode,
+  QuestionMeta,
+  ReviewResult,
+  ViewPreferences,
+  WrongAnswerEntry,
+} from "../../../types";
 import type { ExportHubView } from "../../../features/export/types";
 import type { SettingsTab } from "../../../components/SettingsModal";
 import { hasExplanationContent } from "../../../utils/entry";
-import { confirmAssessmentAnswer } from "../../../utils/studyAssessment";
 import { getRelatedEntries } from "../../../utils/concepts";
 import { buildConceptAnalytics } from "../../../utils/conceptAnalytics";
 import { buildLearningBlocksFromEntry } from "../../../utils/learningContent";
-import {
-  recommendedStrategyForAnalysis,
-} from "../../../utils/mistakeAnalysis";
+import { recommendedStrategyForAnalysis } from "../../../utils/mistakeAnalysis";
 import { getNextStudyAction, type NextStudyActionId } from "../../../utils/nextStudyAction";
-import { normalizeDifficultyScore } from "../../../utils/difficulty";
 import { parseQuestionText, type QuestionBlock } from "../../../utils/textLayout";
 import { getEntryQuestions, resolvedQuestionToBlock } from "../../../utils/entryQuestions";
 import { resolveGeneratedWrongAnswerContent } from "../../../utils/generatedWrongAnswerContent";
 import { detectSuspiciousTextSegments } from "../../../utils/suspiciousText";
-import {
-  getQuestionMetaForBlock,
-  normalizeQuestionMeta,
-  normalizeQuestionNumber,
-  applyQuestionReviewResult,
-  toggleQuestionImportant,
-} from "../../../utils/questionMeta";
-import AnnotatableQuestion, { FocusedQuestionView } from "../../../components/AnnotatableQuestion";
+import { getQuestionMetaForBlock, normalizeQuestionNumber } from "../../../utils/questionMeta";
+import AnnotatableQuestion from "../../../components/AnnotatableQuestion";
+import FocusedQuestionView from "../../../components/FocusedQuestionView";
 import CollapsibleSection from "../../../components/CollapsibleSection";
 import ContentBlock from "../../../components/ContentBlock";
 import ScrollToTopButton from "../../../components/ScrollToTopButton";
 import { LinkifiedText } from "../../../utils/wikiLinks";
 import LearningContentPanel from "../../../components/LearningContentPanel";
-import MathText from "../../../components/MathText";
 import SolutionBookView from "../../../components/SolutionBookView";
 import StudyAnalysisView from "../../../components/StudyAnalysisView";
 import StudyPaperView from "../../../components/StudyPaperView";
@@ -49,23 +63,14 @@ import StudyZoomViewport, { getQuestionZoomStorageKey } from "../../../component
 import QuestionTheaterView from "../../../components/QuestionTheaterView";
 import { resolveQuestionFigures } from "../../../utils/questionAssets";
 import LectureReaderView from "../../../components/LectureReaderView";
-import ExportHubModal from "../../../features/export/components/ExportHubModal";
-import type { ChatGptSharePayload } from "../../../features/export/types";
-import { buildChatGptSharePayload } from "../../export/services/buildChatGptSharePayload";
-import type { GptSolutionPurpose } from "../../../features/export/components/ChatGptSharePanel";
-import ChatGptHelpLauncher from "../../../features/chatgpt/components/ChatGptHelpLauncher";
-import GptSolutionRoundtripModal from "../../../features/gpt-solution-roundtrip/components/GptSolutionRoundtripModal";
-import type { GptSolutionRoundtripDraft } from "../../../features/gpt-solution-roundtrip/model";
-import { validateGptSolutionResponse } from "../../../features/gpt-solution-roundtrip/services/gptSolutionRoundtrip";
+import EntryQuestionGptHelp, { type SyncEntryExportContext } from "./EntryQuestionGptHelp";
 import type { GptSolutionRoundtripDraftStore } from "../../../hooks/useGptSolutionRoundtripDrafts";
 import Tabs from "../../../shared/ui/Tabs";
 import QuickViewSettingsMenu from "../../../components/QuickViewSettingsMenu";
-import { writeUiStorageValue } from "../../../services/uiStorage";
 import Toast from "../../../shared/ui/Toast";
 import Menu from "../../../shared/ui/Menu";
 import SimilarQuestionLinksPanel from "../../../features/question-bank/components/SimilarQuestionLinksPanel";
 import type { QuestionBankItem } from "../../../features/question-bank/model/questionBankTypes";
-import { buildConceptLinkContext } from "../../../features/learning/utils/conceptIndex";
 import {
   ConceptChecklistSection,
   ConceptConnectionsSection,
@@ -76,7 +81,12 @@ import FocusedAnswerPanel from "./FocusedAnswerPanel";
 import FocusedNotesPanel from "./FocusedNotesPanel";
 import FocusedStudyHints from "./FocusedStudyHints";
 import { EntryDetailProvider } from "./EntryDetailContext";
-import { ProblemSheetHeader, QuestionWorkspace, ReviewExportDialogs, SecondaryStudyViews } from "./EntryDetailAreas";
+import {
+  ProblemSheetHeader,
+  QuestionWorkspace,
+  ReviewExportDialogs,
+  SecondaryStudyViews,
+} from "./EntryDetailAreas";
 import EntryDetailReviewDialogs from "./EntryDetailReviewDialogs";
 import EntryDetailStudyControls from "./EntryDetailStudyControls";
 import EntryDetailViewHelpDialog from "./EntryDetailViewHelpDialog";
@@ -98,7 +108,6 @@ interface EntryDetailProps {
   onOpenEntry?: (entryId: string) => void;
   onOpenQuestionTarget?: (entryId: string, questionNumber: string) => void;
   onQuickGptSolution?: () => void;
-  onExportMarkdown?: () => void;
   onOpenPrint?: () => void;
   examStartError?: string;
   onStartExam?: () => void;
@@ -109,12 +118,7 @@ interface EntryDetailProps {
   examSession?: ExamSession | null;
   examPrintPreferences?: ExamPrintPreferences;
   onExamPrintPreferencesChange?: (patch: Partial<ExamPrintPreferences>) => Promise<void> | void;
-  onSyncExportContext?: (payload: {
-    scope: ExportScopeMode;
-    questionNumbers: string[];
-    submitted: boolean;
-    shareOptions: McpSendOptions;
-  }) => Promise<void>;
+  onSyncExportContext?: SyncEntryExportContext;
   onReview?: (entry: WrongAnswerEntry, result: ReviewResult) => Promise<void>;
   onQuickMemo?: (entry: WrongAnswerEntry, text: string) => Promise<void>;
   onLearningBlocksChange?: (entry: WrongAnswerEntry, blocks: WrongAnswerEntry["learningBlocks"]) => Promise<void>;
@@ -144,24 +148,14 @@ interface EntryDetailProps {
   questionBankItems?: QuestionBankItem[];
   onSimilarQuestionLinksChange?: (entry: WrongAnswerEntry, links: WrongAnswerEntry["similarQuestionLinks"]) => Promise<void>;
   onApplyGptSolutionRoundtrip?: (entry: WrongAnswerEntry, patch: Pick<WrongAnswerEntry, "answerKey" | "learningBlocks">) => Promise<void>;
-  onPersistQuestionRender?: (input: { questionNumber: string; blob: Blob; filename: string; canonicalFingerprint: string; scope: "question" | "question_answer" | "question_answer_explanation"; rendererVersion: string }) => Promise<void>;
-  onUpdateQuestionRenderVerification?: (input: { questionNumber: string; scope: "question" | "question_answer" | "question_answer_explanation"; rendererVersion: string; status: "unverified" | "needs_review" | "verified"; expectedFingerprint?: string }) => Promise<void>;
+  onPersistQuestionRender?: (input: PersistQuestionRenderInput) => Promise<void>;
+  onUpdateQuestionRenderVerification?: (input: UpdateQuestionRenderInput) => Promise<void>;
   gptSolutionDraftStore?: GptSolutionRoundtripDraftStore;
 }
 
-type SheetLayout = "auto" | "single" | "columns";
-type AnswerViewMode = "card" | "table";
 type DetailViewMode = "paper" | "solution" | "learning" | "analysis";
 type FocusMode = "closed" | "expanded" | "mini";
 type FocusTextSize = "normal" | "large" | "xlarge";
-type StudyPanel = "question" | "answer" | "explanation" | "notes" | "images";
-
-const SHEET_LAYOUT_KEY = "wrong-answer-sheet-layout";
-const ANSWER_VIEW_KEY = "wrong-answer-answer-view";
-const ANSWER_HIDE_KEY = "wrong-answer-answer-hidden";
-const FOCUS_TEXT_SIZE_KEY = "wrong-answer-focus-text-size";
-const FOCUS_PANEL_KEY = "wrong-answer-focus-last-panel";
-const STUDY_CONTROL_COMPACT_KEY = "wrong-answer-study-control-compact";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("ko-KR", {
@@ -171,36 +165,6 @@ function formatDate(iso: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function loadSheetLayout(): SheetLayout {
-  const saved = localStorage.getItem(SHEET_LAYOUT_KEY);
-  return saved === "columns" ? "columns" : "single";
-}
-
-function loadAnswerView(): AnswerViewMode {
-  return localStorage.getItem(ANSWER_VIEW_KEY) === "table" ? "table" : "card";
-}
-
-function loadAnswerHidden(): boolean {
-  return localStorage.getItem(ANSWER_HIDE_KEY) === "true";
-}
-
-function loadFocusTextSize(): FocusTextSize {
-  const saved = localStorage.getItem(FOCUS_TEXT_SIZE_KEY);
-  return saved === "large" || saved === "xlarge" ? saved : "normal";
-}
-
-function loadFocusPanel(): StudyPanel {
-  const saved = localStorage.getItem(FOCUS_PANEL_KEY);
-  return saved === "answer" || saved === "explanation" || saved === "notes" || saved === "images" ? saved : "question";
-}
-
-function loadStudyControlCompact(): boolean {
-  const saved = localStorage.getItem(STUDY_CONTROL_COMPACT_KEY);
-  if (saved === "true") return true;
-  if (saved === "false") return false;
-  return typeof window !== "undefined" && window.matchMedia?.("(max-height: 760px)").matches;
 }
 
 function shouldIgnoreStudyShortcut(event: KeyboardEvent): boolean {
@@ -275,64 +239,38 @@ export default function EntryDetail({
   gptSolutionDraftStore,
 }: EntryDetailProps) {
   const detailScrollRef = useRef<HTMLDivElement>(null);
+  const {
+    focusTextSize, activeStudyPanel, setActiveStudyPanel, sheetLayout, answerView, setAnswerView,
+    problemSheetDisplayMode, hideAnswers, setHideAnswers, studyControlCompact, updateViewPreference,
+  } = useEntryDetailViewPreferences(viewPreferences, onViewPreferencesChange);
   const [focusMode, setFocusMode] = useState<FocusMode>("closed");
-  const [focusTextSize, setFocusTextSize] = useState<FocusTextSize>(viewPreferences?.fontSize ?? loadFocusTextSize);
-  const [activeStudyPanel, setActiveStudyPanel] = useState<StudyPanel>(loadFocusPanel);
   const [gptQuestionOpen, setGptQuestionOpen] = useState(false);
   const gptQuestionReturnFocusRef = useRef<HTMLElement | null>(null);
   const [memoMode, setMemoMode] = useState(false);
   const [showStudyFlow, setShowStudyFlow] = useState(false);
-  const [sheetLayout, setSheetLayout] = useState<SheetLayout>(viewPreferences?.sheetLayout ?? loadSheetLayout);
-  const [sheetSearch, setSheetSearch] = useState("");
-  const [sheetSearchOpen, setSheetSearchOpen] = useState(false);
   const [sheetTocOpen, setSheetTocOpen] = useState(false);
   const [quickViewSettingsOpen, setQuickViewSettingsOpen] = useState(false);
   const problemSheetMoreRef = useRef<HTMLButtonElement>(null);
-  const [answerView, setAnswerView] = useState<AnswerViewMode>(loadAnswerView);
   const [detailViewMode, setDetailViewMode] = useState<DetailViewMode>("paper");
-  const [problemSheetDisplayMode, setProblemSheetDisplayMode] = useState<ProblemSheetDisplayMode>(
-    viewPreferences?.problemSheetDisplayMode ?? "questions",
-  );
   const [originalStudyChoice, setOriginalStudyChoice] = useState<{ entryId: string; original: boolean } | null>(() => { const saved = readingPositions.get(entry); return saved ? { entryId: entry.id, original: saved.original } : null; });
   const [originalImmersiveEntryId, setOriginalImmersiveEntryId] = useState<string | null>(null);
   const originalImmersive = originalImmersiveEntryId === entry.id;
   const showOriginalStudy = originalStudyChoice?.entryId === entry.id ? originalStudyChoice.original : Boolean(entry.sourcePageImages?.length);
-  const [hideAnswers, setHideAnswers] = useState(viewPreferences?.hideAnswers ?? loadAnswerHidden);
   const [revealedAnswerNumbers, setRevealedAnswerNumbers] = useState<Set<string>>(() => new Set());
   const [initialReadingPosition] = useState(() => ({ entryId: entry.id, index: readingPositions.get(entry)?.index ?? 0 }));
   const [focusedQuestionIndex, setFocusedQuestionIndex] = useState(() => readingPositions.get(entry)?.index ?? 0);
   const rememberReading = () => readingPositions.set(entry, { original: showOriginalStudy, index: focusedQuestionIndex });
-  const [activeSearchIndex, setActiveSearchIndex] = useState(0);
   const [newChecklistText, setNewChecklistText] = useState("");
-  const [quickMemoOpen, setQuickMemoOpen] = useState(false);
-  const [quickMemoText, setQuickMemoText] = useState("");
-  const [studyControlCompact, setStudyControlCompact] = useState(viewPreferences?.compactToolbar ?? loadStudyControlCompact);
   const [showTextReview, setShowTextReview] = useState(false);
   const [showExportHub, setShowExportHub] = useState(false);
   const [exportHubView, setExportHubView] = useState<ExportHubView>("home");
   const [exportHubScope, setExportHubScope] = useState<ExportScopeMode>("current");
   const [exportSelectionOnly, setExportSelectionOnly] = useState(false);
-  const [solutionRoundtrip, setSolutionRoundtrip] = useState<{
-    draftId: string;
-    purpose: GptSolutionPurpose;
-    questionNumbers: string[];
-    payload: ChatGptSharePayload;
-  } | null>(null);
   const [viewHelpOpen, setViewHelpOpen] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedQuestionNumbers, setSelectedQuestionNumbers] = useState<string[]>([]);
   const [theaterQuestionIndex, setTheaterQuestionIndex] = useState<number | null>(null);
-  const [selectedReviewQueue, setSelectedReviewQueue] = useState<{
-    entryId: string;
-    questionNumbers: string[];
-    currentIndex: number;
-    mode: "selected" | "important" | "sheet";
-  } | null>(null);
-  const [titleEditing, setTitleEditing] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(entry.title);
-  const [reviewSaving, setReviewSaving] = useState<ReviewResult | null>(null);
-  const [answerConfirmationSaving, setAnswerConfirmationSaving] = useState(false);
-  const [answerConfirmationError, setAnswerConfirmationError] = useState<{ answerId: string; message: string } | null>(null);
+  const [selectedReviewQueue, setSelectedReviewQueue] = useState<EntryDetailReviewQueue | null>(null);
   const [toasts, setToasts] = useState<Array<{ id: string; message: string; tone: "success" | "error" | "info" }>>([]);
   const pendingDetailTimers = useRef(new Set<number>());
   const detailGeneration = useRef(0);
@@ -359,18 +297,6 @@ export default function EntryDetail({
   );
   const consumedInitialTargetRef = useRef<number | null>(null);
   const pendingSheetQuestionScrollRef = useRef<string | null>(null);
-  const sheetSearchTriggerRef = useRef<HTMLButtonElement>(null);
-  const sheetSearchInputRef = useRef<HTMLInputElement>(null);
-
-  const updateViewPreference = useCallback(<K extends keyof ViewPreferences>(key: K, value: ViewPreferences[K]) => {
-    if (key === "sheetLayout") setSheetLayout(value as SheetLayout);
-    if (key === "fontSize") setFocusTextSize(value as FocusTextSize);
-    if (key === "hideAnswers") setHideAnswers(Boolean(value));
-    if (key === "compactToolbar") setStudyControlCompact(Boolean(value));
-    if (key === "problemSheetDisplayMode") setProblemSheetDisplayMode(value as ProblemSheetDisplayMode);
-    onViewPreferencesChange?.({ [key]: value } as Partial<ViewPreferences>);
-  }, [onViewPreferencesChange]);
-
   useEffect(() => {
     if (!originalImmersive) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -379,18 +305,6 @@ export default function EntryDetail({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [originalImmersive]);
-
-  const [appliedViewPreferences, setAppliedViewPreferences] = useState(viewPreferences);
-  if (appliedViewPreferences !== viewPreferences) {
-    setAppliedViewPreferences(viewPreferences);
-    if (viewPreferences) {
-    setSheetLayout(viewPreferences.sheetLayout);
-    setFocusTextSize(viewPreferences.fontSize);
-    setHideAnswers(viewPreferences.hideAnswers);
-    setStudyControlCompact(viewPreferences.compactToolbar);
-    setProblemSheetDisplayMode(viewPreferences.problemSheetDisplayMode);
-    }
-  }
 
   const filledParts = entry.explanationParts
     .map((p, i) => ({ part: p, index: i }))
@@ -445,7 +359,7 @@ export default function EntryDetail({
     const target = document.getElementById(`sheet-question-${questionStart}`);
     if (!target) return;
     pendingSheetQuestionScrollRef.current = null;
-    requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: "smooth" }));
+    requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: getScrollBehavior() }));
   }, [detailViewMode, focusedQuestionIndex, problemSheetDisplayMode, showOriginalStudy]);
   const focusedQuestion = questionAnchors[focusedQuestionIndex] as QuestionBlock | undefined;
   const questionIdentifier = useCallback((question?: QuestionBlock) => {
@@ -482,17 +396,6 @@ export default function EntryDetail({
     }
     return undefined;
   })();
-  const sheetMatches = useMemo(() => {
-    const q = sheetSearch.trim().toLowerCase();
-    if (!q) return [];
-    if (entry.structuredQuestions?.length) {
-      return questionAnchors.filter((_block, index) => {
-        const question = resolvedSheetQuestions[index];
-        return `${question?.questionNumber ?? ""} ${question?.questionText ?? ""} ${question?.conditions.join(" ") ?? ""} ${question?.equations.join(" ") ?? ""} ${question?.choices.join(" ") ?? ""} ${question?.contentSegments?.filter((segment) => segment.type === "table").flatMap((segment) => segment.rows.flat()).join(" ") ?? ""}`.toLowerCase().includes(q);
-      });
-    }
-    return questionAnchors.filter((block) => `${block.numberLabel} ${block.body} ${block.choices.map((choice) => choice.text).join(" ")}`.toLowerCase().includes(q));
-  }, [entry.structuredQuestions?.length, questionAnchors, resolvedSheetQuestions, sheetSearch]);
   const relatedEntries = useMemo(
     () => (isConcept ? getRelatedEntries(entry, allEntries) : []),
     [allEntries, entry, isConcept],
@@ -516,69 +419,28 @@ export default function EntryDetail({
   );
   const hasSuspiciousText = suspiciousSegments.length > 0;
 
-  useEffect(() => {
-    writeUiStorageValue(ANSWER_VIEW_KEY, answerView);
-  }, [answerView]);
-
-  useEffect(() => {
-    writeUiStorageValue(FOCUS_PANEL_KEY, activeStudyPanel);
-  }, [activeStudyPanel]);
-
-  useEffect(() => {
-    if (onViewPreferencesChange) return;
-    writeUiStorageValue(SHEET_LAYOUT_KEY, sheetLayout);
-  }, [onViewPreferencesChange, sheetLayout]);
-
-  useEffect(() => {
-    if (onViewPreferencesChange) return;
-    writeUiStorageValue(ANSWER_HIDE_KEY, hideAnswers ? "true" : "false");
-  }, [hideAnswers, onViewPreferencesChange]);
-
-  useEffect(() => {
-    if (onViewPreferencesChange) return;
-    writeUiStorageValue(FOCUS_TEXT_SIZE_KEY, focusTextSize);
-  }, [focusTextSize, onViewPreferencesChange]);
-
-  useEffect(() => {
-    if (onViewPreferencesChange) return;
-    writeUiStorageValue(STUDY_CONTROL_COMPACT_KEY, studyControlCompact ? "true" : "false");
-  }, [onViewPreferencesChange, studyControlCompact]);
-
-  const searchKey = JSON.stringify([entry.id, sheetSearch]);
-  const [previousSearchKey, setPreviousSearchKey] = useState(searchKey);
-  if (previousSearchKey !== searchKey) { setPreviousSearchKey(searchKey); setActiveSearchIndex(0); }
-
-  useEffect(() => {
-    if (!sheetSearchOpen) return undefined;
-    const frame = window.requestAnimationFrame(() => sheetSearchInputRef.current?.focus());
-    const closeSearch = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSheetSearchOpen(false);
-        sheetSearchTriggerRef.current?.focus();
-      }
-    };
-    document.addEventListener("keydown", closeSearch);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener("keydown", closeSearch);
-    };
-  }, [sheetSearchOpen]);
-
-  useEffect(() => {
-    if (!isSheet || detailViewMode !== "paper") return undefined;
-    const openSearch = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || document.querySelector('[role="dialog"]')) return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        setSheetSearchOpen(true);
-      }
-    };
-    document.addEventListener("keydown", openSearch);
-    return () => document.removeEventListener("keydown", openSearch);
-  }, [detailViewMode, isSheet]);
-
   useEffect(() => { consumedInitialTargetRef.current = null; }, [entry.id]);
   useEffect(() => { readingPositions.delete(entry); }, [entry]);
+  const pushToast = useCallback((message: string, tone: "success" | "error" | "info" = "info") => {
+    const id = uuidv4();
+    setToasts((items) => [...items, { id, message, tone }].slice(-3));
+    scheduleDetailTask(() => {
+      setToasts((items) => items.filter((item) => item.id !== id));
+    }, 2400);
+  }, [scheduleDetailTask]);
+
+  const {
+    quickMemoOpen, setQuickMemoOpen, quickMemoText, setQuickMemoText, handleQuickMemoSubmit,
+    titleEditing, setTitleEditing, titleDraft, setTitleDraft, handleTitleSave, updateChecklist,
+    handleToggleDifficultWithToast, handleToggleQuestionImportant, handleQuestionDifficultyScoreChange, markQuestionsImportant,
+  } = useEntryDetailEdits({
+    entry, onQuickMemo, onTitleChange, onChecklistChange, onToggleDifficult, onQuestionMetaChange, pushToast,
+  });
+
+  const renderAssessmentAnswerConfirmation = useEntryAssessmentConfirmation({
+    entry, hideAnswers, onApplyGptSolutionRoundtrip, pushToast,
+  });
+
   const [previousEntryId, setPreviousEntryId] = useState(entry.id);
   if (previousEntryId !== entry.id) {
     setPreviousEntryId(entry.id);
@@ -592,12 +454,6 @@ export default function EntryDetail({
     setTitleEditing(false);
   }
 
-  const [titleSource, setTitleSource] = useState({ title: entry.title, editing: titleEditing });
-  if (titleSource.title !== entry.title || titleSource.editing !== titleEditing) {
-    setTitleSource({ title: entry.title, editing: titleEditing });
-    if (!titleEditing) setTitleDraft(entry.title);
-  }
-
   if (focusedQuestionIndex > Math.max(0, questionAnchors.length - 1)) setFocusedQuestionIndex(Math.max(0, questionAnchors.length - 1));
 
   const scrollToQuestion = useCallback((start: number) => {
@@ -609,33 +465,21 @@ export default function EntryDetail({
       : document.getElementById(`sheet-question-${start}`);
     target?.scrollIntoView({
       block: "start",
-      behavior: "smooth",
+      behavior: getScrollBehavior(),
     });
   }, [entry.structuredQuestions?.length, questionAnchors, questionIdentifier]);
 
-  const moveSearch = (delta: number) => {
-    if (sheetMatches.length === 0) return;
-    const nextIndex = (activeSearchIndex + delta + sheetMatches.length) % sheetMatches.length;
-    setActiveSearchIndex(nextIndex);
-    const match = sheetMatches[nextIndex];
-    if (match?.kind === "question") scrollToQuestion(match.start);
-  };
-
-  const updateChecklist = async (next: ChecklistItem[]) => {
-    try {
-      await onChecklistChange?.(next);
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : "체크리스트 저장에 실패했습니다.", "error");
-    }
-  };
-
-  const pushToast = useCallback((message: string, tone: "success" | "error" | "info" = "info") => {
-    const id = uuidv4();
-    setToasts((items) => [...items, { id, message, tone }].slice(-3));
-    scheduleDetailTask(() => {
-      setToasts((items) => items.filter((item) => item.id !== id));
-    }, 2400);
-  }, [scheduleDetailTask]);
+  const {
+    sheetSearch, setSheetSearch, sheetSearchOpen, setSheetSearchOpen,
+    sheetSearchTriggerRef, sheetSearchInputRef, sheetMatches, activeSearchIndex, moveSearch,
+  } = useEntryDetailSearch({
+    entryId: entry.id,
+    structured: Boolean(entry.structuredQuestions?.length),
+    canOpenWithShortcut: isSheet && detailViewMode === "paper",
+    questionAnchors,
+    resolvedSheetQuestions,
+    scrollToQuestion,
+  });
 
   const openExportHub = useCallback((view: ExportHubView = "home", scope?: ExportScopeMode, selectionOnly = false) => {
     setExportHubView(view);
@@ -686,7 +530,6 @@ export default function EntryDetail({
     });
   }, [focusMode, isSheet, moveTheaterQuestion, questionAnchors, scrollToQuestion, scheduleDetailTask, theaterQuestionIndex]);
 
-  const reviewActionLock = useRef(false);
   const closeFocusView = useCallback(() => {
     setFocusMode("closed");
     window.requestAnimationFrame(() => {
@@ -696,86 +539,11 @@ export default function EntryDetail({
     });
   }, []);
 
-  const handleReviewResult = useCallback(async (
-    result: ReviewResult,
-    explicitQuestion?: QuestionBlock,
-  ) => {
-    if (reviewActionLock.current) return;
-    if (isSheet && !explicitQuestion && theaterQuestionIndex === null && focusMode === "closed") {
-      pushToast("문제를 크게 보거나 집중 보기에서 복습 결과를 기록하세요.", "info");
-      return;
-    }
-    reviewActionLock.current = true;
-    setReviewSaving(result);
-    try {
-      const currentSheetQuestion =
-        explicitQuestion ??
-        (theaterQuestionIndex !== null
-          ? questionAnchors[theaterQuestionIndex] as QuestionBlock | undefined
-          : focusedQuestion);
-      if (isSheet && currentSheetQuestion && onQuestionMetaChange) {
-        await onQuestionMetaChange(entry, (current) => {
-          const questionMeta = normalizeQuestionMeta(current).find(
-            (meta) => normalizeQuestionNumber(meta.questionNumber) === questionIdentifier(currentSheetQuestion),
-          );
-          return applyQuestionReviewResult(
-            current,
-            questionIdentifier(currentSheetQuestion) ?? String(currentSheetQuestion.displayNumber),
-            result,
-            new Date(),
-            questionMeta?.mistakeAnalysis?.primaryCause,
-          );
-        });
-      } else if (onReview) {
-        await onReview(entry, result);
-      } else {
-        return;
-      }
-      pushToast(
-        result === "again"
-          ? "다시 볼 문제로 기록했습니다."
-          : result === "hard"
-            ? "어려움으로 기록했습니다."
-            : "맞음으로 기록했습니다.",
-        "success",
-      );
-      if (selectedReviewQueue?.entryId === entry.id) {
-        const nextQueueIndex = Math.min(
-          selectedReviewQueue.questionNumbers.length - 1,
-          selectedReviewQueue.currentIndex + 1,
-        );
-        if (nextQueueIndex !== selectedReviewQueue.currentIndex) {
-          const nextQuestionNumber = selectedReviewQueue.questionNumbers[nextQueueIndex];
-          const nextQuestionIndex = questionAnchors.findIndex(
-            (block) => questionIdentifier(block) === normalizeQuestionNumber(nextQuestionNumber),
-          );
-          if (nextQuestionIndex >= 0) {
-            setSelectedReviewQueue({ ...selectedReviewQueue, currentIndex: nextQueueIndex });
-            setTheaterQuestionIndex(nextQuestionIndex);
-            setFocusedQuestionIndex(nextQuestionIndex);
-          }
-        }
-      }
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : "복습 결과 저장에 실패했습니다.", "error");
-    } finally {
-      reviewActionLock.current = false;
-      setReviewSaving(null);
-    }
-  }, [entry, focusMode, focusedQuestion, isSheet, onQuestionMetaChange, onReview, pushToast, questionAnchors, questionIdentifier, selectedReviewQueue, theaterQuestionIndex]);
-
-  const handleQuickMemoSubmit = async () => {
-    const text = quickMemoText.trim();
-    if (!text || !onQuickMemo) return;
-    try {
-      await onQuickMemo(entry, text);
-      setQuickMemoText("");
-      setQuickMemoOpen(false);
-      pushToast("빠른 메모를 추가했습니다.", "success");
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : "메모 저장에 실패했습니다.", "error");
-    }
-  };
+  const { reviewSaving, handleReviewResult } = useEntryDetailReview({
+    entry, isSheet, focusMode, focusedQuestion, theaterQuestionIndex, questionAnchors,
+    questionIdentifier, selectedReviewQueue, setSelectedReviewQueue, setTheaterQuestionIndex,
+    setFocusedQuestionIndex, onQuestionMetaChange, onReview, pushToast,
+  });
 
   const handleStudyModeChange = useCallback((mode: DetailViewMode) => {
     setDetailViewMode(mode);
@@ -807,93 +575,6 @@ export default function EntryDetail({
     }
   }, [entry, onLearningBlocksChange, pushToast]);
 
-  const handleToggleDifficultWithToast = async () => {
-    try {
-      await onToggleDifficult();
-      pushToast(entry.difficult ? "어려움 표시를 해제했습니다." : "어려움으로 표시했습니다.", "success");
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : "난이도 상태 저장에 실패했습니다.", "error");
-    }
-  };
-
-  const handleTitleSave = async () => {
-    const title = titleDraft.trim();
-    if (!title) {
-      pushToast("빈 제목은 사용할 수 없습니다.", "error");
-      return;
-    }
-    if (!onTitleChange || title === entry.title.trim()) {
-      setTitleEditing(false);
-      return;
-    }
-    try {
-      await onTitleChange(entry, title);
-      setTitleEditing(false);
-      pushToast("시험지 이름을 변경했습니다.", "success");
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : "시험지 이름 변경에 실패했습니다.", "error");
-    }
-  };
-
-  const handleToggleQuestionImportant = async (questionNumber: string) => {
-    if (!onQuestionMetaChange) return;
-    const changed = normalizeQuestionMeta(entry.questionMeta).find(
-      (meta) => normalizeQuestionNumber(meta.questionNumber) === normalizeQuestionNumber(questionNumber),
-    );
-    try {
-      await onQuestionMetaChange(entry, (current) => toggleQuestionImportant(current, questionNumber));
-      pushToast(
-        !(changed?.important ?? false)
-          ? `${normalizeQuestionNumber(questionNumber)}번 문제를 중요 표시했습니다.`
-          : `${normalizeQuestionNumber(questionNumber)}번 문제 중요 표시를 해제했습니다.`,
-        "success",
-      );
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : "중요 표시 저장에 실패했습니다.", "error");
-    }
-  };
-
-  const handleQuestionDifficultyScoreChange = async (
-    questionNumber: string,
-    score: number | undefined,
-  ) => {
-    if (!onQuestionMetaChange) return;
-    const normalized = normalizeQuestionNumber(questionNumber);
-    const normalizedScore = normalizeDifficultyScore(score);
-    try {
-      await onQuestionMetaChange(entry, (current) => {
-        const now = new Date().toISOString();
-        const normalizedCurrent = normalizeQuestionMeta(current);
-        const index = normalizedCurrent.findIndex(
-          (meta) => normalizeQuestionNumber(meta.questionNumber) === normalized,
-        );
-        return index >= 0
-          ? normalizedCurrent.map((meta, metaIndex) =>
-              metaIndex === index
-                ? { ...meta, difficultyScore: normalizedScore, updatedAt: now }
-                : meta,
-            )
-          : [
-              ...normalizedCurrent,
-              {
-                questionNumber: normalized,
-                important: false,
-                difficultyScore: normalizedScore,
-                updatedAt: now,
-              },
-            ];
-      });
-      pushToast(
-        normalizedScore
-          ? `${normalized}번 난이도를 ${normalizedScore}점으로 저장했습니다.`
-          : `${normalized}번 난이도 점수를 자동 추정으로 되돌렸습니다.`,
-        "success",
-      );
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : "난이도 점수 저장에 실패했습니다.", "error");
-    }
-  };
-
   const toggleQuestionSelected = (questionNumber: string) => {
     const normalized = normalizeQuestionNumber(questionNumber);
     setSelectedQuestionNumbers((current) =>
@@ -918,32 +599,11 @@ export default function EntryDetail({
     setDetailViewMode("solution");
     scheduleDetailTask(() => {
       document.getElementById(`solution-question-${normalized}`)?.scrollIntoView({
-        behavior: "smooth",
+        behavior: getScrollBehavior(),
         block: "start",
       });
     }, 0);
   }, [scheduleDetailTask]);
-
-  const markSelectedImportant = async () => {
-    if (!onQuestionMetaChange || selectedQuestionNumbers.length === 0) return;
-    try {
-      await onQuestionMetaChange(entry, (current) => {
-        let next = current;
-        for (const questionNumber of selectedQuestionNumbers) {
-          const currentImportant = next.some(
-            (meta) =>
-              normalizeQuestionNumber(meta.questionNumber) === normalizeQuestionNumber(questionNumber) &&
-              meta.important,
-          );
-          if (!currentImportant) next = toggleQuestionImportant(next, questionNumber);
-        }
-        return next;
-      });
-      pushToast("선택한 문제를 중요 표시했습니다.", "success");
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : "중요 표시 저장에 실패했습니다.", "error");
-    }
-  };
 
   const cycleFocusTextSize = (delta: number) => {
     const sizes: FocusTextSize[] = ["normal", "large", "xlarge"];
@@ -1056,42 +716,12 @@ export default function EntryDetail({
       return;
     }
     void handleReviewResult("good");
-  }, [focusedQuestionIndex, handleAutoCreateLecture, handleReviewResult, handleStudyModeChange, isSheet, moveFocusedQuestion, onQuickGptSolution, openFocusMode, openTheaterMode]);
+  }, [focusedQuestionIndex, handleAutoCreateLecture, handleReviewResult, handleStudyModeChange, isSheet, moveFocusedQuestion, onQuickGptSolution, openFocusMode, openTheaterMode, setHideAnswers]);
 
-  const findQuestionTarget = (questionNumber: string) => {
-    const normalized = normalizeQuestionNumber(questionNumber);
-    const matches = questionAnchors.filter(
-      (block) =>
-        block.kind === "question" &&
-        questionIdentifier(block) === normalized,
-    );
-    return matches.length === 1 ? matches[0] : undefined;
-  };
-
-  const answerMatchesQuestion = (item: SheetAnswerItem, question: QuestionBlock) => {
-    const normalized = normalizeQuestionNumber(item.questionNumber);
-    if (normalized === questionIdentifier(question)) {
-      const sameNumberQuestions = questionAnchors.filter(block => questionIdentifier(block) === normalized);
-      const sameNumberAnswers = sheetAnswerKey.filter(answer => normalizeQuestionNumber(answer.questionNumber) === normalized);
-      return sameNumberQuestions.length === 1 && sameNumberQuestions[0] === question && sameNumberAnswers.length === 1 && sameNumberAnswers[0] === item;
-    }
-    // Legacy OCR imports can retain a positional label alongside the printed
-    // number. Preserve both aliases until they have structured canonical data.
-    if (entry.structuredQuestions?.length) return false;
-    const legacyAliases = new Set([
-      normalizeQuestionNumber(String(question.numberLabel ?? "")),
-      normalizeQuestionNumber(String(question.displayNumber ?? "")),
-    ].filter(Boolean));
-    if (!legacyAliases.has(normalized)) return false;
-    const sameAliasQuestions = questionAnchors.filter(block => legacyAliases.has(questionIdentifier(block) ?? "") || legacyAliases.has(normalizeQuestionNumber(String(block.numberLabel ?? ""))));
-    const sameAliasAnswers = sheetAnswerKey.filter(answer => normalizeQuestionNumber(answer.questionNumber) === normalized);
-    return sameAliasQuestions.length === 1 && sameAliasQuestions[0] === question && sameAliasAnswers.length === 1 && sameAliasAnswers[0] === item;
-  };
-
-  const focusedAnswerMatches = focusedQuestion
-    ? sheetAnswerKey.filter((item) => answerMatchesQuestion(item, focusedQuestion))
-    : [];
-  const focusedAnswer = focusedAnswerMatches.length === 1 ? focusedAnswerMatches[0] : undefined;
+  const { findQuestionTarget, findAnswer } = entryQuestionNavigation(
+    questionAnchors, sheetAnswerKey, questionIdentifier, Boolean(entry.structuredQuestions?.length),
+  );
+  const focusedAnswer = findAnswer(focusedQuestion);
   const theaterQuestion = theaterQuestionIndex !== null
     ? questionAnchors[theaterQuestionIndex] as QuestionBlock | undefined
     : undefined;
@@ -1108,10 +738,7 @@ export default function EntryDetail({
     }
     return undefined;
   })();
-  const theaterAnswerMatches = theaterQuestion
-    ? sheetAnswerKey.filter((item) => answerMatchesQuestion(item, theaterQuestion))
-    : [];
-  const theaterAnswer = theaterAnswerMatches.length === 1 ? theaterAnswerMatches[0] : undefined;
+  const theaterAnswer = findAnswer(theaterQuestion);
   const theaterQuestionMeta = theaterQuestion
     ? getQuestionMetaForBlock(entry, theaterQuestion)
     : undefined;
@@ -1280,170 +907,10 @@ export default function EntryDetail({
     reviewSaving,
   ]);
 
-  const renderAssessmentAnswerConfirmation = (item: SheetAnswerItem) => {
-    const provenance = item.answerProvenance;
-    if (hideAnswers) return null;
-    const assessmentMetas = (entry.questionMeta ?? []).filter(meta => normalizeQuestionNumber(meta.questionNumber) === normalizeQuestionNumber(item.questionNumber));
-    const assessment = assessmentMetas.length === 1 && assessmentMetas[0].studyAssessment ? <AssessmentCard key={`assessment-${item.id}`} meta={assessmentMetas[0]} answer={item} /> : null;
-    if (provenance?.kind !== "gpt_estimate" && provenance?.kind !== "conflict") return assessment;
-    const normalized = normalizeQuestionNumber(item.questionNumber);
-    const matchingAnswers = (entry.answerKey ?? []).filter(answer => normalizeQuestionNumber(answer.questionNumber) === normalized);
-    if (!normalized || matchingAnswers.length !== 1 || matchingAnswers[0].id !== item.id || !onApplyGptSolutionRoundtrip) return assessment;
-    const error = answerConfirmationError?.answerId === item.id ? answerConfirmationError.message : null;
-    return <>{assessment}<div className="assessment-answer-confirmation">
-      <p>AI 예상 답: <MathText text={provenance.proposedAnswer?.trim() || "제안 없음"} /></p>
-      <p>현재 정답: <MathText text={item.answer || "정답 없음"} /></p>
-      <Button type="button" size="compact" disabled={answerConfirmationSaving} onClick={() => {
-        setAnswerConfirmationSaving(true);
-        setAnswerConfirmationError(null);
-        void (async () => {
-          try {
-            const answerKey = (entry.answerKey ?? []).map(answer => answer.id === item.id ? confirmAssessmentAnswer(answer) : answer);
-            await onApplyGptSolutionRoundtrip(entry, { answerKey, learningBlocks: entry.learningBlocks });
-            pushToast("이 정답을 확인했습니다.", "success");
-          } catch (reason) {
-            setAnswerConfirmationError({ answerId: item.id, message: reason instanceof Error ? reason.message : "정답 확인을 저장하지 못했습니다." });
-          } finally {
-            setAnswerConfirmationSaving(false);
-          }
-        })();
-      }}>이 정답 확인</Button>
-      {error && <p role="alert" className="form-error">{error}</p>}
-    </div></>;
-  };
-
-  const renderAnswerKey = () =>
-    answerView === "table" ? (
-      <div className="sheet-answer-table">
-        <div className="sheet-answer-table-head">
-          <span>번호</span>
-          <span>정답</span>
-          <span>난이도</span>
-          <span>개념</span>
-          <span>풀이</span>
-        </div>
-        {sheetAnswerKey.map((item) => {
-          const target = findQuestionTarget(item.questionNumber);
-          return (
-            <div key={item.id} className="sheet-answer-table-row">
-              <button
-                type="button"
-                className="sheet-answer-number"
-                onClick={() => {
-                  if (target?.kind === "question") scrollToQuestion(target.start);
-                }}
-                disabled={!target}
-              >
-                {item.questionNumber || "검토"}번
-              </button>
-              <div className="sheet-answer-table-answer"><strong className={hideAnswers ? "answer-hidden" : ""}>
-                {hideAnswers ? "•••" : <MathText text={item.answer || "정답 없음"} />}
-              </strong>{renderAssessmentAnswerConfirmation(item)}</div>
-              <span>{item.difficulty === "high" ? "상" : item.difficulty === "medium" ? "중" : item.difficulty === "low" ? "하" : "-"}</span>
-              <span>{item.concepts?.join(", ") || "-"}</span>
-              <span className={hideAnswers ? "answer-hidden" : ""}>{hideAnswers ? "가려짐" : item.explanation || "-"}</span>
-            </div>
-          );
-        })}
-      </div>
-    ) : (
-      <div className="sheet-answer-list">
-        {sheetAnswerKey.map((item) => {
-          const target = findQuestionTarget(item.questionNumber);
-          return (
-            <article key={item.id} className="sheet-answer-card">
-              <div className="sheet-answer-card-head">
-                <button
-                  type="button"
-                  className="sheet-answer-number"
-                  onClick={() => {
-                    if (target?.kind === "question") scrollToQuestion(target.start);
-                  }}
-                  disabled={!target}
-                >
-                  {item.questionNumber || "검토"}번
-                </button>
-                <strong className={hideAnswers ? "answer-hidden" : ""}>
-                  {hideAnswers ? "•••" : <MathText text={item.answer || "정답 없음"} />}
-                </strong>
-                {item.needsReview && <span className="answer-review-badge">검토 필요</span>}
-                {item.difficulty && (
-                  <span className={`difficulty-badge difficulty-badge--${item.difficulty}`}>
-                    {item.difficulty === "high" ? "상" : item.difficulty === "medium" ? "중" : "하"}
-                  </span>
-                )}
-              </div>
-              {item.concepts?.length ? (
-                <div className="sheet-answer-concepts">
-                  {item.concepts.map((concept) => (
-                    <button key={concept} type="button" onClick={() => onWikiLinkClick(concept)}>
-                      [[{concept}]]
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              {!hideAnswers && item.notes?.trim() && <p className="sheet-answer-source">문제별 메모: {item.notes}</p>}
-              {item.sourceNote?.trim() && <p className="sheet-answer-source">{item.sourceNote}</p>}
-              {renderAssessmentAnswerConfirmation(item)}
-              {item.explanation.trim() && (
-                <div className={`sheet-answer-explanation ${hideAnswers ? "answer-hidden" : ""}`}>
-                  {hideAnswers ? (
-                    "답 가리기 모드입니다."
-                  ) : (
-                    <LinkifiedText
-                      text={item.explanation}
-                      onLinkClick={onWikiLinkClick}
-                      existingTargets={existingTargets}
-                      conceptContext={buildConceptLinkContext(entry, item.questionNumber)}
-                    />
-                  )}
-                </div>
-              )}
-              {!hideAnswers && item.importantPoints.length > 0 && (
-                <ul className="sheet-answer-points">
-                  {item.importantPoints.map((point) => (
-                    <li key={point}>{point}</li>
-                  ))}
-                </ul>
-              )}
-            </article>
-          );
-        })}
-      </div>
-    );
-
   useEffect(() => {
     publishStudySelection({ entryId: entry.id, questionNumber: resolvedSheetQuestions[focusedQuestionIndex]?.questionNumber, selectedNumbers: selectedQuestionNumbers });
     return () => publishStudySelection(null);
   }, [entry.id, focusedQuestionIndex, resolvedSheetQuestions, selectedQuestionNumbers]);
-
-  const renderAnswerToolbar = () => (
-    <div className="sheet-answer-toolbar">
-      <Button
-        type="button"
-        size="compact" className={`${hideAnswers ? "active" : ""}`}
-        onClick={() => updateViewPreference("hideAnswers", !hideAnswers)}
-      >
-        {hideAnswers ? "정답 보이기" : "답 가리기"}
-      </Button>
-      <div className="sheet-layout-toggle" aria-label="답안지 보기 방식">
-        <button
-          type="button"
-          className={answerView === "card" ? "active" : ""}
-          onClick={() => setAnswerView("card")}
-        >
-          카드
-        </button>
-        <button
-          type="button"
-          className={answerView === "table" ? "active" : ""}
-          onClick={() => setAnswerView("table")}
-        >
-          표
-        </button>
-      </div>
-    </div>
-  );
 
   const showFocusedGptButton = Boolean(focusedQuestion && chatGptPreferences && onChatGptPreferencesChange && onSyncExportContext);
 
@@ -2157,7 +1624,12 @@ export default function EntryDetail({
           <section className="sheet-study-panel sheet-study-panel--answers">
             <div className="sheet-study-panel-head">
               <h3 className="section-heading">답지</h3>
-              {renderAnswerToolbar()}
+              <EntryAnswerToolbar
+              answerView={answerView}
+              hideAnswers={hideAnswers}
+              onAnswerViewChange={setAnswerView}
+              onHideAnswersChange={value => updateViewPreference("hideAnswers", value)}
+            />
             </div>
             <FocusedAnswerPanel
               entry={entry}
@@ -2263,8 +1735,23 @@ export default function EntryDetail({
             badge={`${sheetAnswerKey.length}개`}
             defaultOpen={false}
           >
-            {renderAnswerToolbar()}
-            {renderAnswerKey()}
+            <EntryAnswerToolbar
+              answerView={answerView}
+              hideAnswers={hideAnswers}
+              onAnswerViewChange={setAnswerView}
+              onHideAnswersChange={value => updateViewPreference("hideAnswers", value)}
+            />
+            <EntryAnswerKey
+              entry={entry}
+              sheetAnswerKey={sheetAnswerKey}
+              answerView={answerView}
+              hideAnswers={hideAnswers}
+              existingTargets={existingTargets}
+              onWikiLinkClick={onWikiLinkClick}
+              findQuestionTarget={findQuestionTarget}
+              scrollToQuestion={scrollToQuestion}
+              renderAssessmentAnswerConfirmation={renderAssessmentAnswerConfirmation}
+            />
           </CollapsibleSection>
         )}
 
@@ -2408,7 +1895,7 @@ export default function EntryDetail({
           <Button type="button" variant="primary" size="compact" onClick={() => openExportHub("chatgpt-share", "selected", true)}>
             MCP 보내기
           </Button>
-          <Button type="button" size="compact" onClick={() => void markSelectedImportant()}>
+          <Button type="button" size="compact" onClick={() => void markQuestionsImportant(selectedQuestionNumbers)}>
             중요 표시
           </Button>
           <Button type="button" size="compact" onClick={startSelectedReviewQueue}>
@@ -2463,133 +1950,56 @@ export default function EntryDetail({
       )}
       <EntryDetailViewHelpDialog open={viewHelpOpen} onClose={() => setViewHelpOpen(false)} />
 
-      {chatGptPreferences && onChatGptPreferencesChange && onSyncExportContext && (theaterQuestion || focusedQuestion) && (() => {
-        const currentQuestion = theaterQuestion ?? focusedQuestion;
-        if (!currentQuestion) return null;
-        const number = normalizeQuestionNumber(String(currentQuestion.numberLabel ?? currentQuestion.displayNumber));
-        const matchingQuestions = getEntryQuestions(presentationEntry).filter(question => normalizeQuestionNumber(question.questionNumber) === number);
-        const sharePayload = buildChatGptSharePayload({
-          entry: presentationEntry, questionNumbers: [number], scope: "current",
-          preferences: { shareQuestionText: true, shareChoices: true, shareQuestionImages: false, shareSourcePageImages: false, shareUserResponse: true, shareScratchNote: true, shareExistingAnswersAndExplanations: true },
-        });
-        if (matchingQuestions.length === 1) sharePayload.questions[0].questionText ??= currentQuestion.body;
-        sharePayload.questions[0].scratchNote = entry.memo;
-        return <ChatGptHelpLauncher
+      {chatGptPreferences && onChatGptPreferencesChange && onSyncExportContext && (theaterQuestion || focusedQuestion) && (
+        <EntryQuestionGptHelp
+          entry={presentationEntry}
+          entryId={entry.id}
+          question={theaterQuestion ?? focusedQuestion}
+          scratchNote={entry.memo}
           open={gptQuestionOpen}
           onOpenChange={setGptQuestionOpen}
           returnFocusRef={gptQuestionReturnFocusRef}
-          mode="detail"
           preferences={chatGptPreferences}
           onPreferencesChange={onChatGptPreferencesChange}
-          onSyncContext={async (sharing) => {
-            if (matchingQuestions.length !== 1) throw new Error("같은 번호의 문항 연결이 모호합니다. 문항 연결을 확인한 뒤 동기화하세요.");
-            await onSyncExportContext({
-            scope: "current",
-            questionNumbers: [number],
-            submitted: false,
-            shareOptions: {
-              shareQuestionText: true,
-              shareChoices: true,
-              shareQuestionImages: sharing.shareQuestionImages,
-              shareSourcePageImages: sharing.shareSourcePageImages,
-              shareUserResponse: sharing.shareUserResponse,
-              shareScratchNote: sharing.shareScratchNote,
-              shareExistingAnswersAndExplanations: sharing.shareExistingAnswersAndExplanations,
-            },
-            });
-          }}
-          onCheckLocalMcp={onCheckLocalMcp}
-          remoteMcpConfigured={remoteMcpConfigured}
-          onOpenSettings={onOpenChatGptSettings}
-          questionContext={{
-            contextId: entry.id + ":" + currentQuestion.start + ":" + currentQuestion.displayNumber,
-            sharePayload,
-            questionNumber: number,
-            body: currentQuestion.body,
-            choices: currentQuestion.choices.map((choice) => `${choice.marker} ${choice.text}`),
-            scratchNote: entry.memo,
-          }}
-        />;
-      })()}
-
-      {showExportHub && examPrintPreferences && onExamPrintPreferencesChange && onSyncExportContext && chatGptPreferences && onChatGptPreferencesChange && (
-        <ExportHubModal
-          key={`${entry.id}:${examSession?.id ?? "detail"}:${theaterQuestion ? questionIdentifier(theaterQuestion) : questionIdentifier(focusedQuestion) ?? "none"}:${selectedQuestionNumbers.join(",")}`}
-          entry={presentationEntry}
-          allEntries={allEntries}
-          examSession={examSession}
-          currentQuestionNumber={
-            theaterQuestion
-              ? questionIdentifier(theaterQuestion) ?? String(theaterQuestion.displayNumber)
-              : focusedQuestion
-                ? questionIdentifier(focusedQuestion) ?? String(focusedQuestion.displayNumber)
-                : "1"
-          }
-          selectedQuestionNumbers={selectedQuestionNumbers}
-          examPrintPreferences={examPrintPreferences}
-          onExamPrintPreferencesChange={onExamPrintPreferencesChange}
-          chatGptPreferences={chatGptPreferences}
-          onChatGptPreferencesChange={onChatGptPreferencesChange}
           onSyncExportContext={onSyncExportContext}
           onCheckLocalMcp={onCheckLocalMcp}
           remoteMcpConfigured={remoteMcpConfigured}
-          onOpenSettings={() => onOpenChatGptSettings?.()}
-          onClose={() => setShowExportHub(false)}
-          initialView={exportHubView}
-          initialScope={exportHubScope}
-          selectionOnly={exportSelectionOnly}
-          onToast={(message) => pushToast(message, "success")}
-          onPersistQuestionRender={onPersistQuestionRender}
-          onUpdateQuestionRenderVerification={onUpdateQuestionRenderVerification}
-          onStartSolutionRoundtrip={onApplyGptSolutionRoundtrip && gptSolutionDraftStore?.ready ? async (input) => {
-            const now = new Date().toISOString();
-            const draft: GptSolutionRoundtripDraft = {
-              id: uuidv4(), entryId: entry.id, entryUpdatedAt: entry.updatedAt, purpose: input.purpose,
-              requestedQuestionNumbers: input.questionNumbers, questionSnapshot: input.payload,
-              status: "shared", createdAt: now, updatedAt: now,
-            };
-            await gptSolutionDraftStore.upsertDraft(draft);
-            setSolutionRoundtrip({ ...input, draftId: draft.id });
-            setShowExportHub(false);
-          } : undefined}
+          onOpenSettings={onOpenChatGptSettings}
         />
       )}
 
-      {solutionRoundtrip && onApplyGptSolutionRoundtrip ? (
-        <GptSolutionRoundtripModal
-          entry={entry}
-          purpose={solutionRoundtrip.purpose}
-          questionNumbers={solutionRoundtrip.questionNumbers}
-          payload={solutionRoundtrip.payload}
-          onClose={() => setSolutionRoundtrip(null)}
-          onApply={(patch) => {
-            const draft = gptSolutionDraftStore?.getDraft(solutionRoundtrip.draftId);
-            if (!draft || draft.entryUpdatedAt !== entry.updatedAt) {
-              return Promise.reject(new Error("검토 시작 뒤 문제지가 수정되었습니다. 최신 내용으로 다시 요청해 주세요."));
-            }
-            return onApplyGptSolutionRoundtrip(entry, patch);
-          }}
-          onImportedResponse={async (raw) => {
-            const parsed: unknown = JSON.parse(raw);
-            const validation = validateGptSolutionResponse(parsed, {
-              entryId: entry.id,
-              requestedQuestionNumbers: solutionRoundtrip.questionNumbers,
-            });
-            if (!validation.valid || !validation.response) throw new Error(validation.errors.join(" "));
-            if (!gptSolutionDraftStore) throw new Error("GPT 해설 초안 저장소를 사용할 수 없습니다.");
-            await gptSolutionDraftStore.updateDraft(solutionRoundtrip.draftId, (draft) => ({
-              ...draft,
-              importedResponse: validation.response,
-              status: "reviewing" as const,
-              updatedAt: new Date().toISOString(),
-            }));
-          }}
-          onApplied={async () => {
-            if (!gptSolutionDraftStore) throw new Error("GPT 해설 초안 저장소를 사용할 수 없습니다.");
-            await gptSolutionDraftStore.removeDraft(solutionRoundtrip.draftId);
-          }}
-        />
-      ) : null}
+      <EntryDetailExportDialogs
+        entry={entry}
+        draftStore={gptSolutionDraftStore}
+        onApplyRoundtrip={onApplyGptSolutionRoundtrip}
+        onCloseHub={() => setShowExportHub(false)}
+        hub={showExportHub && examPrintPreferences && onExamPrintPreferencesChange && onSyncExportContext && chatGptPreferences && onChatGptPreferencesChange ? {
+          key: `${entry.id}:${examSession?.id ?? "detail"}:${theaterQuestion ? questionIdentifier(theaterQuestion) : questionIdentifier(focusedQuestion) ?? "none"}:${selectedQuestionNumbers.join(",")}`,
+          props: {
+            entry: presentationEntry,
+            allEntries,
+            examSession,
+            currentQuestionNumber: theaterQuestion
+              ? questionIdentifier(theaterQuestion) ?? String(theaterQuestion.displayNumber)
+              : focusedQuestion ? questionIdentifier(focusedQuestion) ?? String(focusedQuestion.displayNumber) : "1",
+            selectedQuestionNumbers,
+            examPrintPreferences,
+            onExamPrintPreferencesChange,
+            chatGptPreferences,
+            onChatGptPreferencesChange,
+            onSyncExportContext,
+            onCheckLocalMcp,
+            remoteMcpConfigured,
+            onOpenSettings: () => onOpenChatGptSettings?.(),
+            initialView: exportHubView,
+            initialScope: exportHubScope,
+            selectionOnly: exportSelectionOnly,
+            onToast: message => pushToast(message, "success"),
+            onPersistQuestionRender,
+            onUpdateQuestionRenderVerification,
+          },
+        } : undefined}
+      />
 
       {toasts.length > 0 && (
         <div className="study-toast-stack" aria-live="polite">

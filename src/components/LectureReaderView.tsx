@@ -87,7 +87,6 @@ function LectureReaderContent({
     <article className={`lecture-reader lecture-reader--${layout}`}>
       <header className="lecture-reader-cover">
         <div className="lecture-reader-toolbar">
-          <span className="modal-eyebrow">Lecture Library</span>
           <div className="lecture-layout-toggle" role="group" aria-label="특강 보기 방식">
             <button type="button" className={layout === "document" ? "active" : ""} onClick={() => onLayoutChange?.("document")}>문서형</button>
             <button type="button" className={layout === "cards" ? "active" : ""} onClick={() => onLayoutChange?.("cards")}>카드형</button>

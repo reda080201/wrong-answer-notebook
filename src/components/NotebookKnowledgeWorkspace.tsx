@@ -29,6 +29,7 @@ interface NotebookKnowledgeWorkspaceProps {
   learningHubTarget: { entryId: string; blockId: string } | null;
   questionBankPreferences?: QuestionBankPreferences;
   patchQuestionBankPreferences(patch: Partial<QuestionBankPreferences>): Promise<void>;
+  onQuestionBankPreferenceExitError?: () => void;
   registerQuestionBankPreferenceFlush(registration: TransientWriteRegistration): void;
   patchEntry(entryId: string, patch: EntryPatch): Promise<void>;
   openEntry(entry: WrongAnswerEntry, questionNumber?: string): void;
@@ -66,6 +67,7 @@ export default function NotebookKnowledgeWorkspace({
   learningHubTarget,
   questionBankPreferences,
   patchQuestionBankPreferences,
+  onQuestionBankPreferenceExitError,
   registerQuestionBankPreferenceFlush,
   patchEntry,
   openEntry,
@@ -121,6 +123,7 @@ export default function NotebookKnowledgeWorkspace({
         availabilityNotice={questionBankRestriction}
         preferences={questionBankPreferences}
         onPreferencesChange={patchQuestionBankPreferences}
+        onPreferenceExitError={onQuestionBankPreferenceExitError}
         onRegisterPreferenceFlush={registerQuestionBankPreferenceFlush}
         onPatchQuestionClassification={(entryId, questionNumber, patch: QuestionMetaPatch) => patchEntry(entryId, (current) => ({
           questionMeta: patchQuestionClassification(current.questionMeta, questionNumber, patch),

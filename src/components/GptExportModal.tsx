@@ -1,3 +1,4 @@
+import { IconButton } from "../shared/ui/IconButton";
 import { Button } from "../shared/ui/Button";
 import { X as CloseIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -98,10 +99,9 @@ export default function GptExportModal({
     <Dialog open onClose={onClose} className="gpt-export-modal" ariaLabel="GPT에게 보내기">
         <header className="modal-head">
           <div>
-            <span className="modal-eyebrow">GPT Export</span>
             <h2>GPT에게 보내기</h2>
           </div>
-          <button type="button" className="btn-icon" onClick={onClose}><CloseIcon size={18} aria-hidden="true" /></button>
+          <IconButton label="GPT 내보내기 닫기" onClick={onClose}><CloseIcon size={18} aria-hidden="true" /></IconButton>
         </header>
 
         <div className="gpt-export-grid">

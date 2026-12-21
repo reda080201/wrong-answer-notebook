@@ -21,6 +21,7 @@
 @media (max-width: 640px) { .modal-backdrop { padding: var(--space-3); } .modal-card { border-radius: var(--radius-dialog); } }
 
 .import-modal {
+  max-width: none;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(1180px, calc(100vw - var(--space-6)));
@@ -105,7 +106,7 @@
   gap: var(--space-2);
 }
 
-.import-grid { min-height: 0; align-items: start; }
+.import-grid { min-height: 0; align-items: start; display: grid; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); gap: 1rem; }
 .import-pane { min-height: 0; }
 
 .import-advanced-settings {
@@ -299,3 +300,5 @@
 .import-analysis-footer { flex-wrap: wrap; }
 .import-analysis-footer > .form-hint { flex: 1 1 200px; margin: 0; font-size: var(--text-helper); }
 .import-modal-footer:has(> .import-analysis-footer) { width: 100%; min-width: 0; }
+@media (max-width: 1399px) { .import-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 768px) { .import-grid { grid-template-columns: 1fr; } }

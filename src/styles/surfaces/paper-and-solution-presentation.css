@@ -1,20 +1,18 @@
 .study-paper,
-.solution-book,
 .study-analysis {
   border-color: var(--paper-border);
   border-radius: 8px;
   background: var(--surface);
 }
 
-.study-paper-sheet,
-.solution-book {
-  border-color: var(--paper-border);
+.study-paper-sheet {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 18px 26px 28px;
+  border: 1px solid var(--paper-border);
   border-radius: 4px;
   background: var(--paper-bg);
-}
-
-.study-paper-sheet {
-  padding: 18px 26px 28px;
 }
 
 .study-paper-cover,
@@ -86,7 +84,7 @@
   border: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 42%, var(--paper-border));
   border-radius: 4px 4px 0 0;
-  background: linear-gradient(90deg, var(--accent-soft) 0%, color-mix(in srgb, var(--accent-soft) 55%, var(--paper-bg)) 100%);
+  background: var(--accent-soft);
 }
 
 .study-paper .question-number small {
@@ -226,8 +224,16 @@
 }
 
 .solution-book {
+  display: grid;
   gap: 0;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
   padding: 24px 34px 34px;
+  border: 1px solid var(--paper-border);
+  border-radius: 4px;
+  background: var(--paper-bg);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
 }
 
 .solution-book-cover {
