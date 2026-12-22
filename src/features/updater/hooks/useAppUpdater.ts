@@ -5,7 +5,7 @@ import type { AppUpdateState, AvailableUpdate } from "../model/appUpdate";
 import { calculateUpdatePercent, classifyUpdaterError, UPDATE_AUTO_CHECK_INTERVAL_MS, UPDATE_STARTUP_DELAY_MS, tauriUpdater, updaterErrorMessage } from "../services/appUpdater";
 import { sanitizeReleaseNotes } from "../services/updateNotes";
 
-export function useAppUpdater(settings: AppSettings, patchSettings: (patch: Partial<AppSettings>) => Promise<void>, beforeInstall?: (update: AvailableUpdate) => Promise<boolean>) {
+export function useAppUpdater(settings: AppSettings, patchSettings: (patch: Partial<AppSettings>) => Promise<void>, beforeInstall?: (update: AvailableUpdate) => Promise<boolean>, showVersion = false) {
   const [state, setState] = useState<AppUpdateState>({ status: "idle" });
   const [installedVersion, setInstalledVersion] = useState<string>();
   const updateRef = useRef<AvailableUpdate | null>(null);
@@ -13,13 +13,13 @@ export function useAppUpdater(settings: AppSettings, patchSettings: (patch: Part
   const installingRef = useRef(false);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!showVersion || !isTauri()) return;
     let active = true;
     void tauriUpdater.getCurrentVersion().then(version => {
       if (active) setInstalledVersion(version);
     }).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [showVersion]);
 
   const checkForUpdate = useCallback(async (options?: { ignoreSkipped?: boolean }) => {
     if (checkingRef.current) return state;

@@ -138,36 +138,22 @@ fn report_frontend_ready() -> Result<(), String> {
     write_bytes_atomic(&path, unix_time_string().as_bytes())
 }
 
+#[cfg(windows)]
+mod webview_memory;
+
 #[tauri::command]
-fn set_webview_idle(webview: tauri::Webview, idle: bool) -> Result<(), String> {
+fn set_webview_idle(
+    webview: tauri::Webview,
+    idle: bool,
+    trim_after_exam: Option<bool>,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
-        use webview2_com::Microsoft::Web::WebView2::Win32::{
-            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
-            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-        };
-        use windows_core::Interface;
-
-        webview
-            .with_webview(move |platform| unsafe {
-                let Ok(core) = platform.controller().CoreWebView2() else {
-                    return;
-                };
-                let Ok(core) = core.cast::<ICoreWebView2_19>() else {
-                    return;
-                };
-                let level = if idle {
-                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
-                } else {
-                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
-                };
-                let _ = core.SetMemoryUsageTargetLevel(level);
-            })
-            .map_err(|error| error.to_string())
+        webview_memory::set_idle(webview, idle, trim_after_exam.unwrap_or(false))
     }
     #[cfg(not(windows))]
     {
-        let _ = (webview, idle);
+        let _ = (webview, idle, trim_after_exam);
         Ok(())
     }
 }

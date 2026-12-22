@@ -29,6 +29,20 @@ vi.mock("../api", () => ({
   runNativeIntegrityCheck: vi.fn(),
 }));
 
+vi.mock("../services/api/backup", async () => {
+  const api = await import("../api");
+  return {
+    cleanupOrphanImages: api.cleanupOrphanImages,
+    previewOrphanImages: api.previewOrphanImages,
+    runNativeIntegrityCheck: api.runNativeIntegrityCheck,
+    applyBrowserBackupAtomically: api.applyBrowserBackupAtomically,
+    createBackupAtDestination: api.createBackupAtDestination,
+    restoreBackupFromSource: api.restoreBackupFromSource,
+    selectBackupDestination: api.selectBackupDestination,
+    selectBackupSource: api.selectBackupSource,
+  };
+});
+
 vi.mock("../utils/duplicates", () => ({
   findDuplicateEntries: vi.fn(() => []),
 }));
