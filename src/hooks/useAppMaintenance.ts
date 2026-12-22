@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { cleanupStaleImportAssetSessions, createAutoBackup } from "../api";
+import { cleanupStaleImportAssetSessions } from "../api";
 import type { AppSettings } from "../types";
 import { loadImportWorkspaceDraft } from "../features/import-workspace/hooks/useImportWorkspaceAutosave";
 
@@ -36,6 +36,8 @@ export function useAppMaintenance({
 
     let cancelled = false;
     void (async () => {
+      const { createAutoBackup } = await import("../services/api/backup");
+      if (cancelled) return;
       await runMaintenanceOperation(() => createAutoBackup());
       if (cancelled) return;
       try {

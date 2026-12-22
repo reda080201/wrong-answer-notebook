@@ -170,11 +170,13 @@ export function usePendingDeletionCoordinator({ autoLoad = true, entries, restor
         await backend.savePendingDeletions(retained);
       } catch (cause) {
         failure = cause instanceof Error ? `삭제 대기 항목을 저장하지 못했습니다. ${cause.message}` : "삭제 대기 항목을 저장하지 못했습니다.";
+        setPending(records);
         setError(failure);
         retryDelayRef.current = Math.min(retryDelayRef.current * 2, 30_000);
-        return;
+        throw new Error(failure, { cause });
       }
       setPending(retained);
+      setInitialLoadStatus("ready");
       setError(failure);
       if (failure) {
         retryDelayRef.current = Math.min(retryDelayRef.current * 2, 30_000);

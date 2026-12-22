@@ -35,6 +35,22 @@ const pending = (id: string, entryId: string, imageReferences: string[]): Pendin
 });
 
 describe("pending deletion asset protection", () => {
+  it("restores readiness when a retry reads the pending deletion list", async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue([]);
+    vi.mocked(getStorageBackend).mockReturnValue({
+      loadPendingDeletions: load,
+      savePendingDeletions: vi.fn().mockResolvedValue(undefined),
+    } as never);
+    const options = { entries: [], restore: vi.fn(), setSelectedId: vi.fn() };
+    const { result } = renderHook(() => usePendingDeletionCoordinator(options));
+
+    await waitFor(() => expect(result.current.initialLoadStatus).toBe("error"));
+    await act(async () => { await result.current.finalizeExpired(); });
+
+    expect(result.current.initialLoadStatus).toBe("ready");
+    expect(result.current.error).toBeNull();
+  });
+
   it("reports a scheduled cleanup read failure while retaining its ledger", async () => {
     vi.useFakeTimers();
     try {

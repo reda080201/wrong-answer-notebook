@@ -533,7 +533,23 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
         setMaterialsOpen(false);
         panelRef.current?.querySelector<HTMLElement>(".ai-material-picker > summary")?.focus();
     };
-    const close = () => { setOpen(false); setScopedSource(undefined); (returnFocus.current?.isConnected ? returnFocus.current : launcher.current)?.focus(); };
+    const shouldRestoreFocus = useRef(false);
+    useEffect(() => {
+        if (open || !shouldRestoreFocus.current) return;
+        const frame = window.requestAnimationFrame(() => {
+            shouldRestoreFocus.current = false;
+            const opener = returnFocus.current;
+            const target = opener?.isConnected ? opener : launcher.current;
+            target?.focus({ preventScroll: true });
+        });
+        return () => window.cancelAnimationFrame(frame);
+    }, [open]);
+
+    const close = () => {
+        shouldRestoreFocus.current = true;
+        setOpen(false);
+        setScopedSource(undefined);
+    };
     const materialCount = active?.materials.length ?? 0;
     const retryMessage = active && retryableUserMessage(active);
     const prompts = materialCount

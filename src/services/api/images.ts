@@ -5,9 +5,6 @@ import { IMPORT_LIMITS } from "../../features/import/services/importLimits";
 import { mapEntryImportImageReferences, normalizeImportImageKey } from "../../utils/importImageReferences";
 import { errorMessage } from "./shared";
 import { getStorageBackendKind, proxyRequest } from "../storageBackend";
-import { deleteBrowserImage, getBrowserImage, putBrowserImage } from "./browserImageStore";
-import { getBrowserProtectedImageReferences, loadBrowserEntriesForImageReferences } from "./browserImageReferences";
-import { validateImportImage } from "../../features/import/services/validateImportImage";
 import { pickBrowserFiles } from "./browserFilePicker";
 
 export const IMAGE_URL_CACHE_LIMIT = 128;
@@ -47,6 +44,7 @@ export function createBrowserImageKey(filename: string): string {
 export async function saveImageFiles(files: FileList | File[]): Promise<string[]> {
   const names: string[] = [];
   try {
+    const { validateImportImage } = await import("../../features/import/services/validateImportImage");
     for (const file of Array.from(files)) {
       const extension = file.name.match(/\.(png|jpe?g|webp)$/i)?.[1]?.toLowerCase();
       if (!extension) throw new Error(`${file.name}은(는) 지원하지 않는 이미지 형식입니다.`);
@@ -80,6 +78,7 @@ export async function saveImageFiles(files: FileList | File[]): Promise<string[]
       }
       const dataUrl = await fileToDataUrl(file);
       const key = createBrowserImageKey(file.name);
+      const { putBrowserImage } = await import("./browserImageStore");
       await putBrowserImage(key, dataUrl);
       names.push(key);
     }
@@ -149,6 +148,7 @@ export async function getImageUrl(filename: string): Promise<string> {
 async function resolveImageUrl(filename: string, isCurrent: () => boolean): Promise<string> {
   const backendKind = getStorageBackendKind();
   if (backendKind === "isolated-browser") {
+    const { getBrowserImage } = await import("./browserImageStore");
     return await getBrowserImage(filename) ?? "";
   }
   if (backendKind === "desktop-proxy") {
@@ -224,6 +224,10 @@ export function clearImageUrlCache(filename?: string): void {
 export async function deleteImage(filename: string, options: { excludePendingDeletionIds?: readonly string[] } = {}): Promise<void> {
   try {
     if (getStorageBackendKind() === "isolated-browser") {
+      const [{ getBrowserProtectedImageReferences, loadBrowserEntriesForImageReferences }, { deleteBrowserImage }] = await Promise.all([
+        import("./browserImageReferences"),
+        import("./browserImageStore"),
+      ]);
       const references = getBrowserProtectedImageReferences(loadBrowserEntriesForImageReferences(), options);
       if (references.has(filename)) return;
       await deleteBrowserImage(filename);
