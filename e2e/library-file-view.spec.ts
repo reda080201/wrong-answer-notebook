@@ -31,9 +31,11 @@ test("library search and sort stay inside the pane at narrow desktop widths", as
     await expect(search).toBeInViewport({ ratio: 1 });
     await expect(sort).toBeInViewport({ ratio: 1 });
     const pane = (await page.locator(".library-resource-pane").boundingBox())!;
-    const heading = (await toolbar.getByRole("navigation", { name: "보관함 경로" }).boundingBox())!;
-    const field = (await toolbar.locator(".ui-search-field").boundingBox())!;
-    expect(Math.abs(field.x - heading.x)).toBeLessThan(1);
+    await expect.poll(() => toolbar.evaluate(element => {
+      const heading = element.querySelector('[aria-label="보관함 경로"]')?.getBoundingClientRect();
+      const field = element.querySelector(".ui-search-field")?.getBoundingClientRect();
+      return heading && field ? Math.abs(field.x - heading.x) : Infinity;
+    })).toBeLessThan(1);
     const box = (await sort.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(pane.x + pane.width);
     const crumb = (await breadcrumb.boundingBox())!;
