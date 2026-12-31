@@ -62,6 +62,22 @@ const form: EntryFormData = {
 };
 
 describe("useEntries", () => {
+  it("saves all selected patches once and leaves the snapshot intact if a target is missing", async () => {
+    const second = { ...entry, id: "entry-2", tags: ["기존"] };
+    vi.mocked(loadEntries).mockResolvedValueOnce([entry, second]);
+    const { result } = renderHook(() => useEntries());
+    await waitFor(() => expect(result.current.initialLoadStatus).toBe("ready"));
+    await act(async () => {
+      await expect(result.current.patchEntries([entry.id, "deleted"], { tags: ["새 태그"] })).rejects.toThrow();
+    });
+    expect(saveEntries).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.patchEntries([entry.id, second.id], item => ({ tags: [...item.tags, "새 태그"] }));
+    });
+    expect(saveEntries).toHaveBeenCalledTimes(1);
+    expect(result.current.entries.map(item => item.tags)).toEqual([["새 태그"], ["기존", "새 태그"]]);
+  });
+
   it("leaves the bulk snapshot unopened until the workspace is requested", async () => {
     const { result, rerender } = renderHook(({ active }) => useEntries(active), {
       initialProps: { active: false },
@@ -262,13 +278,17 @@ describe("useEntries", () => {
     const { result } = renderHook(() => useEntries());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    const first = result.current.patchEntry(entry.id, { memo: "빠른 메모" });
+    let first!: Promise<void>;
+    act(() => { first = result.current.patchEntry(entry.id, { memo: "빠른 메모" }); });
     await waitFor(() => expect(saveEntries).toHaveBeenCalledTimes(1));
-    const second = result.current.patchEntry(entry.id, { difficult: true });
-    resolvers[0]();
-    await waitFor(() => expect(saveEntries).toHaveBeenCalledTimes(2));
-    resolvers[1]();
+    let second!: Promise<void>;
     await act(async () => {
+      second = result.current.patchEntry(entry.id, { difficult: true });
+      resolvers[0]();
+    });
+    await waitFor(() => expect(saveEntries).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      resolvers[1]();
       await Promise.all([first, second]);
     });
 
@@ -287,14 +307,17 @@ describe("useEntries", () => {
     const { result } = renderHook(() => useEntries());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    const update = result.current.patchEntry(entry.id, { memo: "종료 직전" });
+    let update!: Promise<void>;
+    act(() => { update = result.current.patchEntry(entry.id, { memo: "종료 직전" }); });
     await waitFor(() => expect(saveEntries).toHaveBeenCalledTimes(1));
     let flushed = false;
     const flush = result.current.flushEntries().then(() => { flushed = true; });
     await Promise.resolve();
     expect(flushed).toBe(false);
-    resolveSave?.();
-    await act(async () => { await Promise.all([update, flush]); });
+    await act(async () => {
+      resolveSave?.();
+      await Promise.all([update, flush]);
+    });
     expect(flushed).toBe(true);
   });
 

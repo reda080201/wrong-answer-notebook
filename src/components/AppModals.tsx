@@ -1,3 +1,4 @@
+import { withBuiltInPromptTemplates } from "../services/api/prompts";
 import { Button } from "../shared/ui/Button";
 import { archiveOriginalFile } from "../services/originalDocuments";
 import { normalizeQuestionPresentationSegments } from "../utils/questionPresentation";
@@ -565,7 +566,7 @@ export default function AppModals({
               ? (solutionSourceEntry.subject as Subject)
               : importFallbackSubject
           }
-          promptTemplates={settings.promptTemplates}
+          promptTemplates={withBuiltInPromptTemplates(settings.promptTemplates)}
           aiProvider={settings.aiProvider}
           aiProviderStatus={aiProviderStatus}
           onGenerateWithAi={(prompt, inputText, imageFilenames) =>

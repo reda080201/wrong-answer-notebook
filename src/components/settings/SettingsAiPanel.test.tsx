@@ -35,6 +35,32 @@ function renderPanel(onConfigChange = vi.fn().mockResolvedValue(true)) {
 }
 
 describe("SettingsAiPanel", () => {
+  it("keeps an invalid server address out of the save queue and allows reverting it", () => {
+    const { onConfigChange } = renderPanel();
+    fireEvent.click(screen.getByText("고급 연결 설정", { exact: true }));
+    const input = screen.getByRole("textbox", { name: /^기본 URL/ });
+    fireEvent.change(input, { target: { value: "http://example.test/v1" } });
+    fireEvent.blur(input);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "연결 테스트" })).toBeDisabled();
+    expect(onConfigChange).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: provider.baseUrl } });
+    fireEvent.blur(input);
+    expect(onConfigChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "연결 테스트" })).toBeEnabled();
+  });
+
+  it("queues a trimmed loopback URL for saving", () => {
+    const { onConfigChange } = renderPanel();
+    fireEvent.click(screen.getByText("고급 연결 설정", { exact: true }));
+    const input = screen.getByRole("textbox", { name: /^기본 URL/ });
+    fireEvent.change(input, { target: { value: " http://[::1]:11434/v1 " } });
+    fireEvent.blur(input);
+    expect(onConfigChange).toHaveBeenCalledWith({ baseUrl: "http://[::1]:11434/v1" });
+  });
+
   it("keeps model edits local until blur", () => {
     const { onConfigChange } = renderPanel();
     const model = screen.getByRole("textbox", { name: "모델" });

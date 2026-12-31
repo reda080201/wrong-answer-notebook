@@ -67,17 +67,18 @@ describe("useLibraryFolders", () => {
     };
 
     let mutationDone = false;
-    const mutationPromise = act(async () => {
-      await result.current.mutate((current) => [...current, newFolder]);
-      mutationDone = true;
+    let mutationPromise!: Promise<void>;
+    act(() => {
+      mutationPromise = result.current.mutate((current) => [...current, newFolder]).then(() => { mutationDone = true; });
     });
     await waitFor(() => expect(api.saveLibraryFolders).toHaveBeenCalled());
 
     const flushPromise = result.current.flush();
     expect(mutationDone).toBe(false);
-    resolveSave();
-    await mutationPromise;
-    await flushPromise;
+    await act(async () => {
+      resolveSave();
+      await Promise.all([mutationPromise, flushPromise]);
+    });
     expect(result.current.folders).toEqual([...initialFolders, newFolder]);
   });
 
@@ -85,6 +86,7 @@ describe("useLibraryFolders", () => {
     vi.mocked(api.loadLibraryFolders).mockResolvedValue(initialFolders);
     const { result } = renderHook(() => useLibraryFolders());
     expect(typeof result.current.flush).toBe("function");
+    await waitFor(() => expect(result.current.loading).toBe(false));
     await expect(result.current.flush()).resolves.toBeUndefined();
   });
 
@@ -96,13 +98,16 @@ describe("useLibraryFolders", () => {
     const { result } = renderHook(() => useLibraryFolders());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    const refresh = result.current.refresh();
+    let refresh!: Promise<boolean>;
+    act(() => { refresh = result.current.refresh(); });
     await waitFor(() => expect(result.current.loading).toBe(true));
     await expect(result.current.mutate((current) => current)).rejects.toThrow("불러오는 중");
     expect(api.saveLibraryFolders).not.toHaveBeenCalled();
 
-    resolveRefresh(initialFolders);
-    await act(async () => { await refresh; });
+    await act(async () => {
+      resolveRefresh(initialFolders);
+      await refresh;
+    });
     expect(result.current.folders).toEqual(initialFolders);
   });
 
@@ -180,12 +185,14 @@ describe("useLibraryFolders", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     const folderB = { ...mockFolder, id: "folder-b", name: "B" };
 
-    const accepted = result.current.mutate((current) => [...current, folderB]);
-    result.current.setMaintenanceBlocked(true);
-    await expect(result.current.mutate((current) => current)).rejects.toThrow("백업 또는 복원이 진행 중");
-    finishSave();
-    await expect(accepted).resolves.toBeUndefined();
-    await expect(result.current.flush()).resolves.toBeUndefined();
+    await act(async () => {
+      const accepted = result.current.mutate((current) => [...current, folderB]);
+      result.current.setMaintenanceBlocked(true);
+      await expect(result.current.mutate((current) => current)).rejects.toThrow("백업 또는 복원이 진행 중");
+      finishSave();
+      await expect(accepted).resolves.toBeUndefined();
+      await expect(result.current.flush()).resolves.toBeUndefined();
+    });
   });
 
   it("drains an accepted mutation before loading a refreshed folder snapshot", async () => {
@@ -199,10 +206,12 @@ describe("useLibraryFolders", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     const folderB = { ...mockFolder, id: "folder-b", name: "B" };
 
-    const mutation = result.current.mutate((current) => [...current, folderB]);
-    const reload = result.current.refresh();
-    finishSave();
-    await act(async () => { await Promise.all([mutation, reload]); });
+    await act(async () => {
+      const mutation = result.current.mutate((current) => [...current, folderB]);
+      const reload = result.current.refresh();
+      finishSave();
+      await Promise.all([mutation, reload]);
+    });
 
     expect(api.saveLibraryFolders).toHaveBeenCalledWith([...initialFolders, folderB]);
     expect(result.current.folders).toEqual(refreshedFolders);

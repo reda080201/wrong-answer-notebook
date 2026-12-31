@@ -74,7 +74,7 @@
 /* Reserve a real row instead of covering dialog controls, including custom viewers. */
 [role="dialog"]:has(> .dialog-notification-host .app-snackbar) { display: flex; flex-direction: column; }
 [role="dialog"]:has(> .dialog-notification-host .app-snackbar) > .dialog-body { flex: 1 1 auto; height: auto; min-height: 0; }
-.notification-action-error { display: block; margin-top: 4px; color: var(--danger, #d14343); }
+.notification-action-error { display: block; margin-top: 4px; color: var(--status-error-text, #991b1b); }
 .notification-dismiss { width: 32px; height: 32px; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; cursor: pointer; }
 .image-upload-area:is(button) { width: 100%; font: inherit; color: var(--text); }
 .image-upload-area:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

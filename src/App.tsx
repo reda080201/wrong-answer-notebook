@@ -1,3 +1,4 @@
+import { readRecentStudyPosition, type RecentStudyPosition } from "./utils/recentStudyPosition";
 import { useQuestionRenderPersistence } from "./features/entries/hooks/useQuestionRenderPersistence";
 import { getStorageBackend } from "./services/storageBackend";
 import { useLibraryMetadata } from "./features/library/hooks/useLibraryMetadata";
@@ -79,6 +80,7 @@ const AppModals = lazy(() => import("./components/AppModals"));
 const ExamHistoryDialog = deferDialog(() => import("./features/exam/components/ExamHistoryDialog"), "모의고사 결과 이력");
 const LearningCandidateReviewModal = deferDialog(() => import("./features/learning/components/LearningCandidateReviewModal"), "학습 카드 검토");
 const LibraryExplorer = lazy(() => import("./features/library/components/LibraryExplorer"));
+const StudyStatisticsDialog = deferDialog(() => import("./features/learning/components/StudyStatisticsDialog"), "학습 통계", { size: "lg" });
 const SettingsModal = deferDialog(() => import("./components/SettingsModal"), "설정", {
   className: "settings-modal settings-modal--loading",
   size: "xl",
@@ -151,6 +153,7 @@ function AppContent() {
     toggleMastered: toggleBulkMastered,
     toggleDifficult: toggleBulkDifficult,
     patchEntry: patchBulkEntry,
+    patchEntries: patchBulkEntries,
     patchEntryWithImportAssetSession,
     flushEntries: flushBulkEntries,
     setEntriesMaintenanceBlocked: blockBulkEntries,
@@ -160,6 +163,10 @@ function AppContent() {
   const sessionScope = workspaceRequested ? null : generatedSessionScope ?? scopedId ?? resumeScopeId;
   const loadScopedSessions = useCallback(() => sessionScope ? loadEntryExamSessions(sessionScope) : Promise.resolve([]), [sessionScope]);
   const patchEntry = (id: string, patch: EntryPatch) => workspaceRequested ? patchBulkEntry(id, patch) : scopedWork.patch(id, patch);
+  const patchEntries = (ids: string[], patch: EntryPatch) => {
+    assertRealExamSourcesAllowed(ids);
+    return workspaceRequested ? patchBulkEntries(ids, patch) : scopedWork.patchMany(ids, patch);
+  };
   const updateEntry = (id: string, form: EntryFormData, removedImages: string[]) => workspaceRequested ? updateBulkEntry(id, form, removedImages) : scopedWork.patch(id, form);
   const toggleDifficult = (id: string) => workspaceRequested ? toggleBulkDifficult(id) : scopedWork.patch(id, entry => ({ difficulty: entry.difficult ? "none" : "high", difficult: !entry.difficult }));
   const toggleMastered = (id: string) => workspaceRequested ? toggleBulkMastered(id) : scopedWork.patch(id, entry => ({
@@ -826,11 +833,43 @@ function AppContent() {
   const libraryActions = useLibraryFolderActions({
     entries: libraryEntries,
     library,
-    patchEntry,
+    patchEntries,
     confirm,
     prompt,
   });
   const { canNavigate, requestNavigation } = appNavigationController;
+  const [readingResume, setReadingResume] = useState<{ position: RecentStudyPosition; requestId: number }>();
+  useEffect(() => {
+    if (readingResume && (destination !== "section" || (selectedId && selectedId !== readingResume.position.entryId))) {
+      setReadingResume(undefined);
+    }
+  }, [destination, readingResume, selectedId]);
+  const [statisticsOpen, setStatisticsOpen] = useState(false);
+  const openStatistics = () => {
+    if (realProtection.unavailable || realProtection.sessions.length) {
+      void confirm({ title: "학습 통계", message: "실전 시험을 제출한 뒤 학습 통계를 열 수 있습니다." });
+      return;
+    }
+    setStatisticsOpen(true);
+  };
+  const resumeRecentStudy = async () => {
+    const position = readRecentStudyPosition();
+    if (!position) {
+      await confirm({ title: "최근 학습", message: "아직 이어볼 자료가 없습니다." });
+      return;
+    }
+    try {
+      assertRealExamSourcesAllowed([position.entryId]);
+      const entry = workspaceRequested ? entries.find(item => item.id === position.entryId) : await readScopedEntry(position.entryId);
+      if (!entry) throw new Error("이전에 열었던 자료가 삭제되었거나 현재 저장소에 없습니다.");
+      if (await requestNavigation({ entryId: entry.id, section: entry.entryKind, destination: "section" })) {
+        if (!workspaceRequested) scopedWork.setEntry(entry);
+        setReadingResume(current => ({ position, requestId: (current?.requestId ?? 0) + 1 }));
+      }
+    } catch (error) {
+      await confirm({ title: "최근 학습을 열지 못했습니다", message: String(error) });
+    }
+  };
   const questionBankSidebar = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const item of workspaceQuestionItems) counts[item.subject] = (counts[item.subject] ?? 0) + 1;
@@ -921,9 +960,15 @@ function AppContent() {
         await confirm({ title: "원본 이동 불가", message: "원본 항목이 삭제되었거나 찾을 수 없습니다. 생성 당시 출처는 보존되어 있습니다." });
         return;
       }
-      const number = normalizeQuestionNumber(source.sourceQuestionNumber);
-      const { entryAiMaterials } = await import("./features/study-ai/model");
-      if (entryAiMaterials(entry).filter(material => normalizeQuestionNumber(material.source.sourceQuestionNumber) === number).length !== 1) {
+      let hasSource: boolean;
+      try {
+        const { hasUniqueStudyAiSource } = await import("./features/study-ai/resolveStudyAiSource");
+        hasSource = hasUniqueStudyAiSource(entry, source.sourceQuestionNumber);
+      } catch {
+        await confirm({ title: "원본을 열 수 없습니다", message: "문항 출처를 확인하는 도구를 불러오지 못했습니다. 다시 시도해 주세요." });
+        return;
+      }
+      if (!hasSource) {
         await confirm({ title: "원문 문항 확인 필요", message: "원문 문항이 없거나 번호가 중복되어 안전하게 이동할 수 없습니다." });
         return;
       }
@@ -939,6 +984,8 @@ function AppContent() {
         catalogSubjects={subjectOrder} entries={entries} selectedEntryId={selectedId} session={examSession ? hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams) : null} onSaveExam={persistBuilderExam} onStartExam={startBuilderExam} onSettings={() => openSettings("ai")} connection={{ unsupported: !isTauri(), available: isTauri() && Boolean(aiProviderStatus?.available) && !aiProvider.statusLoading && !aiProvider.operationPending, pending: isTauri() && (aiProvider.statusLoading || aiProvider.operationPending), reason: !isTauri() ? "AI 대화는 Windows 설치 앱에서 사용할 수 있습니다. 작성한 내용은 전송되지 않습니다." : aiProvider.statusLoading || aiProvider.operationPending ? "AI 연결 설정을 확인하는 중입니다…" : aiProvider.statusError || aiProviderStatus?.message || "제공자·모델·API 키를 설정한 뒤 대화할 수 있습니다." }} />
     <a className="skip-to-content" href="#app-content" onClick={(event) => { event.preventDefault(); document.getElementById("app-content")?.focus(); }}>본문으로 이동</a>
     <CommandPalette commands={appCommands} execute={executeCommand} />
+    {statisticsOpen && !realProtection.unavailable && !realProtection.sessions.length
+      && <StudyStatisticsDialog onClose={() => setStatisticsOpen(false)} />}
     <div className={`app app-shell${shell.appSidebarCollapsed ? " app-shell--sidebar-collapsed" : ""}${entryPaneCollapsed ? " app-shell--entry-collapsed" : ""}`}>
       <AppSidebar
         navigationController={appNavigationController}
@@ -950,7 +997,7 @@ function AppContent() {
         subjects={{ order: subjectOrder, filter: subjectFilter, counts: browsing ? browse.page?.counts ?? {} : subjectCounts, sectionEntryCount: browsing ? catalogCount : sectionEntryCount, move: moveSubject, select: setSubjectFilter }}
         questionBank={{ active: showQuestionBank, total: sqlQuestionBank ? Object.values(sqlQuestionCounts).reduce((sum, count) => sum + count, 0) : questionBankSidebar.total, subjectCounts: sqlQuestionBank ? sqlQuestionCounts : questionBankSidebar.counts }}
         learningHub={{ active: showLearningHub, total: learningHubSidebar.total, subjectCounts: learningHubSidebar.counts }}
-        actions={{ openNew: () => requestWorkspaceIntent("new"), openImport: () => requestWorkspaceIntent("import"), openLearningImport: () => requestWorkspaceIntent("lecture"), openExamBuilder: () => requestWorkspaceIntent("builder"), openSettings: () => openSettings() }}
+        actions={{ openNew: () => requestWorkspaceIntent("new"), openImport: () => requestWorkspaceIntent("import"), openLearningImport: () => requestWorkspaceIntent("lecture"), openExamBuilder: () => requestWorkspaceIntent("builder"), openSettings: () => openSettings(), resumeStudy: () => void resumeRecentStudy(), openStatistics }}
         destination={sidebarDestination}
         shell={{ collapsed: shell.appSidebarCollapsed, overlay: shell.appSidebarOverlay, onCollapsedChange: shell.setAppSidebarCollapsed }}
       />
@@ -1019,6 +1066,7 @@ function AppContent() {
           {sqlQuestionBank ? (
             <Suspense fallback={<LoadingPlaceholder layout="detail" className="detail-panel" message="문제 은행을 여는 중…" />}>
               <NotebookSqlQuestionBank key={subjectFilter ?? ""} subject={subjectFilter} hideAnswers={settings.viewPreferences.hideAnswers} onCounts={setSqlQuestionCounts} writeRevision={scopedWork.writeRevision} preferences={settings.questionBankPreferences} onPreferencesChange={patchQuestionBankPreferences}
+                onOpenImport={() => requestWorkspaceIntent("import")}
                 onReview={startScopedReview}
                 onOpenWorkspace={(entry, number) => {
                   setResumeScopeId(null);
@@ -1044,8 +1092,8 @@ function AppContent() {
                 onCreateFolder={(parentId) => void libraryActions.createFolder(parentId)}
                 onRenameFolder={(folder) => void libraryActions.renameFolder(folder)}
                 onMoveFolder={(folder, parentId) => void libraryActions.moveFolder(folder, parentId)}
-                onMoveEntries={(entryIds, folderId) => void libraryActions.moveEntries(entryIds, folderId)}
-                onUpdateEntries={(entryIds, patch) => Promise.all(entryIds.map((entryId) => patchEntry(entryId, patch))).then(() => undefined)}
+                onMoveEntries={libraryActions.moveEntries}
+                onUpdateEntries={patchEntries}
                 onDeleteFolder={(folder) => void libraryActions.deleteFolder(folder)}
               />
             </Suspense>
@@ -1207,6 +1255,8 @@ function AppContent() {
                 </> : null}
                 {realProtection.sessions.filter(item => realProtection.unavailable || item.entryId === selected.id || item.questions.some(question => question.sourceEntryId === selected.id || question.sourceReference?.sourceEntryId === selected.id)).map(item => <button key={item.id} type="button" onClick={() => { const latest = savedExamSessions.find(saved => saved.id === item.id); if (latest) setExamSession(latest); }}>실전 이어서 · {item.title}</button>)}
               </section> : <Suspense fallback={<LoadingPlaceholder layout="detail" className="detail-panel" message="자료를 여는 중…" />}><EntryDetail
+              key={readingResume?.position.entryId === selected.id ? `resume-${readingResume.requestId}` : "entry"}
+              resumeReading={readingResume?.position.entryId === selected.id ? readingResume.position : undefined}
               entry={selected}
               examStartError={examStartError?.entryId === selected.id ? examStartError.message : undefined}
               presentationEntry={studySelected}

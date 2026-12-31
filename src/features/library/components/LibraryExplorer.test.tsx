@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { LibraryFolder, WrongAnswerEntry } from "../../../types";
 import LibraryExplorer from "./LibraryExplorer";
@@ -11,6 +11,52 @@ function props(entries: WrongAnswerEntry[] = [entry("one", "미분", { resourceC
 }
 
 describe("LibraryExplorer", () => {
+  it("counts a standalone wrong answer even when its stored answer key is empty", () => {
+    const note = entry("note", "단일 오답", { entryKind: "wrong_answer", answerKey: [] });
+    const projection = { ...note, libraryQuestionCount: 0 };
+    render(<LibraryExplorer {...props([projection])} />);
+    expect(screen.getByText("1문항")).toBeInTheDocument();
+  });
+
+  it("keeps the root uncluttered with no empty navigation groups", () => {
+    render(<LibraryExplorer {...props([])} folders={[]} />);
+    expect(screen.getAllByRole("heading", { name: "보관함" })).toHaveLength(1);
+    expect(screen.queryByRole("navigation", { name: "보관함 경로" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "과목" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "사용자 폴더" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "새 폴더" })).toBeEnabled();
+    expect(screen.getByRole("status")).toHaveTextContent("이 위치에 표시할 자료가 없습니다.");
+  });
+
+  it("sorts by the displayed ordering and clears search without leaving a folder", () => {
+    render(<LibraryExplorer {...props([
+      entry("a", "과학", { folderId: "math" }),
+      entry("b", "함수", { folderId: "math", updatedAt: "2026-02-01" }),
+      entry("c", "미분"),
+    ])} />);
+    fireEvent.click(screen.getByRole("button", { name: "수학 폴더" }));
+    const list = within(screen.getByRole("region", { name: "자료 목록" }));
+    expect(list.getAllByRole("button")[0]).toHaveTextContent("함수");
+    fireEvent.change(screen.getByRole("combobox", { name: "정렬" }), { target: { value: "name" } });
+    expect(list.getAllByRole("button")[0]).toHaveTextContent("과학");
+    const search = screen.getByRole("searchbox", { name: "보관함 검색" });
+    fireEvent.change(search, { target: { value: "미분" } });
+    expect(list.getByRole("status")).toHaveTextContent("검색 조건에 맞는 자료가 없습니다.");
+    fireEvent.click(screen.getByRole("button", { name: "검색어 지우기" }));
+    expect(search).toHaveValue("");
+    expect(list.getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /전체 자료/ }));
+    expect(list.getAllByRole("button")).toHaveLength(3);
+  });
+
+  it("returns to the list when leaving the unit home via the breadcrumb", () => {
+    render(<LibraryExplorer {...props()} navigation={{ subject: "수학", course: "수학 II", unit: "미분" }} />);
+    expect(screen.getByRole("region", { name: "미분 단원 홈" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "보관함" }));
+    expect(screen.getByRole("heading", { name: "최근 자료" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "자료 목록" })).toBeVisible();
+  });
+
   it("navigates subject, course, unit and resource group as lists", () => {
     render(<LibraryExplorer {...props()} />);
     fireEvent.click(screen.getByRole("navigation", { name: "과목 목록" }).querySelector("button")!);

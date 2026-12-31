@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { GeneratedExam } from "../../../types";
@@ -30,7 +30,7 @@ describe("GeneratedExamsDialog", () => {
     render(<GeneratedExamsDialog {...props({ onDelete })} />);
     fireEvent.click(screen.getByRole("button", { name: "삭제" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("삭제 실패");
-    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "다시 시도" })); });
     expect(onDelete).toHaveBeenCalledTimes(2);
   });
 
@@ -44,7 +44,7 @@ describe("GeneratedExamsDialog", () => {
     expect(screen.queryByText("삭제 실패")).not.toBeInTheDocument();
   });
 
-  it("does not start the same delete twice while the first action is pending", () => {
+  it("does not start the same delete twice while the first action is pending", async () => {
     let resolveDelete: (() => void) | undefined;
     const onDelete = vi.fn(() => new Promise<void>((resolve) => {
       resolveDelete = resolve;
@@ -56,7 +56,7 @@ describe("GeneratedExamsDialog", () => {
     fireEvent.click(deleteButton);
 
     expect(onDelete).toHaveBeenCalledTimes(1);
-    resolveDelete?.();
+    await act(async () => { resolveDelete?.(); });
   });
 
   it("handles a failed generated-exam retry without leaving a rejected promise", async () => {
@@ -65,7 +65,7 @@ describe("GeneratedExamsDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "실패한 변경 다시 저장" }));
     expect(await screen.findByText("재저장 실패")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "다시 시도" })); });
     expect(onRetry).toHaveBeenCalledTimes(2);
   });
 
@@ -75,14 +75,14 @@ describe("GeneratedExamsDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "내 모의고사 닫기" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("닫기 실패");
-    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "다시 시도" })); });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
   it("does not enter composition when closing could not save, then permits a safe retry", async () => {
     const onCreate = vi.fn();
     const onClose = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     render(<GeneratedExamsDialog {...props({ exams: [], onClose, onCreate })} />);
-    fireEvent.click(screen.getByRole("button", { name: "모의고사 만들기" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "모의고사 만들기" })); });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(onCreate).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByRole("button", { name: "모의고사 만들기" })).toBeEnabled());

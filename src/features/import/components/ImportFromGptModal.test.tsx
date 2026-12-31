@@ -330,7 +330,7 @@ describe("ImportFromGptModal", () => {
       target: { value: JSON.stringify({ answerKey: [{ questionNumber: "1", answer: "③" }] }) },
     });
     await waitFor(() => expect(screen.getByTestId("import-primary-action")).not.toBeDisabled());
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ answerKey: [expect.objectContaining({ questionNumber: "1", answer: "③" })], question: "" }), undefined, [], [], undefined);
   });
 
@@ -589,7 +589,7 @@ describe("ImportFromGptModal", () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
-  it("falls back to AI audit when user expected question input is cleared", () => {
+  it("falls back to AI audit when user expected question input is cleared", async () => {
     const onApply = vi.fn();
     render(
       <ImportFromGptModal
@@ -619,7 +619,7 @@ describe("ImportFromGptModal", () => {
 
     expect(screen.queryByText("사용자 기준")).not.toBeInTheDocument();
     expect(screen.queryByText(/2번 문제가 이미지에서 예상됐지만/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -629,7 +629,7 @@ describe("ImportFromGptModal", () => {
     );
   });
 
-  it("allows confirmable handwriting and figure risks without a pre-import confirmation gate", () => {
+  it("allows confirmable handwriting and figure risks without a pre-import confirmation gate", async () => {
     const onApply = vi.fn();
     render(
       <ImportFromGptModal
@@ -659,7 +659,7 @@ describe("ImportFromGptModal", () => {
 
     expect(screen.getByText("검토 권장")).toBeInTheDocument();
     expect(screen.getByTestId("import-primary-action")).toBeEnabled();
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -669,7 +669,7 @@ describe("ImportFromGptModal", () => {
     );
   });
 
-  it("allows described-only figures without blocking confirmation", () => {
+  it("allows described-only figures without blocking confirmation", async () => {
     const onApply = vi.fn();
     render(
       <ImportFromGptModal
@@ -706,7 +706,7 @@ describe("ImportFromGptModal", () => {
 
     expect(screen.getByText("설명 도표")).toBeInTheDocument();
     expect(screen.queryByLabelText(/손글씨\/도표 연결 위험 항목을 확인했습니다/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -721,7 +721,7 @@ describe("ImportFromGptModal", () => {
     );
   });
 
-  it("offers figure actions for original figures without linked images", () => {
+  it("offers figure actions for original figures without linked images", async () => {
     const onApply = vi.fn();
     render(
       <ImportFromGptModal
@@ -761,7 +761,7 @@ describe("ImportFromGptModal", () => {
     expect(screen.getByTestId("import-primary-action")).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "도표 항목 제외" }));
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -771,7 +771,7 @@ describe("ImportFromGptModal", () => {
     );
   });
 
-  it("shows preview after paste and applies parsed data", () => {
+  it("shows preview after paste and applies parsed data", async () => {
     const onApply = vi.fn();
     render(
       <ImportFromGptModal
@@ -789,7 +789,7 @@ describe("ImportFromGptModal", () => {
     expect(screen.getByText("1문항")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("JSON이 아닌 텍스트로 감지되었습니다");
 
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -852,7 +852,7 @@ describe("ImportFromGptModal", () => {
     expect(screen.getByText(/난이도가 모두 동일합니다/)).toBeInTheDocument();
   });
 
-  it("keeps the base problem-sheet import focused while preserving answer data", () => {
+  it("keeps the base problem-sheet import focused while preserving answer data", async () => {
     const onApply = vi.fn();
     render(
       <ImportFromGptModal
@@ -888,7 +888,7 @@ describe("ImportFromGptModal", () => {
     expect(screen.getByText("답안지 미리보기")).toBeInTheDocument();
 
     confirmDangerousImportIfShown();
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -977,7 +977,7 @@ describe("ImportFromGptModal", () => {
     expect(await screen.findByText("JSON")).toBeInTheDocument();
     expect(screen.getByText("q1.png")).toBeInTheDocument();
     confirmDangerousImportIfShown();
-    fireEvent.click(screen.getByRole("button", { name: "해설 적용하기" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "해설 적용하기" })); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -989,7 +989,7 @@ describe("ImportFromGptModal", () => {
     );
   });
 
-  it("applies edited preview fields and edited answer key values for legacy flat import", () => {
+  it("applies edited preview fields and edited answer key values for legacy flat import", async () => {
     const onApply = vi.fn();
     render(
       <ImportFromGptModal
@@ -1030,7 +1030,7 @@ describe("ImportFromGptModal", () => {
     fireEvent.change(screen.getByLabelText("1 풀이"), { target: { value: "수정 풀이" } });
 
     confirmDangerousImportIfShown();
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1048,7 +1048,7 @@ describe("ImportFromGptModal", () => {
     );
   });
 
-  it("clears imported tags before applying", () => {
+  it("clears imported tags before applying", async () => {
     const onApply = vi.fn();
     render(
       <ImportFromGptModal
@@ -1070,7 +1070,7 @@ describe("ImportFromGptModal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "태그 전체 삭제" }));
     confirmDangerousImportIfShown();
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
 
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1213,7 +1213,7 @@ describe("ImportFromGptModal", () => {
     expect(screen.queryByText(/순수 JSON 결과가 필요합니다/)).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "개념 자료 JSON 변환" })).not.toBeInTheDocument();
     confirmDangerousImportIfShown();
-    fireEvent.click(screen.getByTestId("import-primary-action"));
+    await act(async () => { fireEvent.click(screen.getByTestId("import-primary-action")); });
     expect(onApply).not.toHaveBeenCalled();
     expect(onApplyEntries).toHaveBeenCalledWith(
       [expect.objectContaining({

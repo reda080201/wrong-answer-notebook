@@ -224,12 +224,10 @@ export function clearImageUrlCache(filename?: string): void {
 export async function deleteImage(filename: string, options: { excludePendingDeletionIds?: readonly string[] } = {}): Promise<void> {
   try {
     if (getStorageBackendKind() === "isolated-browser") {
-      const [{ getBrowserProtectedImageReferences, loadBrowserEntriesForImageReferences }, { deleteBrowserImage }] = await Promise.all([
-        import("./browserImageReferences"),
-        import("./browserImageStore"),
-      ]);
+      const { getBrowserProtectedImageReferences, loadBrowserEntriesForImageReferences } = await import("./browserImageReferences");
       const references = getBrowserProtectedImageReferences(loadBrowserEntriesForImageReferences(), options);
       if (references.has(filename)) return;
+      const { deleteBrowserImage } = await import("./browserImageStore");
       await deleteBrowserImage(filename);
       clearImageUrlCache(filename);
       return;

@@ -3,6 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 import CommandPalette from "./CommandPalette";
 
 describe("CommandPalette", () => {
+  it("leaves Ctrl+R and Cmd+R alone while plain R opens today's review", () => {
+    const onExecute = vi.fn();
+    render(<CommandPalette commands={[{ id: "today-review", label: "오늘 복습", onExecute }]} />);
+    fireEvent.keyDown(document, { key: "r", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "r", metaKey: true });
+    expect(onExecute).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "r" });
+    expect(onExecute).toHaveBeenCalledTimes(1);
+  });
+
   it("opens with Ctrl+K and executes filtered commands", () => {
     const onExecute = vi.fn();
     render(<CommandPalette commands={[{ id: "new-entry", label: "새 오답 추가", onExecute }]} />);

@@ -1,8 +1,11 @@
 import { Button } from "../../../shared/ui/Button";
 import { createContext, useCallback, useContext, useMemo, useState, type MouseEvent } from "react";
-import { FileText, FolderInput, MoreHorizontal, Star } from "lucide-react";
-import type { LibraryFolder, LibraryNavigationGroup, LibraryNavigationPreference, LibraryPreferences, LearningResourceClassification, WrongAnswerEntry } from "../../../types";
+import { ArrowLeft, ChevronDown, ChevronRight, FileText, Folder, FolderInput, FolderPlus, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
+import { IconButton } from "../../../shared/ui/IconButton";
+import SearchField from "../../../shared/ui/SearchField";
+import type { LibraryFolder, LibraryNavigationGroup, LibraryNavigationPreference, LibraryPreferences, LearningResourceClassification } from "../../../types";
 import { compareLibraryClassifications, getLibraryResourceGroup, normalizeLibraryPreferences, projectLibraryResource, resourceTypeLabel, type LibraryResourceEntry } from "../../../utils/libraryClassification";
+import type { EntryPatch } from "../../../hooks/useEntries";
 import Dialog from "../../../shared/ui/Dialog";
 import Menu from "../../../shared/ui/Menu";
 
@@ -16,8 +19,8 @@ export interface LibraryExplorerProps {
   onCreateFolder(parentId?: string): void;
   onRenameFolder(folder: LibraryFolder): void;
   onMoveFolder(folder: LibraryFolder, parentId?: string): void;
-  onMoveEntries(entryIds: string[], folderId?: string): void;
-  onUpdateEntries?(entryIds: string[], patch: Partial<WrongAnswerEntry>): Promise<void> | void;
+  onMoveEntries(entryIds: string[], folderId?: string): Promise<void> | void;
+  onUpdateEntries?(entryIds: string[], patch: EntryPatch): Promise<void> | void;
   onDeleteFolder(folder: LibraryFolder): void;
 }
 
@@ -46,7 +49,9 @@ function folderPath(folder: LibraryFolder, folders: LibraryFolder[]): string[] {
 }
 
 function countQuestions(entry: LibraryResourceEntry): number {
-  return entry.libraryQuestionCount ?? entry.structuredQuestions?.length ?? entry.answerKey?.length ?? (entry.entryKind === "problem_sheet" ? Math.max(1, (entry.question ?? "").split(/\n(?=\s*(?:\d+|[①-⑳])[.)、:])/).filter(Boolean).length) : 1);
+  const count = entry.libraryQuestionCount ?? entry.structuredQuestions?.length ?? entry.answerKey?.length;
+  if (entry.entryKind === "wrong_answer") return Math.max(1, count ?? 1);
+  return count ?? (entry.entryKind === "problem_sheet" ? Math.max(1, (entry.question ?? "").split(/\n(?=\s*(?:\d+|[①-⑳])[.)、:])/).filter(Boolean).length) : 1);
 }
 
 function EntryRow({ entry, separateMockExams, onOpen, selected, onSelect }: { entry: LibraryResourceEntry; separateMockExams: boolean; onOpen(): void; selected?: boolean; onSelect?(): void }) {
@@ -80,6 +85,10 @@ export default function LibraryExplorer({ folders, entries, preferences, navigat
   const libraryPreferences = normalizeLibraryPreferences(preferences ?? DEFAULT_LIBRARY_PREFERENCES);
   const [subject, setSubject] = useState<string | null>(navigation?.subject ?? null); const [course, setCourse] = useState<string | null>(navigation?.course ?? null); const [unit, setUnit] = useState<string | null>(navigation?.unit ?? null);
   const [resourceGroup, setResourceGroup] = useState<ResourceGroup>(() => groupForNavigation(navigation)); const [search, setSearch] = useState(""); const [sort, setSort] = useState<SortKey>("updated");
+  const [bulkError, setBulkError] = useState("");
+  const [bulkPending, setBulkPending] = useState(false);
+  const [tagInput, setTagInput] = useState("");
+  const [folderTarget, setFolderTarget] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [unitHomeOpen, setUnitHomeOpen] = useState(Boolean(navigation?.unit && groupForNavigation(navigation) === "all"));
   const [classificationOpen, setClassificationOpen] = useState(false);
@@ -103,7 +112,8 @@ export default function LibraryExplorer({ folders, entries, preferences, navigat
     const nextCourse = next.course === undefined ? course : next.course;
     const nextUnit = next.unit === undefined ? unit : next.unit;
     const nextGroup = next.group ?? resourceGroup;
-    if (next.group && next.group !== "all") setUnitHomeOpen(false);
+    setCurrentFolderId(undefined);
+    if (!nextUnit || (next.group && next.group !== "all")) setUnitHomeOpen(false);
     setSubject(nextSubject); setCourse(nextCourse); setUnit(nextUnit); setResourceGroup(nextGroup);
     onNavigationChange?.({ subject: nextSubject ?? undefined, course: nextCourse ?? undefined, unit: nextUnit ?? undefined, group: nextGroup });
   }, [course, onNavigationChange, resourceGroup, subject, unit]);
@@ -129,11 +139,67 @@ export default function LibraryExplorer({ folders, entries, preferences, navigat
         : (left ?? "").localeCompare(right ?? "", "ko");
     }) as string[];
   }, [course, projections, subject]);
-  const visible = useMemo(() => projections.filter((item) => { const c = item.classification; if (subject && c.subject !== subject) return false; if (course && c.course !== course) return false; if (unit && c.unit !== unit) return false; if (resourceGroup === "lectures" && item.group !== "특강") return false; if (resourceGroup === "problems" && item.group === "특강") return false; if (resourceGroup === "past" && item.group !== "기출") return false; if (resourceGroup === "nset" && item.group !== "N제") return false; if (resourceGroup === "mocks" && item.group !== "모의고사") return false; if (resourceGroup === "unclassified" && item.group !== "미분류") return false; const query = search.trim().toLocaleLowerCase("ko"); return !query || `${item.entry.title} ${item.entry.subject} ${c.unit ?? ""} ${item.entry.tags.join(" ")}`.toLocaleLowerCase("ko").includes(query); }).sort((a, b) => sort === "name" ? a.entry.title.localeCompare(b.entry.title, "ko") : sort === "created" ? b.entry.createdAt.localeCompare(a.entry.createdAt) : sort === "type" ? resourceTypeLabel(a.classification.resourceType).localeCompare(resourceTypeLabel(b.classification.resourceType), "ko") : compareLibraryClassifications(a.classification, b.classification, a.entry.id, b.entry.id)), [course, projections, resourceGroup, search, sort, subject, unit]);
   const currentFolder = folders.find(folder => folder.id === currentFolderId);
-  const folderEntries = currentFolder ? entries.filter((entry) => entry.folderId === currentFolderId) : [];
-  const toggleFolder = (id: string) => setFolderExpanded((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const renderFolders = (parentId?: string, depth = 0) => childrenOf(folders, parentId).map((folder) => { const children = childrenOf(folders, folder.id); const open = folderExpanded.has(folder.id); return <li key={folder.id} className="library-folder-row" style={{ paddingLeft: `${depth * 12}px` }}><button type="button" className="library-folder-toggle" aria-label={`${folder.name} ${open ? "접기" : "펼치기"}`} onClick={() => toggleFolder(folder.id)}>{children.length ? (open ? "▾" : "▸") : "·"}</button><button type="button" className={currentFolderId === folder.id ? "is-active" : ""} onClick={() => setCurrentFolderId(folder.id)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { const entryIds = event.dataTransfer.getData("application/x-entry-ids").split(",").filter(Boolean); const movedFolderId = event.dataTransfer.getData("application/x-folder-id"); if (entryIds.length) onMoveEntries(entryIds, folder.id); else if (movedFolderId) { const moved = folders.find((item) => item.id === movedFolderId); if (moved) onMoveFolder(moved, folder.id); } }}>{folder.name}</button><span className="library-folder-actions"><button type="button" aria-label={`${folder.name} 이름 변경`} onClick={() => onRenameFolder(folder)}>이름 변경</button><button type="button" aria-label={`${folder.name} 삭제`} onClick={() => onDeleteFolder(folder)}>삭제</button></span>{open && children.length ? <ul>{renderFolders(folder.id, depth + 1)}</ul> : null}</li>; });
+  const query = search.trim().toLocaleLowerCase("ko");
+  const visible = useMemo(() => projections.filter((item) => {
+    const c = item.classification;
+    if (currentFolder) {
+      if (item.entry.folderId !== currentFolder.id) return false;
+    } else {
+      if (subject && c.subject !== subject) return false;
+      if (course && c.course !== course) return false;
+      if (unit && c.unit !== unit) return false;
+      if (resourceGroup === "lectures" && item.group !== "특강") return false;
+      if (resourceGroup === "problems" && item.group === "특강") return false;
+      if (resourceGroup === "past" && item.group !== "기출") return false;
+      if (resourceGroup === "nset" && item.group !== "N제") return false;
+      if (resourceGroup === "mocks" && item.group !== "모의고사") return false;
+      if (resourceGroup === "unclassified" && item.group !== "미분류") return false;
+    }
+    return !query || `${item.entry.title} ${item.entry.subject} ${c.unit ?? ""} ${item.entry.tags.join(" ")}`.toLocaleLowerCase("ko").includes(query);
+  }).sort((a, b) => {
+    if (sort === "name") return a.entry.title.localeCompare(b.entry.title, "ko");
+    if (sort === "created") return b.entry.createdAt.localeCompare(a.entry.createdAt);
+    if (sort === "type") return resourceTypeLabel(a.classification.resourceType).localeCompare(resourceTypeLabel(b.classification.resourceType), "ko");
+    return b.entry.updatedAt.localeCompare(a.entry.updatedAt) || compareLibraryClassifications(a.classification, b.classification, a.entry.id, b.entry.id);
+  }), [course, currentFolder, projections, resourceGroup, query, sort, subject, unit]);
+  const toggleFolder = (id: string) => setFolderExpanded((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+  const renderFolders = (parentId?: string) => childrenOf(folders, parentId).map((folder) => {
+    const children = childrenOf(folders, folder.id);
+    const open = folderExpanded.has(folder.id);
+    const toggleLabel = `${folder.name} ${open ? "접기" : "펼치기"}`;
+    return <li key={folder.id} className="library-folder-row">
+      {children.length ? (
+        <IconButton className="library-folder-toggle" size="compact" label={toggleLabel} title={toggleLabel}
+          aria-expanded={open} onClick={() => toggleFolder(folder.id)}>
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </IconButton>
+      ) : <Folder className="library-folder-icon" size={16} aria-hidden="true" />}
+      <button type="button" className="library-folder-name" aria-current={currentFolder === folder ? "location" : undefined}
+        title={folder.name} onClick={() => setCurrentFolderId(folder.id)} onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          const entryIds = event.dataTransfer.getData("application/x-entry-ids").split(",").filter(Boolean);
+          const movedFolderId = event.dataTransfer.getData("application/x-folder-id");
+          if (entryIds.length) void runBulk(async () => { await onMoveEntries(entryIds, folder.id); });
+          else if (movedFolderId) {
+            const moved = folders.find((item) => item.id === movedFolderId);
+            if (moved) onMoveFolder(moved, folder.id);
+          }
+        }}>
+        {folder.name}
+      </button>
+      <span className="library-folder-actions">
+        <IconButton size="compact" label={`${folder.name} 이름 변경`} title="이름 변경" onClick={() => onRenameFolder(folder)}><Pencil size={15} /></IconButton>
+        <IconButton size="compact" label={`${folder.name} 삭제`} title="삭제" onClick={() => onDeleteFolder(folder)}><Trash2 size={15} /></IconButton>
+      </span>
+      {open && children.length ? <ul>{renderFolders(folder.id)}</ul> : null}
+    </li>;
+  });
   const unitProjections = projections.filter((item) => (!subject || item.classification.subject === subject) && (!course || item.classification.course === course) && (!unit || item.classification.unit === unit));
   const unitHome = useMemo(() => ({
     lectures: unitProjections.filter((item) => item.group === "특강"),
@@ -153,14 +219,179 @@ export default function LibraryExplorer({ folders, entries, preferences, navigat
   };
   const saveClassification = async () => {
     if (!onUpdateEntries || selectedIds.size === 0) return;
-    const changed = Object.entries(classificationDraft).filter(([, value]) => value !== "").reduce<Record<string, unknown>>((result, [key, value]) => ({ ...result, [key]: value }), {});
-    await Promise.all([...selectedIds].map((id) => onUpdateEntries([id], { resourceClassification: { ...(entries.find((entry) => entry.id === id)?.resourceClassification ?? {}), ...changed, ...Object.fromEntries([...clearFields].map((field) => [field, undefined])) } })));
-    setClassificationOpen(false); setSelectedIds(new Set());
+    const changed = Object.fromEntries(Object.entries(classificationDraft)
+      .filter(([, value]) => value !== undefined && value !== "")
+      .map(([field, value]) => [field, typeof value === "string" ? value.trim() : value])
+      .filter(([, value]) => value !== ""));
+    await runBulk(async () => {
+      await onUpdateEntries([...selectedIds], entry => ({
+        ...(typeof changed.subject === "string" && changed.subject.trim() && !clearFields.has("subject") ? { subject: changed.subject.trim() } : {}),
+        resourceClassification: { ...entry.resourceClassification, ...changed, ...Object.fromEntries([...clearFields].map(field => [field, undefined])) },
+      }));
+      setClassificationOpen(false);
+      setSelectedIds(new Set());
+    });
   };
+  const runBulk = async (action: () => Promise<void>) => {
+    if (bulkPending) return;
+    setBulkPending(true);
+    setBulkError("");
+    try { await action(); }
+    catch (error) { setBulkError(String(error)); }
+    finally { setBulkPending(false); }
+  };
+  const updateTags = (remove: boolean) => void runBulk(async () => {
+    const tags = tagInput.split(",").map(tag => tag.trim()).filter(Boolean);
+    if (!onUpdateEntries || !tags.length) return;
+    await onUpdateEntries([...selectedIds], entry => ({
+      tags: remove ? entry.tags.filter(tag => !tags.includes(tag)) : [...new Set([...entry.tags, ...tags])],
+    }));
+    setTagInput("");
+  });
   const visibleGroups: ResourceGroup[] = ["all", "lectures", "problems", "past", "nset", ...(libraryPreferences.separateMockExams ? ["mocks" as const] : []), "unclassified"];
-  return <LibraryRowContext.Provider value={{ displayMode: libraryPreferences.displayMode ?? "standard", folders, onFavorite: onUpdateEntries ? async (entry) => { await onUpdateEntries([entry.id], { libraryFavorite: !entry.libraryFavorite }); } : undefined, onClassify: (entryId) => { setSelectedIds(new Set([entryId])); setClassificationDraft(entries.find((entry) => entry.id === entryId)?.resourceClassification ?? {}); setClearFields(new Set()); setClassificationOpen(true); }, onMoveToFolder: onMoveEntries ? (entryId, folderId) => onMoveEntries([entryId], folderId) : undefined }}><section className="library-explorer" aria-label="학습 자료 보관함">
-    <aside className="library-subject-pane"><header className="library-pane-header"><div><span className="library-eyebrow">학습 자료</span><h2>보관함</h2></div><button type="button" className="btn-icon" aria-label="새 폴더" onClick={() => onCreateFolder(currentFolder?.id)}>+</button></header><button type="button" className={!subject && !course && !unit ? "library-nav-item is-active" : "library-nav-item"} onClick={() => updateNavigation({ subject: null, course: null, unit: null, group: "all" })}>전체 자료 <span>{entries.length}</span></button><h3>과목</h3><nav aria-label="과목 목록">{subjects.map((item) => <button type="button" key={item} className={subject === item ? "library-nav-item is-active" : "library-nav-item"} onClick={() => updateNavigation({ subject: item, course: null, unit: null, group: "all" })}>{item}<span>{projections.filter((p) => p.classification.subject === item).length}</span></button>)}</nav>{libraryPreferences.showUserFolders && showFolders && <section className="library-user-folders"><div className="library-section-heading"><h3>사용자 폴더</h3><button type="button" className="btn-icon" aria-label="사용자 폴더 접기" onClick={() => setShowFolders(false)}>−</button></div><ul>{renderFolders()}</ul></section>}{!showFolders && libraryPreferences.showUserFolders && <button type="button" className="library-nav-item" onClick={() => setShowFolders(true)}>사용자 폴더 표시</button>}</aside>
-    <main className="library-resource-pane"><header className="library-resource-toolbar"><nav aria-label="보관함 경로"><button type="button" onClick={() => updateNavigation({ subject: null, course: null, unit: null, group: "all" })}>보관함</button>{subject && <> <span>/</span><button type="button" onClick={() => updateNavigation({ course: null, unit: null, group: "all" })}>{subject}</button></>}{course && <> <span>/</span><button type="button" onClick={() => updateNavigation({ unit: null, group: "all" })}>{course}</button></>}{unit && <><span>/</span><strong>{unit}</strong></>}</nav><div className="library-toolbar-controls ui-filter-fields"><input type="search" aria-label="보관함 검색" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="자료 검색" /><label>정렬<select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="updated">최근 수정</option><option value="name">이름</option><option value="created">추가일</option><option value="type">자료 유형</option></select></label></div></header>{subject && !course && courses.length > 0 && <section className="library-unit-outline"><h2>{subject}</h2><p>과목의 강의와 문제를 단원별로 탐색합니다.</p>{courses.map((item) => <button type="button" key={item} onClick={() => updateNavigation({ course: item, unit: null, group: "all" })}>{item}<span>{projections.filter((p) => p.classification.course === item && p.classification.subject === subject).length}개 자료</span></button>)}</section>}{course && !unit && units.length > 0 && <section className="library-unit-outline"><h2>{course}</h2>{units.map((item) => <button type="button" key={item} onClick={() => { const group = libraryPreferences.defaultUnitView === "lectures" ? "lectures" : libraryPreferences.defaultUnitView === "problems" ? "problems" : "all"; setUnitHomeOpen(group === "all"); updateNavigation({ unit: item, group }); }}>{item}<span>{projections.filter((p) => p.classification.unit === item && p.classification.course === course).length}개 자료</span></button>)}</section>}{unit && <div className="library-group-tabs" role="tablist" aria-label="단원 자료 유형">{visibleGroups.map((group) => <button type="button" role="tab" aria-selected={resourceGroup === group && !unitHomeOpen} className={resourceGroup === group && !unitHomeOpen ? "is-active" : ""} key={group} onClick={() => { setUnitHomeOpen(false); updateNavigation({ group }); }}>{groupLabel(group)}</button>)}</div>}{selectedIds.size > 0 && <div className="library-selection-bar" role="region" aria-label="자료 일괄 작업"><span>{selectedIds.size}개 자료 선택됨</span><Button type="button" variant="primary" size="compact" onClick={openClassification} disabled={!onUpdateEntries}>분류 편집</Button><Button type="button" size="compact" onClick={() => setSelectedIds(new Set())}>선택 해제</Button></div>}{currentFolder && <div className="library-folder-context"><span>{folderPath(currentFolder, folders).join(" / ")}</span><button type="button" onClick={() => setCurrentFolderId(undefined)}>단원 탐색으로 돌아가기</button>{folderEntries.map((entry) => <EntryRow key={entry.id} entry={entry} separateMockExams={libraryPreferences.separateMockExams} selected={selectedIds.has(entry.id)} onSelect={() => setSelectedIds((current) => { const next = new Set(current); if (next.has(entry.id)) next.delete(entry.id); else next.add(entry.id); return next; })} onOpen={() => onOpenEntry(entry.id)} />)}</div>}{!currentFolder && unitHomeOpen && unit && <section className="library-unit-home" aria-label={`${unit} 단원 홈`}><h2>{unit}</h2><p>이어서 볼 자료와 단원별 학습 자료를 빠르게 엽니다.</p><div className="library-unit-home-summary"><span>특강 {unitHome.lectures.length}개</span><span>기출 {unitHome.past.length}개</span><span>N제 {unitHome.nset.length}개</span></div><h3>최근 본 자료</h3><div className="library-unit-home-list">{unitHome.recent.map((item) => <EntryRow key={item.entry.id} entry={item.entry} separateMockExams={libraryPreferences.separateMockExams} selected={selectedIds.has(item.entry.id)} onSelect={() => setSelectedIds((current) => { const next = new Set(current); if (next.has(item.entry.id)) next.delete(item.entry.id); else next.add(item.entry.id); return next; })} onOpen={() => onOpenEntry(item.entry.id)} />)}</div><Button type="button" size="compact" onClick={() => setUnitHomeOpen(false)}>전체 자료 보기</Button></section>}{!currentFolder && !unitHomeOpen && <section className={`library-resource-list library-resource-list--${libraryPreferences.listDensity}`} aria-label="자료 목록"><div className="library-list-heading"><div><h2>{unit ?? course ?? subject ?? "최근 자료"}</h2><p>{visible.length}개 자료</p></div></div>{visible.length ? visible.map((item) => <EntryRow key={item.entry.id} entry={item.entry} separateMockExams={libraryPreferences.separateMockExams} selected={selectedIds.has(item.entry.id)} onSelect={() => setSelectedIds((current) => { const next = new Set(current); if (next.has(item.entry.id)) next.delete(item.entry.id); else next.add(item.entry.id); return next; })} onOpen={() => onOpenEntry(item.entry.id)} />) : <p className="library-empty">이 위치에 표시할 자료가 없습니다.</p>}</section>}</main>
-    <Dialog open={classificationOpen} onClose={() => setClassificationOpen(false)} ariaLabel="자료 분류 편집" size="lg"><header className="modal-head"><h2>자료 분류 편집</h2><p>{selectedIds.size}개 자료에 적용</p></header><div className="library-classification-form">{([['subject','과목'],['course','교육과정'],['majorUnit','대단원'],['unit','단원'],['subunit','소단원']] as const).map(([field, label]) => <label key={field}>{label}<input value={String(classificationDraft[field] ?? "")} placeholder="변경하지 않으면 기존 값 유지" onChange={(event) => { setClassificationDraft((current) => ({ ...current, [field]: event.target.value })); setClearFields((current) => { const next = new Set(current); next.delete(field); return next; }); }} /><Button type="button" size="compact" onClick={() => setClearFields((current) => { const next = new Set(current); if (next.has(field)) next.delete(field); else next.add(field); return next; })}>{clearFields.has(field) ? "분류 해제 예정" : "분류 해제"}</Button></label>)}<label>자료 유형<select value={String(classificationDraft.resourceType ?? "")} onChange={(event) => { setClassificationDraft((current) => ({ ...current, resourceType: event.target.value as LearningResourceClassification["resourceType"] })); setClearFields((current) => { const next = new Set(current); next.delete("resourceType"); return next; }); }}><option value="">변경하지 않음</option>{Object.entries({ past_collection: "기출", official_mock: "공식 모의고사", education_office_mock: "공식 모의고사", nset: "N제", problem_set: "문제 세트", private_mock: "사설 모의고사", lecture: "특강", other: "미분류" }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><Button type="button" size="compact" onClick={() => setClearFields((current) => { const next = new Set(current); if (next.has("resourceType")) next.delete("resourceType"); else next.add("resourceType"); return next; })}>{clearFields.has("resourceType") ? "분류 해제 예정" : "분류 해제"}</Button></label><fieldset><legend>계층 정렬 순서</legend>{([['courseOrder','교육과정'],['majorUnitOrder','대단원'],['unitOrder','단원'],['subunitOrder','소단원']] as const).map(([field, label]) => <label key={field}>{label}<input type="number" min="0" step="1" value={classificationDraft[field] == null ? "" : String(classificationDraft[field])} placeholder="자동 정렬" onChange={(event) => { const value = event.target.value; setClassificationDraft((current) => ({ ...current, [field]: value === "" ? undefined : Number(value) })); }} /><Button type="button" size="compact" onClick={() => setClearFields((current) => { const next = new Set(current); if (next.has(field)) next.delete(field); else next.add(field); return next; })}>{clearFields.has(field) ? "순서 해제 예정" : "순서 해제"}</Button></label>)}</fieldset></div><footer className="modal-actions"><Button type="button" onClick={() => setClassificationOpen(false)}>취소</Button><Button type="button" variant="primary" onClick={() => void saveClassification()} disabled={!onUpdateEntries}>저장</Button></footer></Dialog>
+  const showUnitHome = !currentFolder && unitHomeOpen && unit && !query;
+  const listTitle = unit ?? course ?? subject ?? (query ? "검색 결과" : sort === "updated" ? "최근 자료" : "전체 자료");
+  const openAll = () => updateNavigation({ subject: null, course: null, unit: null, group: "all" });
+  const folderToggle = showFolders ? "사용자 폴더 접기" : "사용자 폴더 표시";
+  const renderEntry = ({ entry }: { entry: LibraryResourceEntry }) => (
+    <EntryRow key={entry.id} entry={entry} separateMockExams={libraryPreferences.separateMockExams}
+      selected={selectedIds.has(entry.id)} onOpen={() => onOpenEntry(entry.id)}
+      onSelect={() => setSelectedIds((current) => {
+        const next = new Set(current);
+        if (next.has(entry.id)) next.delete(entry.id);
+        else next.add(entry.id);
+        return next;
+      })}
+    />
+  );
+  return <LibraryRowContext.Provider value={{ displayMode: libraryPreferences.displayMode ?? "standard", folders, onFavorite: onUpdateEntries ? async (entry) => { await onUpdateEntries([entry.id], { libraryFavorite: !entry.libraryFavorite }); } : undefined, onClassify: (entryId) => { setSelectedIds(new Set([entryId])); setClassificationDraft(entries.find((entry) => entry.id === entryId)?.resourceClassification ?? {}); setClearFields(new Set()); setClassificationOpen(true); }, onMoveToFolder: (entryId, folderId) => void runBulk(async () => { await onMoveEntries([entryId], folderId); }) }}><section className="library-explorer" aria-label="학습 자료 보관함">
+    <aside className="library-subject-pane">
+      <header className="library-pane-header">
+        <h2>보관함</h2>
+        <IconButton label="새 폴더" title="새 폴더" onClick={() => onCreateFolder(currentFolder?.id)}><FolderPlus size={18} /></IconButton>
+      </header>
+      <button type="button" className="library-nav-item" aria-current={!currentFolder && !subject && !course && !unit ? "location" : undefined} onClick={openAll}>
+        전체 자료 <span>{entries.length}</span>
+      </button>
+      {subjects.length > 0 && <nav aria-label="과목 목록">
+        <h3>과목</h3>
+        {subjects.map((item) => (
+          <button type="button" key={item} className="library-nav-item"
+            aria-current={!currentFolder && subject === item ? "location" : undefined}
+            onClick={() => updateNavigation({ subject: item, course: null, unit: null, group: "all" })}>
+            {item}<span>{projections.filter((p) => p.classification.subject === item).length}</span>
+          </button>
+        ))}
+      </nav>}
+      {libraryPreferences.showUserFolders && folders.length > 0 && <section className="library-user-folders">
+        <div className="library-section-heading">
+          <h3>사용자 폴더</h3>
+          <IconButton label={folderToggle} title={folderToggle} size="compact" aria-expanded={showFolders} onClick={() => setShowFolders(!showFolders)}>
+            {showFolders ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          </IconButton>
+        </div>
+        {showFolders && <ul>{renderFolders()}</ul>}
+      </section>}
+    </aside>
+    <main className="library-resource-pane">
+      <header className="library-resource-toolbar">
+        <div className="library-list-heading">
+          {currentFolder ? (
+            <button type="button" className="library-return" onClick={() => setCurrentFolderId(undefined)}>
+              <ArrowLeft size={16} aria-hidden="true" />단원 탐색으로 돌아가기
+            </button>
+          ) : (subject || course || unit) && <nav aria-label="보관함 경로">
+            <button type="button" onClick={openAll}>보관함</button>
+            <ChevronRight size={15} aria-hidden="true" />
+            {subject && (course || unit) && <>
+              <button type="button" onClick={() => updateNavigation({ course: null, unit: null, group: "all" })}>{subject}</button>
+              <ChevronRight size={15} aria-hidden="true" />
+            </>}
+            {course && unit && <>
+              <button type="button" onClick={() => updateNavigation({ unit: null, group: "all" })}>{course}</button>
+              <ChevronRight size={15} aria-hidden="true" />
+            </>}
+          </nav>}
+          <h2>{currentFolder ? folderPath(currentFolder, folders).join(" / ") : listTitle}</h2>
+          <span>{visible.length.toLocaleString()}개</span>
+        </div>
+        <div className="library-toolbar-controls ui-filter-fields">
+          <SearchField ariaLabel="보관함 검색" value={search} onChange={setSearch} placeholder="자료 검색" />
+          <label>정렬
+            <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>
+              <option value="updated">최근 수정</option>
+              <option value="name">이름</option>
+              <option value="created">추가일</option>
+              <option value="type">자료 유형</option>
+            </select>
+          </label>
+        </div>
+      </header>
+      {!currentFolder && !query && subject && !course && courses.length > 0 && <section className="library-unit-outline">
+        <p>과목의 강의와 문제를 단원별로 탐색합니다.</p>
+        {courses.map((item) => (
+          <button type="button" key={item} onClick={() => updateNavigation({ course: item, unit: null, group: "all" })}>
+            {item}<span>{projections.filter((p) => p.classification.course === item && p.classification.subject === subject).length}개 자료</span>
+          </button>
+        ))}
+      </section>}
+      {!currentFolder && !query && course && !unit && units.length > 0 && <section className="library-unit-outline">
+        {units.map((item) => (
+          <button type="button" key={item} onClick={() => {
+            const group = libraryPreferences.defaultUnitView === "lectures" ? "lectures" : libraryPreferences.defaultUnitView === "problems" ? "problems" : "all";
+            setUnitHomeOpen(group === "all");
+            updateNavigation({ unit: item, group });
+          }}>
+            {item}<span>{projections.filter((p) => p.classification.unit === item && p.classification.course === course).length}개 자료</span>
+          </button>
+        ))}
+      </section>}
+      {!currentFolder && unit && <div className="library-group-tabs" role="tablist" aria-label="단원 자료 유형">
+        {visibleGroups.map((group) => (
+          <button type="button" role="tab" aria-selected={resourceGroup === group && !showUnitHome} key={group}
+            onClick={() => { setUnitHomeOpen(false); updateNavigation({ group }); }}>
+            {groupLabel(group)}
+          </button>
+        ))}
+      </div>}
+      {!showUnitHome && visible.length > 0 && <Button type="button" size="compact" disabled={bulkPending} onClick={() => setSelectedIds(new Set(visible.map(({ entry }) => entry.id)))}>현재 결과 전체 선택</Button>}
+      {bulkError && !classificationOpen && <p role="alert">{bulkError}</p>}
+      {selectedIds.size > 0 && <div className="library-selection-bar" role="region" aria-label="자료 일괄 작업">
+        <span>{selectedIds.size}개 자료 선택됨</span>
+        <label>일괄 태그 <input value={tagInput} placeholder="쉼표로 구분" onChange={event => setTagInput(event.target.value)} disabled={bulkPending} /></label>
+        <Button type="button" size="compact" disabled={bulkPending || !tagInput.trim() || !onUpdateEntries} onClick={() => updateTags(false)}>태그 추가</Button>
+        <Button type="button" size="compact" disabled={bulkPending || !tagInput.trim() || !onUpdateEntries} onClick={() => updateTags(true)}>태그 제거</Button>
+        <Button type="button" size="compact" disabled={bulkPending || !onUpdateEntries} onClick={() => void runBulk(async () => { await onUpdateEntries?.([...selectedIds], { libraryFavorite: true }); })}>즐겨찾기 추가</Button>
+        <label>이동할 폴더 <select value={folderTarget} disabled={bulkPending} onChange={event => setFolderTarget(event.target.value)}>
+          <option value="">폴더 없음</option>
+          {folders.map(folder => <option key={folder.id} value={folder.id}>{folderPath(folder, folders).join(" / ")}</option>)}
+        </select></label>
+        <Button type="button" size="compact" disabled={bulkPending} onClick={() => void runBulk(async () => { await onMoveEntries([...selectedIds], folderTarget || undefined); })}>폴더 이동</Button>
+        <Button type="button" variant="primary" size="compact" onClick={openClassification} disabled={bulkPending || !onUpdateEntries}>분류 편집</Button>
+        <Button type="button" size="compact" disabled={bulkPending} onClick={() => setSelectedIds(new Set())}>선택 해제</Button>
+      </div>}
+      {showUnitHome ? (
+        <section className="library-unit-home" aria-label={`${unit} 단원 홈`}>
+          <p>이어서 볼 자료와 단원별 학습 자료를 빠르게 엽니다.</p>
+          <div className="library-unit-home-summary">
+            <span>특강 {unitHome.lectures.length}개</span>
+            <span>기출 {unitHome.past.length}개</span>
+            <span>N제 {unitHome.nset.length}개</span>
+          </div>
+          <h3>최근 본 자료</h3>
+          <div className="library-unit-home-list">{unitHome.recent.map(renderEntry)}</div>
+          <Button type="button" size="compact" onClick={() => setUnitHomeOpen(false)}>전체 자료 보기</Button>
+        </section>
+      ) : (
+        <section className={`library-resource-list library-resource-list--${libraryPreferences.listDensity}`} aria-label="자료 목록">
+          {visible.length ? visible.map(renderEntry) : (
+            <div className="ui-workspace-empty" role="status">
+              <p>{query ? "검색 조건에 맞는 자료가 없습니다." : "이 위치에 표시할 자료가 없습니다."}</p>
+            </div>
+          )}
+        </section>
+      )}
+    </main>
+    <Dialog open={classificationOpen} onClose={() => { if (!bulkPending) setClassificationOpen(false); }} ariaLabel="자료 분류 편집" size="lg"><header className="modal-head"><h2>자료 분류 편집</h2><p>{selectedIds.size}개 자료에 적용</p></header><div className="library-classification-form">{([['subject','과목'],['course','교육과정'],['majorUnit','대단원'],['unit','단원'],['subunit','소단원']] as const).map(([field, label]) => <label key={field}>{label}<input value={String(classificationDraft[field] ?? "")} placeholder="변경하지 않으면 기존 값 유지" onChange={(event) => { setClassificationDraft((current) => ({ ...current, [field]: event.target.value })); setClearFields((current) => { const next = new Set(current); next.delete(field); return next; }); }} /><Button type="button" size="compact" onClick={() => setClearFields((current) => { const next = new Set(current); if (next.has(field)) next.delete(field); else next.add(field); return next; })}>{clearFields.has(field) ? "분류 해제 예정" : "분류 해제"}</Button></label>)}<label>자료 유형<select value={String(classificationDraft.resourceType ?? "")} onChange={(event) => { setClassificationDraft((current) => ({ ...current, resourceType: event.target.value as LearningResourceClassification["resourceType"] })); setClearFields((current) => { const next = new Set(current); next.delete("resourceType"); return next; }); }}><option value="">변경하지 않음</option>{Object.entries({ past_collection: "기출", official_mock: "공식 모의고사", education_office_mock: "공식 모의고사", nset: "N제", problem_set: "문제 세트", private_mock: "사설 모의고사", lecture: "특강", other: "미분류" }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><Button type="button" size="compact" onClick={() => setClearFields((current) => { const next = new Set(current); if (next.has("resourceType")) next.delete("resourceType"); else next.add("resourceType"); return next; })}>{clearFields.has("resourceType") ? "분류 해제 예정" : "분류 해제"}</Button></label><fieldset><legend>계층 정렬 순서</legend>{([['courseOrder','교육과정'],['majorUnitOrder','대단원'],['unitOrder','단원'],['subunitOrder','소단원']] as const).map(([field, label]) => <label key={field}>{label}<input type="number" min="0" step="1" value={classificationDraft[field] == null ? "" : String(classificationDraft[field])} placeholder="자동 정렬" onChange={(event) => { const value = event.target.value; setClassificationDraft((current) => ({ ...current, [field]: value === "" ? undefined : Number(value) })); }} /><Button type="button" size="compact" onClick={() => setClearFields((current) => { const next = new Set(current); if (next.has(field)) next.delete(field); else next.add(field); return next; })}>{clearFields.has(field) ? "순서 해제 예정" : "순서 해제"}</Button></label>)}</fieldset></div>{bulkError && <p role="alert">{bulkError}</p>}<footer className="modal-actions"><Button type="button" disabled={bulkPending} onClick={() => setClassificationOpen(false)}>취소</Button><Button type="button" variant="primary" onClick={() => void saveClassification()} disabled={!onUpdateEntries || bulkPending}>{bulkPending ? "저장 중…" : "저장"}</Button></footer></Dialog>
   </section></LibraryRowContext.Provider>;
 }

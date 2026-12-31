@@ -11,8 +11,8 @@ export function listenForStudyAiOpen(onOpen: (opener: HTMLButtonElement) => void
   return () => window.removeEventListener(OPEN_STUDY_AI, listener);
 }
 
-export default function StudyAiButton() {
-  return <Button onClick={event => {
+export default function StudyAiButton({ label }: { label?: string } = {}) {
+  return <Button aria-label={label} onClick={event => {
     window.dispatchEvent(new CustomEvent(OPEN_STUDY_AI, { detail: event.currentTarget }));
   }}>AI 대화</Button>;
 }

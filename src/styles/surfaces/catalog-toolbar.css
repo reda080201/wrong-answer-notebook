@@ -1,20 +1,5 @@
 .search-input {
   flex: 1;
-  padding: 0.6rem 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text);
-  outline: none;
-  transition: border-color var(--motion-standard);
-}
-
-.search-input:focus {
-  border-color: var(--accent);
-}
-
-.search-input::placeholder {
-  color: var(--text-muted);
 }
 
 .sort-select {
@@ -46,7 +31,7 @@
   border-radius: 8px;
   font-size: 0.8rem;
   color: var(--text-muted);
-  transition: all var(--motion-standard);
+  transition: background-color var(--motion-standard), border-color var(--motion-standard), color var(--motion-standard), box-shadow var(--motion-standard);
 }
 
 .filter-toggle button.active {
@@ -81,7 +66,7 @@
 
 .mastered-badge {
   font-size: var(--text-caption);
-  color: var(--success);
+  color: var(--status-success-text);
   font-weight: 600;
 }
 

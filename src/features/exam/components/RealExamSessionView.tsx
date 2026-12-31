@@ -65,7 +65,7 @@ export default function RealExamSessionView({ session, onChange, onUpdateSession
   const autoSubmittedRef = useRef(false);
   const expired = isExamExpired(session, new Date(now));
   const remaining = session.deadlineAt ? getRemainingExamSeconds(session.deadlineAt, new Date(now)) : 0;
-  const score = session.status === "submitted" ? scoreExamSession(session) : null;
+  const score = session.status === "submitted" ? (session.score ?? scoreExamSession(session)) : null;
   const responses = useMemo(() => new Map(session.responses.map((item) => [item.questionNumber, item])), [session.responses]);
   const unanswered = session.questions.filter((question) => !responses.get(question.questionNumber)?.response.trim()).map((question) => question.questionNumber);
   const marked = session.questions.filter((question) => responses.get(question.questionNumber)?.markedForReview).map((question) => question.questionNumber);

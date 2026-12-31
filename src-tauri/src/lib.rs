@@ -366,6 +366,20 @@ async fn save_scoped_entry(
 }
 
 #[tauri::command]
+async fn save_scoped_entries(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    revision: String,
+    patches: Vec<notebook_db::EntryPatch>,
+) -> Result<Option<String>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        notebook_db::patch_entries_with_guard(&store, &revision, patches, true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn remove_scoped_notebook_entry(
     store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
     entry_id: String,
@@ -1257,8 +1271,18 @@ fn load_settings(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn save_settings(app: tauri::AppHandle, settings: serde_json::Value) -> Result<(), String> {
-    write_json_atomic(&settings_file(&app)?, &settings)
+fn save_settings(app: tauri::AppHandle, mut settings: serde_json::Value) -> Result<(), String> {
+    notebook_store::with_shared_storage_lock(&app_dir(&app)?, || {
+        let stored: serde_json::Value =
+            serde_json::from_str(&load_settings_raw(&app)?).map_err(|error| error.to_string())?;
+        // Dedicated AI commands own these settings. An older view of general
+        // settings must never overwrite the current provider or its profiles.
+        if let (Some(target), Some(provider)) = (settings.as_object_mut(), stored.get("aiProvider"))
+        {
+            target.insert("aiProvider".to_owned(), provider.clone());
+        }
+        write_json_atomic(&settings_file(&app)?, &settings)
+    })
 }
 
 #[cfg(test)]
@@ -1679,6 +1703,7 @@ pub fn run() {
             browse_notebook_questions,
             read_entry_for_edit,
             save_scoped_entry,
+            save_scoped_entries,
             remove_scoped_notebook_entry,
             read_entry_exam_sessions,
             read_exam_history,

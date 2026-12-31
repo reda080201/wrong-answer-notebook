@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { AppSettings } from "../types";
 import type { SettingsContextValue } from "../contexts/SettingsContext";
@@ -176,8 +176,9 @@ describe("SettingsModal", () => {
     expect(actions.onCheck).toHaveBeenCalledTimes(2);
   });
 
-  it("uses the shared settings layout and explains maintenance effects", () => {
-    const runIntegrity = vi.fn().mockResolvedValue(undefined);
+  it("uses the shared settings layout and explains maintenance effects", async () => {
+    let finishIntegrity!: () => void;
+    const runIntegrity = vi.fn(() => new Promise<void>(resolve => { finishIntegrity = resolve; }));
     render(<SettingsModal initialTab="data" dataActions={{ integrityReport: null, backup: vi.fn(), restore: vi.fn(), runIntegrity, cleanupOrphans: vi.fn() }} updateActions={{ state: { status: "idle" }, check: vi.fn(), install: vi.fn(), restart: vi.fn(), openReleasePage: vi.fn() }} onClose={vi.fn()} />);
     expect(screen.getByRole("dialog", { name: "설정" })).toHaveClass("settings-modal");
     expect(screen.getByText(/복원은 확인 후 현재 데이터를 백업 내용으로 바꾸고 다시 불러옵니다/)).toBeInTheDocument();
@@ -186,6 +187,7 @@ describe("SettingsModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "무결성 검사" }));
     expect(runIntegrity).toHaveBeenCalledOnce();
     expect(screen.getByRole("status")).toHaveTextContent("무결성 검사 중");
+    await act(async () => { finishIntegrity(); });
   });
 
   it("opens the requested initial tab and updates view preferences", async () => {

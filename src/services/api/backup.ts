@@ -26,7 +26,6 @@ import {
 } from "./shared";
 import { normalizeSettings } from "./settings";
 import { getStorageBackendKind } from "../storageBackend";
-import { listBrowserImages, replaceBrowserImages, deleteBrowserImage } from "./browserImageStore";
 import { REVIEW_SESSIONS_STORAGE_KEY, normalizeReviewSession } from "../../features/review/storage/reviewSessionStorage";
 import { EMPTY_KNOWLEDGE_GRAPH, isKnowledgeGraphStore, normalizeKnowledgeGraph } from "../../models/knowledgeGraph";
 
@@ -68,6 +67,10 @@ export interface RestoreBackupResult {
   warnings: string[];
 }
 
+function browserBackupImageKey(filename: string): string {
+  return filename.startsWith("img_") ? filename : "img_" + filename;
+}
+
 async function readBrowserBackupSnapshot(
   fallbackEntries: WrongAnswerEntry[],
   fallbackSettings: AppSettings,
@@ -84,12 +87,17 @@ async function readBrowserBackupSnapshot(
     "가져오기 작업실 초안",
     null,
   );
+  const { listBrowserImages } = await import("./browserImageStore");
   const browserImages = await listBrowserImages();
   const includeAiConversations = readUiStorageValue(AI_BACKUP_PREFERENCE_KEY) === "true";
   if (!includeAiConversations) {
     const chat = collectBrowserImageReferences([], { onlyKeys: [AI_STUDY_STORAGE_KEY] });
     const others = collectBrowserImageReferences(entries, { excludeAiStudy: true });
-    for (const filename of chat) if (!others.has(filename)) delete browserImages[`img_${filename}`];
+    const sharedKeys = new Set(Array.from(others, browserBackupImageKey));
+    for (const filename of chat) {
+      const key = browserBackupImageKey(filename);
+      if (!sharedKeys.has(key)) delete browserImages[key];
+    }
   }
   return {
     ...(includeAiConversations ? { aiStudy: readBrowserValue(AI_STUDY_STORAGE_KEY, isAiStudyStore, "AI 대화", { version: 1 as const, conversations: [] }) } : {}),
@@ -261,10 +269,11 @@ export async function applyBrowserBackupAtomically(payload: BackupPayload): Prom
   }
   const retainedReferences = v2Payload ? v2Payload.aiStudy ? new Set<string>() : collectBrowserImageReferences([], { includeStoredEntries: false, onlyKeys: [AI_STUDY_STORAGE_KEY] })
     : collectBrowserImageReferences([], { includeStoredEntries: false });
+  const { listBrowserImages, replaceBrowserImages } = await import("./browserImageStore");
   const previousImages = await listBrowserImages();
   const restoredImages = { ...payload.browserImages };
   for (const filename of retainedReferences) {
-    const key = `img_${filename}`;
+    const key = browserBackupImageKey(filename);
     const existing = previousImages[key];
     const incoming = restoredImages[key];
     if (existing !== undefined && incoming !== undefined && existing !== incoming) {
@@ -464,6 +473,7 @@ export async function previewOrphanImages(): Promise<OrphanImagePreview> {
   const stored = readStorageJson(localStorage, ENTRIES_STORAGE_KEY, isUnknownStorageValue);
   const entries = stored === null ? [] : parseStoredEntries(stored);
   const referenced = getBrowserProtectedImageReferences(entries);
+  const { listBrowserImages } = await import("./browserImageStore");
   const browserImages = await listBrowserImages();
   const filenames = Object.keys(browserImages).filter((key) => !referenced.has(key));
   const totalBytes = filenames.reduce((sum, filename) => sum + (browserImages[filename]?.length ?? 0), 0);
@@ -479,6 +489,7 @@ export async function cleanupOrphanImages(): Promise<number> {
   const entries = stored === null ? [] : parseStoredEntries(stored);
   const referenced = getBrowserProtectedImageReferences(entries);
   let removed = 0;
+  const { listBrowserImages, deleteBrowserImage } = await import("./browserImageStore");
   const browserImages = await listBrowserImages();
   for (const key of Object.keys(browserImages)) {
     if (!referenced.has(key)) {

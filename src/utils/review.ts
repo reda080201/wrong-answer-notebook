@@ -109,7 +109,7 @@ export function isDueForReview(entry: WrongAnswerEntry, now = new Date()): boole
   return startOfDay(dueAt).getTime() <= startOfDay(today).getTime();
 }
 
-function isQuestionDue(review: ReviewState | undefined, now = new Date()): boolean {
+export function isQuestionDue(review: ReviewState | undefined, now = new Date()): boolean {
   if (review?.phase === "archived") return false;
   if (!review?.dueAt) return false;
   const dueAt = validDate(review.dueAt);

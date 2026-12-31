@@ -196,6 +196,8 @@ export interface QuestionBankPreset {
   name: string;
   filters: QuestionBankStoredFilters;
   sort: QuestionBankSort;
+  search?: string;
+  viewMode?: QuestionBankPreferences["lastViewMode"];
 }
 
 export interface QuestionBankPreferences {

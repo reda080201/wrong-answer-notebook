@@ -53,6 +53,25 @@ describe("useAiProviderSettings", () => {
     getAiProviderStatus.mockResolvedValue(availableStatus);
   });
 
+  it("clears the previous server, model and pending key on a provider change", async () => {
+    saveAiProviderConfig.mockResolvedValueOnce(availableStatus);
+    const { result } = renderHook(() => useAiProviderSettings({
+      aiProvider: { ...provider, provider: "openai-compatible", type: "openai-compatible",
+        baseUrl: "https://example.invalid/v1", model: "custom-model" },
+      refreshSettings: vi.fn().mockResolvedValue(true),
+      setSettingsMessage: vi.fn(),
+    }));
+    await act(async () => {
+      result.current.setAiProviderKeyInput("draft-key");
+      await result.current.updateAiProviderConfig({ provider: "openai" });
+    });
+    expect(saveAiProviderConfig).toHaveBeenCalledWith(expect.objectContaining({
+      provider: "openai", type: "openai", model: "", enabled: false,
+      baseUrl: undefined, hasStoredKey: false,
+    }));
+    expect(result.current.aiProviderKeyInput).toBe("");
+  });
+
   it("reports an initial provider-status failure instead of leaving a rejected promise", async () => {
     const setSettingsMessage = vi.fn();
     getAiProviderStatus.mockRejectedValueOnce(new Error("상태 조회 실패"));
@@ -89,10 +108,14 @@ describe("useAiProviderSettings", () => {
     );
 
     rerender({ aiProvider: { ...provider, enabled: false } });
-    resolveSecond(availableStatus);
+    await act(async () => {
+      resolveSecond(availableStatus);
+    });
     await waitFor(() => expect(result.current.aiProviderStatus).toEqual(availableStatus));
 
-    resolveFirst(unavailableStatus);
+    await act(async () => {
+      resolveFirst(unavailableStatus);
+    });
     await waitFor(() => expect(result.current.aiProviderStatus).toEqual(availableStatus));
   });
 
@@ -111,13 +134,19 @@ describe("useAiProviderSettings", () => {
       setSettingsMessage: vi.fn(),
     }));
     await waitFor(() => expect(getAiProviderStatus).toHaveBeenCalled());
-    const first = result.current.updateAiProviderConfig({ model: "openai/g" });
-    const second = result.current.updateAiProviderConfig({ model: "openai/gpt" });
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    act(() => {
+      first = result.current.updateAiProviderConfig({ model: "openai/g" });
+      second = result.current.updateAiProviderConfig({ model: "openai/gpt" });
+    });
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].model).toBe("openai/g");
-    releaseFirst();
-    await first;
-    await second;
+    await act(async () => {
+      releaseFirst();
+      await first;
+      await second;
+    });
     expect(writes).toHaveLength(2);
     expect(writes[1].model).toBe("openai/gpt");
   });
@@ -145,10 +174,10 @@ describe("useAiProviderSettings", () => {
       store = result.current.storeAiProviderKey();
     });
     expect(saveAiProviderKey).not.toHaveBeenCalled();
-    act(() => {
+    await act(async () => {
       releaseConfig();
+      await store;
     });
-    await store;
     expect(saveAiProviderKey).toHaveBeenCalledWith("router-key", "openrouter");
   });
 
@@ -173,7 +202,7 @@ describe("useAiProviderSettings", () => {
     expect(setSettingsMessage).toHaveBeenCalledWith("settings disk failure");
   });
 
-  it("flushes every queued config write and rejects when the latest write failed", async () => {
+  it("preserves a failed write until a later correction saves successfully", async () => {
     let releaseFirst!: () => void;
     saveAiProviderConfig
       .mockImplementationOnce(() => new Promise<AiProviderStatus>((resolve) => { releaseFirst = () => resolve(availableStatus); }))
@@ -192,10 +221,19 @@ describe("useAiProviderSettings", () => {
       flush = result.current.flushAiProviderConfig();
     });
     await waitFor(() => expect(saveAiProviderConfig).toHaveBeenCalledTimes(1));
-    act(() => {
+    let flushError: unknown;
+    await act(async () => {
+      const handledFlush = flush.catch((error: unknown) => {
+        flushError = error;
+      });
       releaseFirst();
+      await Promise.all([first, second, handledFlush]);
     });
-    await Promise.all([first, second]);
-    await expect(flush).rejects.toThrow("latest save failed");
+    expect(flushError).toBeInstanceOf(Error);
+    expect((flushError as Error).message).toBe("latest save failed");
+    await act(async () => {
+      expect(await result.current.updateAiProviderConfig({ model: provider.model })).toBe(true);
+    });
+    await expect(result.current.flushAiProviderConfig()).resolves.toBeUndefined();
   });
 });

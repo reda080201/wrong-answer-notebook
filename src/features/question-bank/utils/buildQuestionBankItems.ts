@@ -2,6 +2,7 @@ import { parseQuestionText, type QuestionBlock } from "../../../utils/textLayout
 import { getEntryQuestions } from "../../../utils/entryQuestions";
 import { normalizeQuestionMeta, normalizeQuestionNumber } from "../../../utils/questionMeta";
 import { resolveQuestionClassification } from "../../../utils/questionClassification";
+import { isDueForReview, isQuestionDue } from "../../../utils/review";
 import { resolveProblemSource } from "../../../utils/problemSource";
 import { resolveQuestionAssets, resolveQuestionFigures } from "../../../utils/questionAssets";
 import type { ResolvedEntryQuestion } from "../../../utils/entryQuestions";
@@ -20,16 +21,12 @@ function findAnswer(entry: WrongAnswerEntry, number: string): SheetAnswerItem | 
   return (entry.answerKey ?? []).find((answer) => normalizeQuestionNumber(answer.questionNumber) === key);
 }
 
-function reviewDue(meta: QuestionMeta | undefined, now: Date): boolean {
-  const dueAt = meta?.review?.dueAt;
-  return Boolean(dueAt && new Date(dueAt).getTime() <= now.getTime());
-}
-
-function isWrong(entry: WrongAnswerEntry, meta?: QuestionMeta): boolean {
+function isWrong(entry: WrongAnswerEntry, number: string, meta?: QuestionMeta): boolean {
   return Boolean(
+    entry.entryKind === "wrong_answer" ||
     meta?.mistakeAnalysis?.causes.length ||
     meta?.needsReview ||
-    entry.reviewAttempts?.some((attempt) => normalizeQuestionNumber(attempt.questionNumber) === normalizeQuestionNumber(meta?.questionNumber ?? "") && !attempt.correct),
+    entry.reviewAttempts?.some((attempt) => normalizeQuestionNumber(attempt.questionNumber) === number && !attempt.correct),
   );
 }
 
@@ -77,11 +74,12 @@ function makeItem(entry: WrongAnswerEntry, number: string, text: string, choices
     hasAnswer: Boolean(answerText),
     hasExplanation: Boolean(explanation),
     hasImages: images.length > 0 || sourcePages.length > 0,
-    isWrong: isWrong(entry, meta),
+    isWrong: isWrong(entry, normalizeQuestionNumber(number), meta),
     isImportant: meta?.important === true,
     needsReview: Boolean(meta?.needsReview || answer?.needsReview || answer?.processingStatus === "needs_review" || answer?.processingStatus === "rejected" || questionNeedsReview || questionWarning?.trim() || questionStatus === "needs_review" || questionStatus === "rejected" || figuresNeedReview),
     isMastered: isMastered(entry, meta),
-    reviewDue: reviewDue(meta, now),
+    reviewDue: entry.entryKind === "wrong_answer" ? isDueForReview(entry, now) : isQuestionDue(meta?.review, now),
+    reviewDueAt: (entry.entryKind === "wrong_answer" ? entry.review?.dueAt : meta?.review?.dueAt) ?? undefined,
     updatedAt: entry.updatedAt,
     lastReviewedAt: meta?.review?.lastReviewedAt ?? entry.review?.lastReviewedAt,
   };

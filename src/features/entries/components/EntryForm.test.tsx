@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import EntryForm from "./EntryForm";
 
@@ -130,8 +130,8 @@ describe("EntryForm", () => {
     expect(screen.getByLabelText("문제지 · 지문 (텍스트)")).toHaveValue("1. 문제\n① 답");
   });
 
-  it("uses imported initial data as editable form values", () => {
-    render(
+  it("uses imported initial data as editable form values", async () => {
+    const form = (
       <EntryForm
         onSave={vi.fn()}
         onClose={vi.fn()}
@@ -144,8 +144,9 @@ describe("EntryForm", () => {
           tags: ["GPT변환", "시험지"],
           questionImages: ["img_imported.png"],
         }}
-      />,
+      />
     );
+    await act(async () => { render(form); });
 
     expect(screen.getByLabelText("제목")).toHaveValue("가져온 시험지");
     expect(screen.getByLabelText("문제지 · 지문 (텍스트)")).toHaveValue("1. 가져온 문제");

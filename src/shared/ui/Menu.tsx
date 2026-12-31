@@ -22,7 +22,8 @@ export default function Menu({ label, children, className = "", triggerAriaLabel
   const getEnabledItems = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []).filter(
     (item) => !item.matches("[disabled]")
       && item.getAttribute("aria-disabled") !== "true"
-      && item.tabIndex >= 0,
+      && item.tabIndex >= 0
+      && getComputedStyle(item).display !== "none",
   );
 
   const closeMenu = (restoreFocus = false) => {

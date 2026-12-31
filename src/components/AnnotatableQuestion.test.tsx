@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { getImageUrl } from "../api";
 import type { Annotation } from "../types";
@@ -308,9 +308,11 @@ describe("AnnotatableQuestion", () => {
   });
 
   it("maps annotation ranges across an inline figure and math token to the canonical raw offsets", async () => {
+    vi.mocked(getImageUrl).mockResolvedValue("mock://graph.png");
     const source = "앞 [FIGURE:graph] 수식 \\(x^2\\) 뒤";
     const onAnnotationsChange = vi.fn();
-    const { container } = render(
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(
       <AnnotatableQuestion
         question={source}
         canonicalSegments={[{ id: "body-with-assets", type: "text", text: source }]}
@@ -323,7 +325,8 @@ describe("AnnotatableQuestion", () => {
         onWikiLinkClick={vi.fn()}
         existingTargets={new Set()}
       />,
-    );
+    ); });
+    const { container } = view;
     const tokens = [...container.querySelectorAll<HTMLElement>("[data-canonical-raw-start]")];
     const firstText = tokens.find((token) => token.dataset.canonicalRawAtomic !== "true")!;
     const lastText = [...tokens].reverse().find((token) => token.dataset.canonicalRawAtomic !== "true")!;

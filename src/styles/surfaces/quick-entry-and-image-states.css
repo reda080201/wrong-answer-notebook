@@ -52,7 +52,7 @@
 
 .quick-concept-error {
   margin: 0;
-  color: var(--danger);
+  color: var(--status-error-text);
   font-size: 0.78rem;
 }
 
@@ -70,26 +70,15 @@
   outline-offset: 2px;
 }
 
-.subject-row .subject-item {
-  width: 100%;
-}
-
 .subject-drag-handle {
   cursor: grab;
-  font-size: 0.7rem;
+  flex: none;
   color: var(--text-muted);
-  letter-spacing: -2px;
   user-select: none;
-  padding-right: 0.35rem;
 }
 
 .subject-drag-handle:active {
   cursor: grabbing;
-}
-
-.subject-drag-placeholder {
-  width: 1.2rem;
-  display: inline-block;
 }
 
 .subject-hint {
@@ -177,7 +166,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
-  color: var(--danger);
+  color: var(--status-error-text);
   font-size: 0.85rem;
   text-align: center;
 }

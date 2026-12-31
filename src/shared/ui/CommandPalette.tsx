@@ -77,6 +77,7 @@ export default function CommandPalette({ commands, execute = executeDefault }: {
         }
       }
       if (isEditableTarget(event.target) || document.querySelector('[role="dialog"]')) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "?") {
         event.preventDefault();
         setHelpOpen(true);
@@ -105,7 +106,13 @@ export default function CommandPalette({ commands, execute = executeDefault }: {
     </div>
   </Dialog>
   <Dialog open={helpOpen} size="sm" ariaLabel="키보드 단축키" title="키보드 단축키" onClose={() => setHelpOpen(false)}>
-    <div className="command-shortcuts">{reviewCommands.map((command) => <p key={command.key}><kbd>{command.label}</kbd><span>{command.description}</span></p>)}</div>
+    <div className="command-shortcuts">
+      <h3>앱 탐색</h3>
+      <p><kbd>Ctrl/Cmd+K</kbd><span>명령 팔레트</span></p>
+      {commands.filter(command => command.hint).map(command => <p key={command.id}><kbd>{command.hint}</kbd><span>{command.label}</span></p>)}
+      <p><kbd>/</kbd><span>검색창으로 이동</span></p>
+      <h3>복습 중</h3>
+      {reviewCommands.map((command) => <p key={command.key}><kbd>{command.label}</kbd><span>{command.description}</span></p>)}</div>
   </Dialog>
   </>;
 }

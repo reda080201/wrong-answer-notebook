@@ -8,9 +8,7 @@ export interface QuestionBankGroup {
   items: QuestionBankItem[];
 }
 
-function compareLabel(a: string, b: string): number {
-  return a.localeCompare(b, "ko-KR", { numeric: true, sensitivity: "base" });
-}
+const compareLabel = new Intl.Collator("ko-KR", { numeric: true, sensitivity: "base" }).compare;
 
 export function groupQuestionBankItems(items: QuestionBankItem[], mode: QuestionBankViewMode): QuestionBankGroup[] {
   if (mode === "recent") {

@@ -413,7 +413,7 @@ pub(crate) fn entry_preview(
         let conn = crate::notebook_db::open(root)?;
         // Source provenance for generated real exams is resolved by the full
         // workspace. Until then, show metadata only while any real exam runs.
-        let protected = reading_protected(&root, &conn)?;
+        let protected = reading_protected(root, &conn)?;
         conn.query_row(
             "SELECT id, json_extract(summary,'$.title'),
                     CASE WHEN ?2 THEN NULL ELSE json_extract(payload,'$.question') END

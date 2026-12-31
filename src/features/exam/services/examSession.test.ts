@@ -24,6 +24,18 @@ describe("exam session foundation", () => {
     expect(payload?.answerAvailable).toBe(false);
   });
 
+  it.each([
+    ["short_answer", "(1,2)", "(2,1)", false],
+    ["short_answer", "2*(3+4)", "2*3+4", false],
+    ["short_answer", "(1,2)", " (1,2) ", true],
+    ["multiple_choice", "①,②", "2번,1번", true],
+  ] as const)("compares %s answers %s and %s", (questionType, correctAnswer, response, correct) => {
+    const session = createExamSession(entry);
+    session.questions[0] = { ...session.questions[0], questionType, correctAnswer };
+    const answered = updateExamResponse(session, { questionNumber: "1", response, scratchNote: "", markedForReview: false, updatedAt: "" });
+    expect(scoreExamSession(answered).questionResults[0].correct).toBe(correct);
+  });
+
   it("scores submitted responses", () => {
     const session = updateExamResponse(createExamSession(entry), { questionNumber: "1", response: "②", scratchNote: "", markedForReview: false, updatedAt: "" });
     const score = scoreExamSession(session);

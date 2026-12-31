@@ -21,6 +21,7 @@ export interface AiProviderSettings {
   model?: string;
   /** Optional OpenAI-compatible or provider-specific base URL. */
   baseUrl?: string;
+  providerProfiles?: Partial<Record<NonNullable<AiProviderSettings["provider"]>, { model?: string; baseUrl?: string }>>;
   /** @deprecated Use provider. Kept for persisted-data compatibility. */
   type: AiProviderType;
   enabled: boolean;

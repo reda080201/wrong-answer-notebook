@@ -1,6 +1,6 @@
 import { Button } from "../../shared/ui/Button";
 import OriginalDocumentControls from "./OriginalDocumentControls";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { QuestionSolutionHotspot, WrongAnswerEntry } from "../../types";
 import OriginalPageExamReader from "../exam/components/OriginalPageExamReader";
 import QuestionSolutionSheet from "./QuestionSolutionSheet";
@@ -15,17 +15,23 @@ interface Props {
   entry: WrongAnswerEntry;
   hidden: boolean;
   currentQuestionKey?: string;
+  initialPageIndex?: number;
+  onPageChange?(index: number): void;
   onCurrentQuestionChange?(key: string): void;
   immersive?: boolean;
   onToggleImmersive?(): void;
   onSaveHotspots?(hotspots: QuestionSolutionHotspot[]): Promise<void>;
 }
 
-export default function OriginalPageStudyView({ entry, hidden, currentQuestionKey, onCurrentQuestionChange, onSaveHotspots, immersive = false, onToggleImmersive }: Props) {
+export default function OriginalPageStudyView({ entry, hidden, currentQuestionKey, initialPageIndex, onPageChange, onCurrentQuestionChange, onSaveHotspots, immersive = false, onToggleImmersive }: Props) {
   const returnFocusRegionRef = useRef<HTMLDivElement>(null);
   const pages = entry.sourcePageImages ?? NO_SOURCE_PAGES;
   const questions = useMemo(() => entrySolutionQuestions(entry), [entry]);
-  const [currentPage, setCurrentPage] = useState(pages[0]);
+  const [currentPage, setCurrentPage] = useState(pages[initialPageIndex ?? 0] ?? pages[0]);
+  const pageIndex = pages.indexOf(currentPage);
+  useEffect(() => {
+    if (pageIndex >= 0) onPageChange?.(pageIndex);
+  }, [pageIndex, onPageChange]);
   const [selectedPages, setSelectedPages] = useState(pages);
   const [solutionKey, setSolutionKey] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -42,7 +48,7 @@ export default function OriginalPageStudyView({ entry, hidden, currentQuestionKe
   };
   // Only an explicit question selection moves the page. Page changes below
   // choose a confirmed linked question before updating the parent's context.
-  const [previousKey, setPreviousKey] = useState<string | undefined>(undefined);
+  const [previousKey, setPreviousKey] = useState<string | undefined>(initialPageIndex === undefined ? undefined : currentQuestionKey);
   if (previousKey !== currentQuestionKey) {
     setPreviousKey(currentQuestionKey);
     if (currentQuestionKey) {

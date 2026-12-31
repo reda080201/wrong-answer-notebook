@@ -1,4 +1,4 @@
-import type { ChangeEvent, ReactNode } from "react";
+import { useId, type ChangeEvent, type ReactNode } from "react";
 import { PROBLEM_SOURCE_LABELS } from "../../../utils/problemSource";
 import type { QuestionBankFilters, QuestionBankItem } from "../model/questionBankTypes";
 import SearchField from "../../../shared/ui/SearchField";
@@ -9,6 +9,7 @@ interface QuestionBankFilterBarProps {
   filters: QuestionBankFilters;
   onChange: (patch: Partial<QuestionBankFilters>) => void;
   disabled?: boolean;
+  children?: ReactNode;
 }
 
 function values(items: QuestionBankItem[], select: (item: QuestionBankItem) => string | undefined): string[] {
@@ -23,7 +24,8 @@ function NumberFilter({ label, value, onChange, disabled = false }: { label: str
   return <label className="question-bank-filter question-bank-filter--number"><span>{label}</span><input type="number" min="1" max="100" disabled={disabled} value={value ?? ""} onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value ? Math.max(1, Math.min(100, Number(event.target.value))) : null)} placeholder="제한 없음" /></label>;
 }
 
-export default function QuestionBankFilterBar({ items, facets, filters, onChange, disabled = false }: QuestionBankFilterBarProps) {
+export default function QuestionBankFilterBar({ items, facets, filters, onChange, disabled = false, children }: QuestionBankFilterBarProps) {
+  const searchId = useId();
   const withSelected = (options: string[], selected: string) => [...new Set([...options, ...(selected === "all" ? [] : [selected])])];
   const subjects = withSelected(facets?.subjects ?? values(items, (item) => item.subject), filters.subject);
   const units = withSelected(facets?.units ?? values(items, (item) => item.classification.unit), filters.unit);
@@ -33,12 +35,21 @@ export default function QuestionBankFilterBar({ items, facets, filters, onChange
   const tags = withSelected(facets?.tags ?? [...new Set(items.flatMap((item) => item.classification.tags ?? []))].sort((a, b) => a.localeCompare(b, "ko")), filters.tag);
 
   return <section className="question-bank-filters ui-filter-fields" aria-label="문제 은행 필터">
-    <div className="question-bank-filter-search"><SearchField value={filters.search} onChange={(search) => onChange({ search })} placeholder="문제, 단원, 개념, 출처 검색" ariaLabel="문제 은행 검색" /></div>
+    <div className="question-bank-filter-top">
+      <div className="question-bank-filter question-bank-filter-search">
+        <label htmlFor={searchId}>검색어</label>
+        <SearchField id={searchId} value={filters.search} onChange={(search) => onChange({ search })}
+          placeholder="문제, 단원, 개념, 출처 검색" ariaLabel="문제 은행 검색" />
+      </div>
+      {children}
+    </div>
     <div className="question-bank-filter-grid question-bank-filter-grid--basic">
       <Select label="과목" value={filters.subject} disabled={disabled} onChange={(subject) => onChange({ subject })}><option value="all">전체 과목</option>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</Select>
       <Select label="출처" value={filters.sourceType} disabled={disabled} onChange={(sourceType) => onChange({ sourceType: sourceType as QuestionBankFilters["sourceType"] })}><option value="all">전체 출처</option>{Object.entries(PROBLEM_SOURCE_LABELS).map(([type, label]) => <option key={type} value={type}>{label}</option>)}</Select>
       <Select label="단원" value={filters.unit} disabled={disabled} onChange={(unit) => onChange({ unit })}><option value="all">전체 단원</option>{units.map((unit) => <option key={unit} value={unit}>{unit}</option>)}</Select>
       <NumberFilter label="최소 난이도" value={filters.minDifficulty} disabled={disabled} onChange={(minDifficulty) => onChange({ minDifficulty })} />
+    </div>
+    <div className="question-bank-filter-checks">
       <label className="question-bank-filter question-bank-filter--check"><input type="checkbox" disabled={disabled} checked={filters.wrongOnly} onChange={(event) => onChange({ wrongOnly: event.target.checked })} /> 오답만</label>
       <label className="question-bank-filter question-bank-filter--check"><input type="checkbox" disabled={disabled} checked={filters.reviewDueOnly} onChange={(event) => onChange({ reviewDueOnly: event.target.checked })} /> 복습 예정</label>
     </div>

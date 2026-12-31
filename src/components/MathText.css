@@ -3,4 +3,4 @@
 .math-fragment > .katex { white-space: nowrap; }
 
 .math-fragment--invalid { white-space: pre-wrap; overflow-wrap: anywhere; }
-.math-fragment--invalid small { display: inline-block; margin-inline: 6px; color: var(--warning); font: var(--type-meta); }
+.math-fragment--invalid small { display: inline-block; margin-inline: 6px; color: var(--state-warning-text); font: var(--type-meta); }

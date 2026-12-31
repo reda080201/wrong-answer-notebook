@@ -26,7 +26,8 @@ import {
 } from "../../utils/viewPreferences";
 import { DEFAULT_LIBRARY_PREFERENCES, normalizeLibraryPreferences } from "../../utils/libraryClassification";
 import { getStorageBackend } from "../storageBackend";
-import { builtInMemoTemplates, builtInPromptTemplates } from "./prompts";
+import { builtInMemoTemplates } from "./memoTemplates";
+import { isBuiltInPromptId } from "./promptTemplateIds";
 import { errorMessage } from "./shared";
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -93,16 +94,6 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
   }
 }
 
-function mergeBuiltInPromptTemplates(templates: PromptTemplate[]): PromptTemplate[] {
-  const userTemplates = templates.filter((template) => !template.builtIn);
-  return [
-    ...builtInPromptTemplates,
-    ...userTemplates.filter(
-      (template) => !builtInPromptTemplates.some((builtIn) => builtIn.id === template.id),
-    ),
-  ];
-}
-
 function mergeBuiltInMemoTemplates(templates: MemoTemplate[]): MemoTemplate[] {
   const userTemplates = templates.filter((template) => !template.builtIn);
   return [
@@ -127,7 +118,7 @@ function normalizePromptTemplates(raw: unknown): PromptTemplate[] {
         }))
         .filter((template) => template.name && template.content)
     : [];
-  return mergeBuiltInPromptTemplates(templates);
+  return templates.filter(template => !template.builtIn && !isBuiltInPromptId(template.id));
 }
 
 function normalizeMemoTemplates(raw: unknown): MemoTemplate[] {
@@ -179,6 +170,8 @@ function normalizeAiProvider(raw: unknown): AiProviderSettings {
     type,
     model,
     baseUrl: typeof value.baseUrl === "string" && value.baseUrl.trim() ? value.baseUrl.trim() : undefined,
+    ...(value.providerProfiles && typeof value.providerProfiles === "object" && !Array.isArray(value.providerProfiles)
+      ? { providerProfiles: value.providerProfiles } : {}),
     enabled: Boolean(value.enabled),
     keySource: value.keySource === "tauri-settings" || value.keySource === "keyring" ? "keyring" : "env",
     hasStoredKey: Boolean(value.hasStoredKey),
@@ -244,6 +237,8 @@ function normalizeQuestionBankPreferences(raw: unknown): QuestionBankPreferences
         ? [{
           id: item.id,
           name: item.name.trim(),
+          search: typeof item.search === "string" ? item.search.trim() || undefined : undefined,
+          viewMode: (item.viewMode === "unit" || item.viewMode === "source" || item.viewMode === "recent" || item.viewMode === "important" || item.viewMode === "review" ? item.viewMode : undefined) as QuestionBankPreferences["lastViewMode"],
           filters: item.filters as QuestionBankStoredFilters,
           sort: (item.sort === "difficulty" || item.sort === "importance" || item.sort === "quality" || item.sort === "review_due" ? item.sort : "updated") as QuestionBankSort,
         }]

@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { isTauri, getCurrentWindow } = vi.hoisted(() => ({
@@ -41,6 +41,7 @@ describe("useWindowCloseGuard", () => {
       confirmCloseWithoutSaving: vi.fn(async () => true),
     };
     renderHook(() => useWindowCloseGuard(options));
+    await waitFor(() => expect(closeRequested).toBeTypeOf("function"));
     await act(async () => { await closeRequested?.({ preventDefault: vi.fn() }); });
     expect(calls.sort()).toEqual(["ai-provider", "entries", "generated", "gpt-drafts", "library", "settings", "workspace"]);
     expect(close).toHaveBeenCalledTimes(1);
@@ -65,6 +66,7 @@ describe("useWindowCloseGuard", () => {
       confirmCloseWithoutSaving: vi.fn(async () => true),
     };
     const { result } = renderHook(() => useWindowCloseGuard(options));
+    await waitFor(() => expect(closeRequested).toBeTypeOf("function"));
     await act(async () => { await closeRequested?.({ preventDefault: vi.fn() }); });
     expect(result.current.closeError).toContain("disk full");
     expect(result.current.saving).toBe(false);
@@ -88,6 +90,7 @@ describe("useWindowCloseGuard", () => {
       flushLibraryFolders: vi.fn(async () => undefined),
       confirmCloseWithoutSaving: vi.fn(async () => true),
     }));
+    await waitFor(() => expect(closeRequested).toBeTypeOf("function"));
     await act(async () => { await closeRequested?.({ preventDefault: vi.fn() }); });
     expect(result.current.closeError).toBe("window.close not allowed");
   });
@@ -112,6 +115,7 @@ describe("useWindowCloseGuard", () => {
       flushLibraryFolders: vi.fn(async () => undefined),
       confirmCloseWithoutSaving,
     }));
+    await waitFor(() => expect(closeRequested).toBeTypeOf("function"));
     await act(async () => { await closeRequested?.({ preventDefault: vi.fn() }); });
     await act(async () => { await result.current.closeWithoutSaving(); });
     expect(confirmCloseWithoutSaving).toHaveBeenCalledOnce();
@@ -138,6 +142,7 @@ describe("useWindowCloseGuard", () => {
       flushLibraryFolders: vi.fn(async () => undefined),
       confirmCloseWithoutSaving: vi.fn(async () => true),
     }));
+    await waitFor(() => expect(closeRequested).toBeTypeOf("function"));
     await act(async () => { await closeRequested?.({ preventDefault: vi.fn() }); });
     await act(async () => { await result.current.closeWithoutSaving(); });
     expect(destroy).toHaveBeenCalledTimes(1);

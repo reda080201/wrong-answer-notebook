@@ -19,14 +19,21 @@ test("library search and sort stay inside the pane at narrow desktop widths", as
   const breadcrumb = toolbar.getByRole("button", { name: "보관함" });
   const search = toolbar.getByRole("searchbox");
   const sort = toolbar.getByRole("combobox", { name: "정렬" });
+  await expect(toolbar.getByRole("heading", { name: "최근 자료" })).toBeVisible();
+  await expect(breadcrumb).toHaveCount(0);
+  await page.getByRole("navigation", { name: "과목 목록" }).getByRole("button", { name: /수학/ }).click();
   await expect(search).toHaveCSS("font-size", "14px");
+  await expect(toolbar.locator(".ui-search-field")).toHaveCSS("height", "38px");
   await expect(sort).toHaveCSS("height", "38px");
-  for (const width of [900, 850, 821, 820, 800]) {
+  for (const width of [900, 850, 821, 820, 800, 768]) {
     await page.setViewportSize({ width, height: 780 });
     await expect(breadcrumb).toBeInViewport({ ratio: 1 });
     await expect(search).toBeInViewport({ ratio: 1 });
     await expect(sort).toBeInViewport({ ratio: 1 });
     const pane = (await page.locator(".library-resource-pane").boundingBox())!;
+    const heading = (await toolbar.getByRole("navigation", { name: "보관함 경로" }).boundingBox())!;
+    const field = (await toolbar.locator(".ui-search-field").boundingBox())!;
+    expect(Math.abs(field.x - heading.x)).toBeLessThan(1);
     const box = (await sort.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(pane.x + pane.width);
     const crumb = (await breadcrumb.boundingBox())!;
@@ -34,6 +41,8 @@ test("library search and sort stay inside the pane at narrow desktop widths", as
   }
   await sort.selectOption("name");
   await expect(sort).toHaveValue("name");
+  await breadcrumb.click();
+  await expect(toolbar.getByRole("heading", { name: "전체 자료" })).toBeVisible();
 });
 
 test.describe("Library file view", () => {

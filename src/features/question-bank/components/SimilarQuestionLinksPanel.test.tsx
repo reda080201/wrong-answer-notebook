@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QuestionBankItem } from "../model/questionBankTypes";
 import SimilarQuestionLinksPanel from "./SimilarQuestionLinksPanel";
@@ -108,10 +108,10 @@ describe("SimilarQuestionLinksPanel", () => {
 
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
     expect(onChange.mock.calls[0][0]).toHaveLength(1);
-    resolveFirst?.();
+    await act(async () => { resolveFirst?.(); });
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
     expect(onChange.mock.calls[1][0]).toHaveLength(2);
     expect(onChange.mock.calls[1][0].map((link: { targetEntryId: string }) => link.targetEntryId).sort()).toEqual(["other", "target"]);
-    resolveSecond?.();
+    await act(async () => { resolveSecond?.(); });
   });
 });

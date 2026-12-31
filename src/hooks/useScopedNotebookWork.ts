@@ -35,6 +35,34 @@ export function useScopedNotebookWork() {
     setWriteRevision(value => value + 1);
   }), [enqueue]);
 
+  const patchMany = useCallback((entryIds: string[], change: EntryPatch) => enqueue(async () => {
+    const ids = [...new Set(entryIds)];
+    if (!ids.length) return;
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    const snapshots: EditSnapshot[] = [];
+    for (let offset = 0; offset < ids.length; offset += 24) {
+      snapshots.push(...await Promise.all(ids.slice(offset, offset + 24).map(entryId =>
+        invoke<EditSnapshot>("read_entry_for_edit", { entryId }))));
+    }
+    const revision = snapshots[0].revision;
+    if (snapshots.some(snapshot => snapshot.revision !== revision)) {
+      throw new Error("자료가 변경되었습니다. 보관함을 다시 불러온 뒤 시도해 주세요.");
+    }
+    const updatedAt = new Date().toISOString();
+    const patches = snapshots.map(snapshot => {
+      const original = normalizeEntry(snapshot.entry);
+      const fields = typeof change === "function" ? change(original) : change;
+      const updated = { ...original, ...fields, id: original.id, updatedAt };
+      return { ordinal: snapshot.ordinal, entry: Object.hasOwn(fields, "questionSolutionHotspots") ? updated : reconcileSolutionHotspots(original, updated) };
+    });
+    if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
+    if (!await invoke<string | null>("save_scoped_entries", { revision, patches })) {
+      throw new Error("자료 저장소를 열지 못했습니다.");
+    }
+    setEntry(current => patches.find(item => item.entry.id === current?.id)?.entry ?? current);
+    setWriteRevision(value => value + 1);
+  }), [enqueue]);
+
   const patchWithAssets = useCallback((entryId: string, expectedUpdatedAt: string, sessionId: string, change: EntryPatch) => enqueue(async () => {
     if (maintenanceBlocked.current) throw new Error("백업 또는 복원이 진행 중입니다.");
     const snapshot = await invoke<EditSnapshot>("read_entry_for_edit", { entryId });
@@ -148,7 +176,7 @@ export function useScopedNotebookWork() {
     await invoke("save_scoped_generated_exam", { exam });
   }), [enqueue]);
 
-  return { entry, entries, setEntry, patch, patchWithAssets, invalidate, addEntries, cancelUncommittedImport, deleteWithUndo, restoreDeleted, submit, saveGenerated, writeRevision, flush: drain, setMaintenanceBlocked };
+  return { entry, entries, setEntry, patch, patchMany, patchWithAssets, invalidate, addEntries, cancelUncommittedImport, deleteWithUndo, restoreDeleted, submit, saveGenerated, writeRevision, flush: drain, setMaintenanceBlocked };
 }
 
 export const loadEntryExamSessions = (entryId: string) => invoke<ExamSession[]>("read_entry_exam_sessions", { entryId }).then(items => items.map(normalizeExamSession));

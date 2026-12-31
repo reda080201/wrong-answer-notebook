@@ -61,6 +61,8 @@ export interface SettingsContextValue {
     statusLoading: boolean;
     operationPending: boolean;
     statusError: string | null;
+    configSaveError: string | null;
+    retryConfig: () => Promise<boolean>;
     keyInput: string;
     setKeyInput: (value: string) => void;
     updateConfig: (patch: Partial<AppSettings["aiProvider"]>) => Promise<boolean>;
@@ -257,6 +259,8 @@ export function SettingsProvider({
         statusLoading: aiProvider.aiProviderStatusLoading,
         operationPending: aiProvider.operationPending,
         statusError: aiProvider.aiProviderStatusError,
+        configSaveError: aiProvider.configSaveError,
+        retryConfig: aiProvider.retryAiProviderConfig,
         keyInput: aiProvider.aiProviderKeyInput,
         setKeyInput: aiProvider.setAiProviderKeyInput,
         updateConfig: aiProvider.updateAiProviderConfig,
@@ -395,6 +399,8 @@ export function SettingsProvider({
       aiProvider.aiProviderStatusLoading,
       aiProvider.operationPending,
       aiProvider.aiProviderStatusError,
+      aiProvider.configSaveError,
+      aiProvider.retryAiProviderConfig,
       aiProvider.aiProviderKeyInput,
       aiProvider.setAiProviderKeyInput,
       aiProvider.updateAiProviderConfig,

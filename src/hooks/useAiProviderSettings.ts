@@ -7,7 +7,7 @@ import {
   saveAiProviderKey,
   testAiProviderConnection,
 } from "../api";
-import type { AiProviderSettings, AiProviderStatus, AiProviderType } from "../types";
+import type { AiProviderSettings, AiProviderStatus } from "../types";
 
 interface UseAiProviderSettingsOptions {
   aiProvider: AiProviderSettings;
@@ -15,7 +15,7 @@ interface UseAiProviderSettingsOptions {
   setSettingsMessage: (message: string | null) => void;
 }
 
-function effectiveProvider(config: AiProviderSettings): AiProviderType {
+function effectiveProvider(config: AiProviderSettings): NonNullable<AiProviderSettings["provider"]> {
   const provider = config.provider ?? config.type;
   if (provider === "gemini-flash-lite" || provider === "gemini-3.5-flash") {
     return "google-gemini";
@@ -53,6 +53,7 @@ export function useAiProviderSettings({
   const requestedConfigGenerationRef = useRef(0);
   const savedConfigGenerationRef = useRef(0);
   const latestConfigErrorRef = useRef<Error | null>(null);
+  const [configSaveError, setConfigSaveError] = useState<string | null>(null);
   const operationCountRef = useRef(0);
   const [operationPending, setOperationPending] = useState(false);
 
@@ -73,7 +74,9 @@ export function useAiProviderSettings({
   }, []);
 
   useEffect(() => {
-    if (pendingConfigWritesRef.current === 0) desiredConfigRef.current = aiProvider;
+    if (pendingConfigWritesRef.current === 0 && savedConfigGenerationRef.current === requestedConfigGenerationRef.current) {
+      desiredConfigRef.current = aiProvider;
+    }
   }, [aiProvider]);
 
   const loadAiProviderStatus = useCallback(async (requestId: number, requestedOwner: string) => {
@@ -117,6 +120,21 @@ export function useAiProviderSettings({
 
   const updateAiProviderConfig = useCallback((patch: Partial<AiProviderSettings>) => {
     const next: AiProviderSettings = { ...desiredConfigRef.current, ...patch };
+    const previousProvider = effectiveProvider(desiredConfigRef.current);
+    const nextProvider = effectiveProvider(next);
+    if (previousProvider !== nextProvider) {
+      const previous = desiredConfigRef.current;
+      const profiles = { ...previous.providerProfiles,
+        [previousProvider]: { model: previous.model, baseUrl: previous.baseUrl } };
+      const selectedProfile = profiles[nextProvider];
+      next.type = nextProvider;
+      next.baseUrl = selectedProfile?.baseUrl;
+      next.model = selectedProfile?.model ?? "";
+      next.providerProfiles = profiles;
+      next.enabled = false;
+      next.hasStoredKey = false;
+      setAiProviderKeyInput("");
+    }
     if (next.type === "manual") next.enabled = false;
     desiredConfigRef.current = next;
     pendingConfigWritesRef.current += 1;
@@ -133,18 +151,22 @@ export function useAiProviderSettings({
         const status = await saveAiProviderConfig(next);
         savedConfigGenerationRef.current = Math.max(savedConfigGenerationRef.current, generation);
         latestConfigErrorRef.current = null;
+        setConfigSaveError(null);
         if (statusRequestRef.current === requestId) {
           setAiProviderStatusOwner(nextOwner);
           setAiProviderStatus(status);
           setAiProviderStatusError(null);
         }
-        await refreshSettings();
-        if (statusRequestRef.current === requestId) setSettingsMessage("AI Provider 설정을 저장했습니다.");
+        const refreshed = await refreshSettings().catch(() => false);
+        if (statusRequestRef.current === requestId) setSettingsMessage(refreshed
+          ? "AI Provider 설정을 저장했습니다."
+          : "AI Provider 설정은 저장했지만 화면을 새로 고치지 못했습니다.");
         return true;
       } catch (configError) {
         latestConfigErrorRef.current = configError instanceof Error
           ? configError
           : new Error("AI Provider 설정 저장에 실패했습니다.");
+        setConfigSaveError(latestConfigErrorRef.current.message);
         if (statusRequestRef.current === requestId) {
           setAiProviderStatusOwner(currentProviderStatusOwner);
           const message = configError instanceof Error ? configError.message : "AI Provider 설정 저장에 실패했습니다.";
@@ -161,6 +183,8 @@ export function useAiProviderSettings({
     };
     return enqueueOperation(write);
   }, [beginOperation, currentProviderStatusOwner, enqueueOperation, finishOperation, refreshSettings, setSettingsMessage]);
+
+  const retryAiProviderConfig = useCallback(() => updateAiProviderConfig({}), [updateAiProviderConfig]);
 
   const flushAiProviderConfig = useCallback(async () => {
     for (;;) {
@@ -301,6 +325,8 @@ export function useAiProviderSettings({
     aiProviderKeyInput,
     setAiProviderKeyInput,
     operationPending,
+    configSaveError,
+    retryAiProviderConfig,
     updateAiProviderConfig,
     flushAiProviderConfig,
     storeAiProviderKey,
@@ -315,6 +341,8 @@ export function useAiProviderSettings({
     refreshAiProviderStatus,
     aiProviderKeyInput,
     operationPending,
+    configSaveError,
+    retryAiProviderConfig,
     updateAiProviderConfig,
     flushAiProviderConfig,
     storeAiProviderKey,

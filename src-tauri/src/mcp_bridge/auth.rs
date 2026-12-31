@@ -38,6 +38,12 @@ pub(super) fn load_or_create_token() -> Result<String, String> {
     Ok(token)
 }
 
+pub(super) fn constant_time_eq(left: &str, right: &str) -> bool {
+    use subtle::ConstantTimeEq;
+
+    bool::from(left.as_bytes().ct_eq(right.as_bytes()))
+}
+
 #[allow(clippy::result_large_err)]
 pub(super) fn authorize(state: &BridgeHttpState, headers: &HeaderMap) -> Result<(), Response> {
     if !origin_allowed(headers) {
@@ -60,7 +66,7 @@ pub(super) fn authorize(state: &BridgeHttpState, headers: &HeaderMap) -> Result<
         state
             .auth_token
             .lock()
-            .map(|value| value.as_str() == token)
+            .map(|value| constant_time_eq(value.as_str(), token))
             .unwrap_or(false)
     } else {
         state
@@ -93,5 +99,36 @@ pub(super) fn origin_allowed(headers: &HeaderMap) -> bool {
     let Ok(url) = reqwest::Url::parse(origin) else {
         return false;
     };
-    url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "::1"))
+    url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    fn origin_header(origin: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ORIGIN, HeaderValue::from_str(origin).unwrap());
+        headers
+    }
+
+    #[test]
+    fn allows_loopback_ipv4_localhost_and_ipv6_origins() {
+        assert!(origin_allowed(&HeaderMap::new()));
+        assert!(origin_allowed(&origin_header("http://127.0.0.1:1420")));
+        assert!(origin_allowed(&origin_header("http://localhost:1420")));
+        assert!(origin_allowed(&origin_header("http://[::1]:1420")));
+        assert!(!origin_allowed(&origin_header("https://[::1]:1420")));
+        assert!(!origin_allowed(&origin_header("https://example.com")));
+        assert!(!origin_allowed(&origin_header("not-a-url")));
+    }
+
+    #[test]
+    fn constant_time_eq_compares_exact_bytes() {
+        assert!(constant_time_eq("abc123", "abc123"));
+        assert!(!constant_time_eq("abc123", "abc124"));
+        assert!(!constant_time_eq("abc123", "abc12"));
+        assert!(constant_time_eq("", ""));
+    }
 }

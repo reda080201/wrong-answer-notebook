@@ -113,9 +113,9 @@ describe("useSettings", () => {
     await waitFor(() => expect(mockedLoadSettings).toHaveBeenCalled());
     mockedSaveSettings.mockRejectedValueOnce(new Error("첫 저장 실패")).mockResolvedValueOnce(undefined);
 
-    const first = result.current.patchViewPreferences({ hideAnswers: true });
-    const second = result.current.patchExamPreferences({ showNavigator: false });
     await act(async () => {
+      const first = result.current.patchViewPreferences({ hideAnswers: true });
+      const second = result.current.patchExamPreferences({ showNavigator: false });
       await expect(first).rejects.toThrow("첫 저장 실패");
       await second;
     });
