@@ -499,8 +499,14 @@ mod tests {
         let (mut entries, revision) = store.entries_snapshot().unwrap();
         entries[0].memo = "새 메모".into();
         let patches = vec![
-            EntryPatch { ordinal: 0, entry: entries[0].clone() },
-            EntryPatch { ordinal: 0, entry: entries[1].clone() },
+            EntryPatch {
+                ordinal: 0,
+                entry: entries[0].clone(),
+            },
+            EntryPatch {
+                ordinal: 0,
+                entry: entries[1].clone(),
+            },
         ];
         assert!(patch_entries_with_guard(&store, &revision, patches, true).is_err());
         let (saved, after) = store.entries_snapshot().unwrap();

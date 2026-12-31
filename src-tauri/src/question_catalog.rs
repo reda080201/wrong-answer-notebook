@@ -283,7 +283,8 @@ fn sync_index(tx: &Transaction<'_>) -> Result<(), String> {
                 |row| row.get(0),
             )
             .map_err(error)?;
-        tx.execute_batch(include_str!("question_catalog.sql")).map_err(error)?;
+        tx.execute_batch(include_str!("question_catalog.sql"))
+            .map_err(error)?;
         if needs_facts {
             tx.execute_batch("INSERT OR IGNORE INTO question_catalog_dirty SELECT record_id FROM question_catalog_sources;
                               DELETE FROM question_catalog_sources WHERE EXISTS(SELECT 1 FROM question_catalog_dirty);").map_err(error)?;
@@ -333,11 +334,13 @@ fn sync_pair_index(tx: &mut Transaction<'_>) -> rusqlite::Result<()> {
         [],
         |row| row.get(0),
     )?;
-    if initialized && !tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM question_catalog_pair_dirty)",
-        [],
-        |row| row.get::<_, bool>(0),
-    )? {
+    if initialized
+        && !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM question_catalog_pair_dirty)",
+            [],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
         return Ok(());
     }
     let savepoint = tx.savepoint()?;
@@ -353,13 +356,18 @@ fn sync_pair_index(tx: &mut Transaction<'_>) -> rusqlite::Result<()> {
             "SELECT q.id,q.title,q.body,q.subject,q.unit,q.source,q.tag,q.metadata,q.initials
              FROM question_catalog_pair_dirty d JOIN question_catalog_rows q ON q.id=d.question_id",
         )?;
-        let mut insert = savepoint.prepare("INSERT INTO question_catalog_pairs(rowid,tokens) VALUES(?1,?2)")?;
+        let mut insert =
+            savepoint.prepare("INSERT INTO question_catalog_pairs(rowid,tokens) VALUES(?1,?2)")?;
         let mut rows = select.query([])?;
         while let Some(row) = rows.next()? {
             let mut tokens = std::collections::BTreeSet::new();
             for column in 1..=8 {
                 let text: String = row.get(column)?;
-                tokens.extend(text.chars().zip(text.chars().skip(1)).filter_map(|(a, b)| hangul_pair(a, b)));
+                tokens.extend(
+                    text.chars()
+                        .zip(text.chars().skip(1))
+                        .filter_map(|(a, b)| hangul_pair(a, b)),
+                );
             }
             let tokens = tokens.into_iter().collect::<Vec<_>>().join(" ");
             if !tokens.is_empty() {
@@ -379,11 +387,14 @@ fn catalog_aggregate<T>(
 where
     T: Serialize + serde::de::DeserializeOwned,
 {
-    let cached: Option<String> = tx.query_row(
-        "SELECT data FROM question_catalog_aggregates WHERE name=?1",
-        [name],
-        |row| row.get(0),
-    ).optional().map_err(error)?;
+    let cached: Option<String> = tx
+        .query_row(
+            "SELECT data FROM question_catalog_aggregates WHERE name=?1",
+            [name],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error)?;
     if let Some(value) = cached.and_then(|data| serde_json::from_str(&data).ok()) {
         return Ok(value);
     }
@@ -391,7 +402,8 @@ where
     tx.execute(
         "INSERT OR REPLACE INTO question_catalog_aggregates VALUES(?1,?2)",
         params![name, serde_json::to_string(&value).map_err(error)?],
-    ).map_err(error)?;
+    )
+    .map_err(error)?;
     Ok(value)
 }
 
@@ -631,19 +643,37 @@ mod tests {
 
         let started = Instant::now();
         assert_eq!(page(&store, Vec::new(), None, 0, 30).unwrap().total, 30_000);
-        println!("Initial catalog build and first page: {:?}", started.elapsed());
-        for (value, expected) in [("미분", 300), ("미분법", 300), ("없는", 0), ("수학", 30_000)] {
-            let query = || vec![vec![Term { field: None, value: value.to_owned() }]];
+        println!(
+            "Initial catalog build and first page: {:?}",
+            started.elapsed()
+        );
+        for (value, expected) in [
+            ("미분", 300),
+            ("미분법", 300),
+            ("없는", 0),
+            ("수학", 30_000),
+        ] {
+            let query = || {
+                vec![vec![Term {
+                    field: None,
+                    value: value.to_owned(),
+                }]]
+            };
             let started = Instant::now();
             assert_eq!(page(&store, query(), None, 0, 30).unwrap().total, expected);
             let first = started.elapsed();
-            let mut samples: Vec<_> = (0..30).map(|_| {
-                let started = Instant::now();
-                assert_eq!(page(&store, query(), None, 0, 30).unwrap().total, expected);
-                started.elapsed()
-            }).collect();
+            let mut samples: Vec<_> = (0..30)
+                .map(|_| {
+                    let started = Instant::now();
+                    assert_eq!(page(&store, query(), None, 0, 30).unwrap().total, expected);
+                    started.elapsed()
+                })
+                .collect();
             samples.sort_unstable();
-            println!("{value}: first {first:?}, median {:?}, p95 {:?}", samples[15], samples[28]);
+            println!(
+                "{value}: first {first:?}, median {:?}, p95 {:?}",
+                samples[15], samples[28]
+            );
         }
     }
 
@@ -693,20 +723,39 @@ mod tests {
         assert_eq!((next.total, next.items.len()), (34, 4));
         assert_eq!(next.items[0].entry_id, "sheet-30");
         assert_eq!(entry(&store, "sheet-30").unwrap().unwrap().id, "sheet-30");
-        let short = |value: &str, field: Option<&str>| vec![vec![Term {
-            field: field.map(str::to_owned),
-            value: value.into(),
-        }]];
-        assert_eq!(page(&store, short("이차", None), None, 0, 30).unwrap().total, 34);
-        assert_eq!(page(&store, short("이차", Some("subject")), None, 0, 30).unwrap().total, 0);
-        assert_eq!(page(&store, short("ㅇㅊ", None), None, 0, 30).unwrap().total, 34);
+        let short = |value: &str, field: Option<&str>| {
+            vec![vec![Term {
+                field: field.map(str::to_owned),
+                value: value.into(),
+            }]]
+        };
+        assert_eq!(
+            page(&store, short("이차", None), None, 0, 30)
+                .unwrap()
+                .total,
+            34
+        );
+        assert_eq!(
+            page(&store, short("이차", Some("subject")), None, 0, 30)
+                .unwrap()
+                .total,
+            0
+        );
+        assert_eq!(
+            page(&store, short("ㅇㅊ", None), None, 0, 30)
+                .unwrap()
+                .total,
+            34
+        );
 
         let conn = notebook_db::open(dir.path()).unwrap();
-        let indexed: u32 = conn.query_row(
-            "SELECT count(*) FROM question_catalog_pairs WHERE question_catalog_pairs MATCH ?1",
-            [hangul_pair('이', '차').unwrap()],
-            |row| row.get(0),
-        ).unwrap();
+        let indexed: u32 = conn
+            .query_row(
+                "SELECT count(*) FROM question_catalog_pairs WHERE question_catalog_pairs MATCH ?1",
+                [hangul_pair('이', '차').unwrap()],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(indexed, 34);
         conn.execute("UPDATE records SET payload=json_set(payload,'$.question','1. 삼각함수') WHERE id='sheet-0'", []).unwrap();
         assert_eq!(
@@ -718,8 +767,18 @@ mod tests {
             33
         );
         assert_eq!(page(&store, search(), None, 0, 30).unwrap().total, 33);
-        assert_eq!(page(&store, short("이차", None), None, 0, 30).unwrap().total, 33);
-        assert_eq!(page(&store, short("삼각", None), None, 0, 30).unwrap().total, 1);
+        assert_eq!(
+            page(&store, short("이차", None), None, 0, 30)
+                .unwrap()
+                .total,
+            33
+        );
+        assert_eq!(
+            page(&store, short("삼각", None), None, 0, 30)
+                .unwrap()
+                .total,
+            1
+        );
         assert_eq!(
             page(
                 &store,
@@ -740,7 +799,12 @@ mod tests {
         let after_delete = page(&store, Vec::new(), None, 0, 100).unwrap();
         assert_eq!(after_delete.total, 33);
         assert_eq!(after_delete.counts.get("수학"), Some(&33));
-        assert_eq!(page(&store, short("삼각", None), None, 0, 30).unwrap().total, 0);
+        assert_eq!(
+            page(&store, short("삼각", None), None, 0, 30)
+                .unwrap()
+                .total,
+            0
+        );
 
         conn.execute("INSERT INTO records(document,ordinal,id,subject,entry_kind,summary,payload,search_text)
             VALUES('exam-sessions.json',0,'real','수학','','{\"status\":\"in_progress\"}','{\"mode\":\"real\"}','')", []).unwrap();
@@ -766,11 +830,25 @@ mod tests {
         let store = NotebookStore::new(path, dir.path().join("images"));
         notebook_db::migrate(&store).unwrap();
         let select = |filters| page_filtered(&store, Vec::new(), None, 0, 30, filters).unwrap();
-        assert_eq!(select(Filters { wrong_only: true, ..Default::default() }).total, 2);
-        let due = select(Filters { review_due_only: true, ..Default::default() });
+        assert_eq!(
+            select(Filters {
+                wrong_only: true,
+                ..Default::default()
+            })
+            .total,
+            2
+        );
+        let due = select(Filters {
+            review_due_only: true,
+            ..Default::default()
+        });
         assert_eq!(due.total, 1);
         assert_eq!(due.items[0].entry_id, "note");
-        let important = select(Filters { view_mode: Some("important".into()), sample: true, ..Default::default() });
+        let important = select(Filters {
+            view_mode: Some("important".into()),
+            sample: true,
+            ..Default::default()
+        });
         assert_eq!(important.total, 1);
         assert_eq!(important.items[0].number, "2");
     }
