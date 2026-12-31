@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WrongAnswerEntry } from "../../../types";
 import { openChatGpt } from "../../chatgpt/services/chatGptConnection";
@@ -48,9 +48,9 @@ describe("ChatGptSharePanel copied prompt", () => {
     expect(openChatGpt).not.toHaveBeenCalled();
   });
 
-  it("requires answer disclosure confirmation before copying an enabled answer payload", () => {
-    renderPanel();
-    fireEvent.click(screen.getByLabelText("기존 정답·해설 공유"));
+  it("requires answer disclosure confirmation before copying an enabled answer payload", async () => {
+    await act(async () => { renderPanel(); });
+    await act(async () => { fireEvent.click(screen.getByLabelText("기존 정답·해설 공유")); });
     expect(screen.getByRole("button", { name: "질문 복사" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "MCP 동기화" })).toBeDisabled();
   });

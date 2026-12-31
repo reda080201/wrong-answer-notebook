@@ -134,7 +134,7 @@
 .import-review-question-nav button[aria-current="page"] { border-color: var(--accent, #2563eb); outline: 2px solid color-mix(in srgb, var(--accent, #2563eb) 25%, transparent); outline-offset: 1px; font-weight: 700; }
 .import-review-question-nav button.is-review { border-color: var(--warning, #c78500); }
 .import-review-sidebar-status { display: grid; gap: 0.5rem; color: var(--text-muted); }
-.import-review-sidebar-status p { margin: 0.25rem 0 0; color: var(--danger); font-size: 0.85rem; }
+.import-review-sidebar-status p { margin: 0.25rem 0 0; color: var(--status-error-text); font-size: 0.85rem; }
 .import-review-answer-section { margin-top: 1rem; }
 .import-review-answer-section > h2 { margin: 0 0 0.75rem; font-size: 1rem; }
 

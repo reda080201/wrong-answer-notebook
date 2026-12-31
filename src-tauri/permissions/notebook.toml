@@ -16,6 +16,7 @@ commands.allow = [
   "browse_notebook_questions",
   "read_entry_for_edit",
   "save_scoped_entry",
+  "save_scoped_entries",
   "remove_scoped_notebook_entry",
   "save_scoped_generated_exam",
   "browse_exam_builder_sources",

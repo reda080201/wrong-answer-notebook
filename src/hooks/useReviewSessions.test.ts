@@ -38,7 +38,9 @@ describe("useReviewSessions load safety", () => {
     const session = { id: "session-1", mode: "random" as const, itemRefs: [], currentIndex: 0, completedItemKeys: [], reviewEvents: [], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" };
     await waitFor(() => expect(result.current.loadStatus).toBe("ready"));
 
-    await expect(result.current.save(session)).rejects.toThrow("disk full");
+    await act(async () => {
+      await expect(result.current.save(session)).rejects.toThrow("disk full");
+    });
     await expect(result.current.flush()).rejects.toThrow("disk full");
     await act(async () => { await result.current.save(session); });
     await expect(result.current.flush()).resolves.toBeUndefined();

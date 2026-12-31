@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { ExamSession } from "../types";
 import { flushPendingAppWrites } from "../services/flushAppWrites";
 
@@ -77,6 +76,7 @@ export function useWindowCloseGuard({
         flushPendingDeletions,
         flushKnowledgeGraph,
       });
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
       setCloseError(null);
       allowCloseRef.current = true;
       await getCurrentWindow().close();
@@ -96,6 +96,7 @@ export function useWindowCloseGuard({
     try {
       const confirmed = alreadyConfirmed || await confirmCloseWithoutSaving();
       if (!confirmed) return;
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
       allowCloseRef.current = true;
       await getCurrentWindow().destroy();
     } catch (error) {
@@ -109,14 +110,23 @@ export function useWindowCloseGuard({
 
   useEffect(() => {
     if (!isTauri()) return;
+    let active = true;
     let unlisten: (() => void) | undefined;
-    void getCurrentWindow().onCloseRequested(async (event) => {
-      if (allowCloseRef.current) return;
-      event.preventDefault();
-      await attemptClose();
-    }).then((cleanup) => { unlisten = cleanup; });
+    void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+      if (!active) return;
+      const cleanup = await getCurrentWindow().onCloseRequested(async (event) => {
+        if (allowCloseRef.current) return;
+        event.preventDefault();
+        await attemptClose();
+      });
+      if (active) unlisten = cleanup;
+      else cleanup();
+    }).catch(error => {
+      if (active) setCloseError(getCloseErrorMessage(error, "창 종료 감시를 시작하지 못했습니다."));
+    });
     retryRef.current = attemptClose;
     return () => {
+      active = false;
       retryRef.current = null;
       unlisten?.();
     };

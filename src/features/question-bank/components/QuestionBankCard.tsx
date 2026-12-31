@@ -29,7 +29,7 @@ export function questionBankSummary(text: string): string {
 const pendingMath = new WeakMap<Element, () => void>();
 let mathObserver: IntersectionObserver | undefined;
 
-function QuestionSummary({ text }: { text: string }) {
+export function QuestionSummary({ text }: { text: string }) {
   const element = useRef<HTMLParagraphElement>(null);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
   useEffect(() => {

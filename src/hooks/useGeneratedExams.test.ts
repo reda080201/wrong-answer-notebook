@@ -83,9 +83,9 @@ describe("useGeneratedExams retry", () => {
     const { result } = renderHook(() => useGeneratedExams());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    const firstTask = result.current.upsert(first);
-    const secondTask = result.current.remove("exam-1");
     await act(async () => {
+      const firstTask = result.current.upsert(first);
+      const secondTask = result.current.remove("exam-1");
       await firstTask;
       await expect(secondTask).rejects.toThrow("B 실패");
     });
@@ -101,7 +101,7 @@ describe("useGeneratedExams retry", () => {
     await act(async () => {
       await expect(result.current.remove("exam-1")).rejects.toThrow("불러오는 중");
     });
-    resolveLoad([exam]);
+    await act(async () => { resolveLoad([exam]); });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.exams).toEqual([exam]);
     expect(saveGeneratedExams).not.toHaveBeenCalled();
@@ -125,8 +125,10 @@ describe("useGeneratedExams retry", () => {
       first = result.current.reload();
       await result.current.reload();
     });
-    resolveReload([exam]);
-    await act(async () => { await first; });
+    await act(async () => {
+      resolveReload([exam]);
+      await first;
+    });
     expect(loadGeneratedExams).toHaveBeenCalledTimes(2);
     expect(result.current.exams).toEqual([exam]);
   });

@@ -39,6 +39,7 @@ pub(crate) struct Filters {
     has_images: Option<String>,
     wrong_only: bool,
     review_due_only: bool,
+    view_mode: Option<String>,
     sort: Option<String>,
 }
 #[derive(Serialize)]
@@ -267,18 +268,27 @@ fn index_entry(tx: &Transaction<'_>, record: i64, entry: WrongAnswerEntry) -> Re
 }
 
 fn sync_index(tx: &Transaction<'_>) -> Result<(), String> {
-    let needs_facts: bool = tx
+    let initialized: bool = tx
         .query_row(
-            "SELECT NOT EXISTS(SELECT 1 FROM sqlite_master WHERE name='question_catalog_facts')",
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='question_catalog_aggregates')",
             [],
             |row| row.get(0),
         )
         .map_err(error)?;
-    tx.execute_batch(include_str!("question_catalog.sql"))
-        .map_err(error)?;
-    if needs_facts {
-        tx.execute_batch("INSERT OR IGNORE INTO question_catalog_dirty SELECT record_id FROM question_catalog_sources;
-                          DELETE FROM question_catalog_sources WHERE EXISTS(SELECT 1 FROM question_catalog_dirty);").map_err(error)?;
+    if !initialized {
+        let needs_facts: bool = tx
+            .query_row(
+                "SELECT NOT EXISTS(SELECT 1 FROM sqlite_master WHERE name='question_catalog_facts')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(error)?;
+        tx.execute_batch(include_str!("question_catalog.sql"))
+            .map_err(error)?;
+        if needs_facts {
+            tx.execute_batch("INSERT OR IGNORE INTO question_catalog_dirty SELECT record_id FROM question_catalog_sources;
+                              DELETE FROM question_catalog_sources WHERE EXISTS(SELECT 1 FROM question_catalog_dirty);").map_err(error)?;
+        }
     }
     let dirty: bool = tx
         .query_row(
@@ -312,6 +322,91 @@ fn sync_index(tx: &Transaction<'_>) -> Result<(), String> {
     Ok(())
 }
 
+fn hangul_pair(first: char, second: char) -> Option<String> {
+    let is_hangul = |ch| matches!(ch, '가'..='힣' | 'ㄱ'..='ㆎ');
+    (is_hangul(first) && is_hangul(second))
+        .then(|| format!("h{:04x}{:04x}", first as u32, second as u32))
+}
+
+fn sync_pair_index(tx: &mut Transaction<'_>) -> rusqlite::Result<()> {
+    let initialized: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='question_catalog_pair_ready')",
+        [],
+        |row| row.get(0),
+    )?;
+    if initialized
+        && !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM question_catalog_pair_dirty)",
+            [],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
+        return Ok(());
+    }
+    let savepoint = tx.savepoint()?;
+    if !initialized {
+        savepoint.execute_batch(include_str!("question_catalog_pairs.sql"))?;
+    }
+    savepoint.execute(
+        "DELETE FROM question_catalog_pairs WHERE rowid IN (SELECT question_id FROM question_catalog_pair_dirty)",
+        [],
+    )?;
+    {
+        let mut select = savepoint.prepare(
+            "SELECT q.id,q.title,q.body,q.subject,q.unit,q.source,q.tag,q.metadata,q.initials
+             FROM question_catalog_pair_dirty d JOIN question_catalog_rows q ON q.id=d.question_id",
+        )?;
+        let mut insert =
+            savepoint.prepare("INSERT INTO question_catalog_pairs(rowid,tokens) VALUES(?1,?2)")?;
+        let mut rows = select.query([])?;
+        while let Some(row) = rows.next()? {
+            let mut tokens = std::collections::BTreeSet::new();
+            for column in 1..=8 {
+                let text: String = row.get(column)?;
+                tokens.extend(
+                    text.chars()
+                        .zip(text.chars().skip(1))
+                        .filter_map(|(a, b)| hangul_pair(a, b)),
+                );
+            }
+            let tokens = tokens.into_iter().collect::<Vec<_>>().join(" ");
+            if !tokens.is_empty() {
+                insert.execute(params![row.get::<_, i64>(0)?, tokens])?;
+            }
+        }
+    }
+    savepoint.execute("DELETE FROM question_catalog_pair_dirty", [])?;
+    savepoint.commit()
+}
+
+fn catalog_aggregate<T>(
+    tx: &Transaction<'_>,
+    name: &str,
+    calculate: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String>
+where
+    T: Serialize + serde::de::DeserializeOwned,
+{
+    let cached: Option<String> = tx
+        .query_row(
+            "SELECT data FROM question_catalog_aggregates WHERE name=?1",
+            [name],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(error)?;
+    if let Some(value) = cached.and_then(|data| serde_json::from_str(&data).ok()) {
+        return Ok(value);
+    }
+    let value = calculate()?;
+    tx.execute(
+        "INSERT OR REPLACE INTO question_catalog_aggregates VALUES(?1,?2)",
+        params![name, serde_json::to_string(&value).map_err(error)?],
+    )
+    .map_err(error)?;
+    Ok(value)
+}
+
 pub(crate) fn page(
     store: &NotebookStore,
     groups: Vec<Vec<Term>>,
@@ -340,19 +435,27 @@ pub(crate) fn page_filtered(
             Ok(context.get::<String>(0)?.to_lowercase())
         }).map_err(error)?;
         let revision = notebook_db::revision(&conn, Document::Entries)?;
-        if notebook_catalog::reading_protected(&root, &conn)? {
+        if notebook_catalog::reading_protected(root, &conn)? {
             return Ok(QuestionPage { items: Vec::new(), total: 0, counts: Default::default(), facets: Default::default(), revision, protected: true });
         }
-        let tx = conn.transaction().map_err(error)?;
+        let mut tx = conn.transaction().map_err(error)?;
         sync_index(&tx)?;
-        let counts = {
+        // The pair index is disposable. Keep substring search available if it cannot be updated.
+        let needs_pairs = groups.iter().flatten().any(|term| {
+            let mut chars = term.value.chars();
+            matches!((chars.next(), chars.next(), chars.next()), (Some(a), Some(b), None) if hangul_pair(a, b).is_some())
+        });
+        let pairs_ready = needs_pairs && sync_pair_index(&mut tx).is_ok();
+        let counts = catalog_aggregate(&tx, "counts", || {
             let mut stmt = tx.prepare("SELECT subject,count(*) FROM question_catalog_rows GROUP BY subject").map_err(error)?;
             let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).map_err(error)?;
-            rows.collect::<Result<_, _>>().map_err(error)?
-        };
+            rows.collect::<Result<_, _>>().map_err(error)
+        })?;
         let mut facets = std::collections::BTreeMap::new();
         if filters.include_facets {
-            for (name, query) in [
+            facets = catalog_aggregate(&tx, "facets", || {
+              let mut options = std::collections::BTreeMap::new();
+              for (name, query) in [
                 ("units", "SELECT DISTINCT json_extract(data,'$.unit') AS value FROM question_catalog_facts"),
                 ("subunits", "SELECT DISTINCT json_extract(data,'$.subunit') AS value FROM question_catalog_facts"),
                 ("years", "SELECT DISTINCT CAST(json_extract(data,'$.year') AS TEXT) AS value FROM question_catalog_facts"),
@@ -361,12 +464,18 @@ pub(crate) fn page_filtered(
             ] {
                 let mut stmt = tx.prepare(&format!("SELECT value FROM ({query}) WHERE value IS NOT NULL AND value<>'' ORDER BY value LIMIT 200")).map_err(error)?;
                 let rows = stmt.query_map([], |row| row.get(0)).map_err(error)?;
-                facets.insert(name.to_string(), rows.collect::<Result<_, _>>().map_err(error)?);
-            }
+                options.insert(name.to_string(), rows.collect::<Result<_, _>>().map_err(error)?);
+              }
+              Ok(options)
+            })?;
         }
-        let mut arguments: Vec<Value> = vec![subject.map_or(Value::Null, Value::String)];
+        let mut arguments: Vec<Value> = Vec::new();
         let mut search = String::from(" FROM question_catalog_rows q JOIN records r ON r.rowid=q.record_id
-            JOIN question_catalog_facts f ON f.question_id=q.id WHERE (?1 IS NULL OR q.subject=?1)");
+            JOIN question_catalog_facts f ON f.question_id=q.id WHERE 1=1");
+        if let Some(subject) = subject {
+            arguments.push(Value::String(subject));
+            search.push_str(" AND q.subject=?1");
+        }
         if let Some(subject) = filters.subject.filter(|subject| subject != "all") {
             arguments.push(Value::String(subject));
             search.push_str(&format!(" AND q.subject=?{}", arguments.len()));
@@ -394,8 +503,23 @@ pub(crate) fn page_filtered(
                 search.push_str(&format!(" AND json_extract(f.data,'$.{field}')={flag}"));
             }
         }
-        if filters.wrong_only { search.push_str(" AND json_extract(f.data,'$.wrong')=1"); }
-        if filters.review_due_only { search.push_str(" AND julianday(json_extract(f.data,'$.due')) <= julianday('now')"); }
+        if filters.wrong_only {
+            search.push_str(" AND (r.entry_kind='wrong_answer' OR json_extract(f.data,'$.wrong')=1)");
+        }
+        let scheduled_review = "((r.entry_kind='problem_sheet' AND json_extract(f.data,'$.archived')=0
+            AND json_extract(f.data,'$.due') IS NOT NULL
+            AND coalesce(date(json_extract(f.data,'$.due'),'localtime')<=date('now','localtime'),1))
+            OR (r.entry_kind='wrong_answer' AND json_extract(f.data,'$.noteArchived')=0
+            AND coalesce(date(json_extract(f.data,'$.noteDue'),'localtime')<=date('now','localtime'),1)))";
+        if filters.review_due_only {
+            search.push_str(" AND ");
+            search.push_str(scheduled_review);
+        }
+        match filters.view_mode.as_deref() {
+            Some("important") => search.push_str(" AND json_extract(f.data,'$.important')=1"),
+            Some("review") => search.push_str(" AND json_extract(f.data,'$.needsReview')=1"),
+            _ => {}
+        }
         match filters.review_mode.as_deref() {
             Some("today") => search.push_str(
                 " AND ((r.entry_kind='problem_sheet' AND (json_extract(f.data,'$.important')=1 OR json_extract(f.data,'$.needsReview')=1
@@ -421,11 +545,28 @@ pub(crate) fn page_filtered(
                     _ => &["title","body","subject","unit","source","tag","metadata","initials"],
                 };
                 let value = term.value.to_lowercase();
+                let mut characters = value.chars();
+                let pair = match (characters.next(), characters.next(), characters.next()) {
+                    (Some(a), Some(b), None) if pairs_ready => hangul_pair(a, b),
+                    _ => None,
+                };
+                if term.field.is_none() {
+                    if let Some(token) = &pair {
+                        // A token comes from two adjacent Hangul characters in one searchable
+                        // column. An unrestricted search needs no second scan of those columns.
+                        arguments.push(Value::String(token.clone()));
+                        clauses.push(format!("q.id IN (SELECT rowid FROM question_catalog_pairs WHERE question_catalog_pairs MATCH ?{})", arguments.len()));
+                        continue;
+                    }
+                }
                 let position = arguments.len() + 1;
                 arguments.push(Value::String(value.clone()));
                 let checks = columns.iter().map(|column| format!("instr(unicode_lower(q.{column}),?{position})>0")).collect::<Vec<_>>().join(" OR ");
                 let mut clause = format!("({checks})");
-                if value.chars().count() >= 3 && !value.contains('\0') {
+                if let Some(token) = pair {
+                    arguments.push(Value::String(token));
+                    clause = format!("(q.id IN (SELECT rowid FROM question_catalog_pairs WHERE question_catalog_pairs MATCH ?{}) AND {clause})", arguments.len());
+                } else if value.chars().count() >= 3 && !value.contains('\0') {
                     let phrase = format!("\"{}\"", value.replace('"', "\"\""));
                     arguments.push(Value::String(phrase));
                     clause.push_str(&format!(" AND q.id IN (SELECT rowid FROM question_catalog_fts WHERE question_catalog_fts MATCH ?{})", arguments.len()));
@@ -437,11 +578,12 @@ pub(crate) fn page_filtered(
         if !alternatives.is_empty() { search.push_str(&format!(" AND ({})", alternatives.join(" OR "))); }
         let values = arguments.iter().map(|value| value.as_str());
         let total = tx.query_row(&format!("SELECT count(*){search}"), params_from_iter(values.clone()), |row| row.get(0)).map_err(error)?;
+        let review_order = format!("{scheduled_review} DESC, julianday(CASE WHEN r.entry_kind='wrong_answer' THEN json_extract(f.data,'$.noteDue') ELSE json_extract(f.data,'$.due') END) ASC NULLS LAST,");
         let order = if filters.sample { "random()," } else { match filters.sort.as_deref() {
             Some("difficulty") => "json_extract(f.data,'$.difficulty') DESC,",
             Some("importance") => "json_extract(f.data,'$.importance') DESC,",
             Some("quality") => "json_extract(f.data,'$.quality') DESC,",
-            Some("review_due") => "json_extract(f.data,'$.due') ASC NULLS LAST,",
+            Some("review_due") => &review_order,
             _ => "",
         }};
         let mut result = tx.prepare(&format!("SELECT r.id,r.entry_kind,q.title,q.subject,q.number,substr(q.body,1,240){search}
@@ -460,7 +602,7 @@ pub(crate) fn entry(store: &NotebookStore, id: &str) -> Result<Option<WrongAnswe
     store.with_write_lock(|| {
         let root = store.root()?;
         let conn = notebook_db::open(root)?;
-        if notebook_catalog::reading_protected(&root, &conn)? {
+        if notebook_catalog::reading_protected(root, &conn)? {
             return Err("실전 시험 진행 중에는 시험 보호 확인을 거쳐야 자료를 열 수 있습니다.".into());
         }
         let payload: Option<String> = conn.query_row(
@@ -475,6 +617,65 @@ pub(crate) fn entry(store: &NotebookStore, id: &str) -> Result<Option<WrongAnswe
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    #[ignore = "performance measurement with 30,000 synthetic questions"]
+    fn benchmark_question_catalog() {
+        use std::time::Instant;
+
+        let dir = tempfile::tempdir().unwrap();
+        let entries = dir.path().join("entries.json");
+        let sheets: Vec<_> = (0..1_000).map(|sheet| {
+            let questions: Vec<_> = (1..=30).map(|number| {
+                let text = if sheet % 100 == 0 { "미분법" } else { "다항식" };
+                json!({ "questionNumber": number.to_string(), "questionText": format!("{text}의 값을 구하시오") })
+            }).collect();
+            json!({
+                "id": format!("benchmark-{sheet}"), "title": "합성 시험지", "subject": "수학",
+                "entryKind": "problem_sheet", "question": "", "structuredQuestions": questions,
+                "myAnswer": "", "correctAnswer": "", "createdAt": "2026-01-01",
+                "updatedAt": "2026-01-01", "mastered": false
+            })
+        }).collect();
+        std::fs::write(&entries, serde_json::to_vec(&sheets).unwrap()).unwrap();
+        let store = NotebookStore::new(entries, dir.path().join("images"));
+        notebook_db::migrate(&store).unwrap();
+
+        let started = Instant::now();
+        assert_eq!(page(&store, Vec::new(), None, 0, 30).unwrap().total, 30_000);
+        println!(
+            "Initial catalog build and first page: {:?}",
+            started.elapsed()
+        );
+        for (value, expected) in [
+            ("미분", 300),
+            ("미분법", 300),
+            ("없는", 0),
+            ("수학", 30_000),
+        ] {
+            let query = || {
+                vec![vec![Term {
+                    field: None,
+                    value: value.to_owned(),
+                }]]
+            };
+            let started = Instant::now();
+            assert_eq!(page(&store, query(), None, 0, 30).unwrap().total, expected);
+            let first = started.elapsed();
+            let mut samples: Vec<_> = (0..30)
+                .map(|_| {
+                    let started = Instant::now();
+                    assert_eq!(page(&store, query(), None, 0, 30).unwrap().total, expected);
+                    started.elapsed()
+                })
+                .collect();
+            samples.sort_unstable();
+            println!(
+                "{value}: first {first:?}, median {:?}, p95 {:?}",
+                samples[15], samples[28]
+            );
+        }
+    }
 
     #[test]
     fn catalog_survives_reopen_and_refreshes_only_edited_sources() {
@@ -522,8 +723,40 @@ mod tests {
         assert_eq!((next.total, next.items.len()), (34, 4));
         assert_eq!(next.items[0].entry_id, "sheet-30");
         assert_eq!(entry(&store, "sheet-30").unwrap().unwrap().id, "sheet-30");
+        let short = |value: &str, field: Option<&str>| {
+            vec![vec![Term {
+                field: field.map(str::to_owned),
+                value: value.into(),
+            }]]
+        };
+        assert_eq!(
+            page(&store, short("이차", None), None, 0, 30)
+                .unwrap()
+                .total,
+            34
+        );
+        assert_eq!(
+            page(&store, short("이차", Some("subject")), None, 0, 30)
+                .unwrap()
+                .total,
+            0
+        );
+        assert_eq!(
+            page(&store, short("ㅇㅊ", None), None, 0, 30)
+                .unwrap()
+                .total,
+            34
+        );
 
         let conn = notebook_db::open(dir.path()).unwrap();
+        let indexed: u32 = conn
+            .query_row(
+                "SELECT count(*) FROM question_catalog_pairs WHERE question_catalog_pairs MATCH ?1",
+                [hangul_pair('이', '차').unwrap()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(indexed, 34);
         conn.execute("UPDATE records SET payload=json_set(payload,'$.question','1. 삼각함수') WHERE id='sheet-0'", []).unwrap();
         assert_eq!(
             conn.query_row("SELECT count(*) FROM question_catalog_sources", [], |r| r
@@ -534,6 +767,18 @@ mod tests {
             33
         );
         assert_eq!(page(&store, search(), None, 0, 30).unwrap().total, 33);
+        assert_eq!(
+            page(&store, short("이차", None), None, 0, 30)
+                .unwrap()
+                .total,
+            33
+        );
+        assert_eq!(
+            page(&store, short("삼각", None), None, 0, 30)
+                .unwrap()
+                .total,
+            1
+        );
         assert_eq!(
             page(
                 &store,
@@ -551,11 +796,60 @@ mod tests {
         );
         conn.execute("DELETE FROM records WHERE id='sheet-0'", [])
             .unwrap();
-        assert_eq!(page(&store, Vec::new(), None, 0, 100).unwrap().total, 33);
+        let after_delete = page(&store, Vec::new(), None, 0, 100).unwrap();
+        assert_eq!(after_delete.total, 33);
+        assert_eq!(after_delete.counts.get("수학"), Some(&33));
+        assert_eq!(
+            page(&store, short("삼각", None), None, 0, 30)
+                .unwrap()
+                .total,
+            0
+        );
 
         conn.execute("INSERT INTO records(document,ordinal,id,subject,entry_kind,summary,payload,search_text)
             VALUES('exam-sessions.json',0,'real','수학','','{\"status\":\"in_progress\"}','{\"mode\":\"real\"}','')", []).unwrap();
         assert!(page(&store, Vec::new(), None, 0, 30).unwrap().protected);
         assert!(entry(&store, "sheet-30").is_err());
+    }
+
+    #[test]
+    fn catalog_filters_match_standalone_notes_and_sheet_attempts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("entries.json");
+        let entries = json!([
+            {"id":"note","entryKind":"wrong_answer","subject":"수학","question":"개별 오답",
+             "myAnswer":"1","correctAnswer":"2","mastered":false,
+             "createdAt":"2024-01-01","updatedAt":"2024-01-01","review":{"dueAt":"2024-01-01T10:00:00Z","phase":"learning"}},
+            {"id":"sheet","entryKind":"problem_sheet","subject":"수학","question":"1. 함수\n2. 미분",
+             "myAnswer":"","correctAnswer":"","mastered":false,
+             "createdAt":"2024-01-01","updatedAt":"2024-01-01",
+             "questionMeta":[{"questionNumber":"2","important":true}],
+             "reviewAttempts":[{"questionNumber":"01","correct":false}]}
+        ]);
+        std::fs::write(&path, serde_json::to_vec(&entries).unwrap()).unwrap();
+        let store = NotebookStore::new(path, dir.path().join("images"));
+        notebook_db::migrate(&store).unwrap();
+        let select = |filters| page_filtered(&store, Vec::new(), None, 0, 30, filters).unwrap();
+        assert_eq!(
+            select(Filters {
+                wrong_only: true,
+                ..Default::default()
+            })
+            .total,
+            2
+        );
+        let due = select(Filters {
+            review_due_only: true,
+            ..Default::default()
+        });
+        assert_eq!(due.total, 1);
+        assert_eq!(due.items[0].entry_id, "note");
+        let important = select(Filters {
+            view_mode: Some("important".into()),
+            sample: true,
+            ..Default::default()
+        });
+        assert_eq!(important.total, 1);
+        assert_eq!(important.items[0].number, "2");
     }
 }

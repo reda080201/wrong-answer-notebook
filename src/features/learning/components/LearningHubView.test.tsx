@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { WrongAnswerEntry } from "../../../types";
 import LearningHubView from "./LearningHubView";
+import { AppDialogProvider } from "../../../shared/ui/AppDialogProvider";
 
 const entry: WrongAnswerEntry = {
   id: "sheet-1", subject: "수학", title: "미분 문제지", question: "1. 문제", questionImages: [], entryKind: "problem_sheet",
@@ -10,6 +11,30 @@ const entry: WrongAnswerEntry = {
 };
 
 describe("LearningHubView", () => {
+  it("prompts before discarding an edit and opens the new card with its own values", async () => {
+    const original = entry.learningBlocks![0];
+    const source = { ...entry, learningBlocks: [original, { ...original, id: "block-2", title: "두 번째 카드", content: "두 번째 내용" }] };
+    const onUpdateBlock = vi.fn();
+    render(<AppDialogProvider><LearningHubView entries={[source]} onOpenSource={vi.fn()}
+      onOpenCandidateReview={vi.fn()} onUpdateBlock={onUpdateBlock}
+      onDuplicateBlock={vi.fn()} onDeleteBlock={vi.fn()} /></AppDialogProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "합성함수 미분 작업" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "수정" }));
+    fireEvent.change(screen.getByLabelText("핵심 내용"), { target: { value: "수정 중" } });
+    const next = screen.getByRole("button", { name: /두 번째 카드/ });
+    fireEvent.click(next);
+    const continueEditing = await screen.findByRole("button", { name: "계속 편집" });
+    await act(async () => { fireEvent.click(continueEditing); });
+    expect(screen.getByLabelText("핵심 내용")).toHaveValue("수정 중");
+    fireEvent.click(next);
+    fireEvent.click(await screen.findByRole("button", { name: "버리고 이동" }));
+    await screen.findByRole("heading", { name: /두 번째 카드/ });
+    fireEvent.click(screen.getByRole("button", { name: "두 번째 카드 작업" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "수정" }));
+    expect(screen.getByLabelText("핵심 내용")).toHaveValue("두 번째 내용");
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+  });
+
   it("renders math details and opens the linked question", () => {
     const onOpenSource = vi.fn();
     render(<LearningHubView entries={[entry]} onOpenSource={onOpenSource} onOpenCandidateReview={vi.fn()} onUpdateBlock={vi.fn().mockResolvedValue(undefined)} onDuplicateBlock={vi.fn().mockResolvedValue(undefined)} onDeleteBlock={vi.fn().mockResolvedValue(undefined)} />);
@@ -26,6 +51,30 @@ describe("LearningHubView", () => {
     render(<LearningHubView entries={[entry]} onOpenSource={vi.fn()} onOpenCandidateReview={vi.fn()} onUpdateBlock={vi.fn().mockResolvedValue(undefined)} onDuplicateBlock={vi.fn().mockResolvedValue(undefined)} onDeleteBlock={vi.fn().mockResolvedValue(undefined)} />);
     fireEvent.change(screen.getByRole("searchbox", { name: "학습 내용 검색" }), { target: { value: "없는 문자열" } });
     expect(screen.getByText("조건에 맞는 학습 카드가 없습니다.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "검색어 지우기" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "필터 초기화" }));
+    expect(screen.getByRole("searchbox", { name: "학습 내용 검색" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "합성함수 미분미분" })).toBeInTheDocument();
+  });
+
+  it("focuses the candidate search, clears a failed search and opens the chosen exam", async () => {
+    const onOpenCandidateReview = vi.fn();
+    render(<LearningHubView
+      entries={[{ ...entry, answerKey: [{ id: "a", questionNumber: "1", answer: "1", explanation: "", importantPoints: [] }] }]}
+      onOpenSource={vi.fn()} onOpenCandidateReview={onOpenCandidateReview}
+      onUpdateBlock={vi.fn()} onDuplicateBlock={vi.fn()} onDeleteBlock={vi.fn()}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "학습 후보 만들기" }));
+    const dialog = within(screen.getByRole("dialog", { name: "학습 후보 소스 선택" }));
+    const search = dialog.getByRole("searchbox", { name: "후보 시험지 검색" });
+    await waitFor(() => expect(search).toHaveFocus());
+    fireEvent.change(search, { target: { value: "없는 자료" } });
+    expect(dialog.getByText("검색 조건에 맞는 시험지를 찾지 못했습니다.")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "검색어 지우기" }));
+    expect(search).toHaveFocus();
+    fireEvent.click(dialog.getByRole("button", { name: /미분 문제지/ }));
+    expect(onOpenCandidateReview).toHaveBeenCalledWith("sheet-1");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps a failed card action visible and retries the same operation", async () => {
@@ -35,11 +84,12 @@ describe("LearningHubView", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "검토 완료" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("저장 실패");
     fireEvent.click(screen.getByRole("button", { name: "다시 저장" }));
-    expect(onUpdateBlock).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(onUpdateBlock).toHaveBeenCalledTimes(2));
     expect(onUpdateBlock).toHaveBeenLastCalledWith("sheet-1", "block-1", { reviewStatus: "reviewed" });
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
-  it("blocks rapid duplicate card mutations before React rerenders", () => {
+  it("blocks rapid duplicate card mutations before React rerenders", async () => {
     let resolveDuplicate: (() => void) | undefined;
     const onDuplicateBlock = vi.fn(() => new Promise<void>((resolve) => { resolveDuplicate = resolve; }));
     render(<LearningHubView entries={[entry]} onOpenSource={vi.fn()} onOpenCandidateReview={vi.fn()} onUpdateBlock={vi.fn().mockResolvedValue(undefined)} onDuplicateBlock={onDuplicateBlock} onDeleteBlock={vi.fn().mockResolvedValue(undefined)} />);
@@ -48,7 +98,10 @@ describe("LearningHubView", () => {
     fireEvent.click(duplicate);
     fireEvent.click(duplicate);
     expect(onDuplicateBlock).toHaveBeenCalledTimes(1);
-    resolveDuplicate?.();
+    await act(async () => {
+      resolveDuplicate?.();
+      await Promise.resolve();
+    });
   });
 
   it("keeps edit input and surfaces a rejected save so the user can submit it again", async () => {
@@ -70,7 +123,7 @@ describe("LearningHubView", () => {
     expect(onUpdateBlock).toHaveBeenLastCalledWith("sheet-1", "block-1", expect.objectContaining({ title: "수정한 합성함수 미분" }));
   });
 
-  it("prevents duplicate edit submissions before the save button rerenders as disabled", () => {
+  it("prevents duplicate edit submissions before the save button rerenders as disabled", async () => {
     let resolveSave: (() => void) | undefined;
     const onUpdateBlock = vi.fn(() => new Promise<void>((resolve) => { resolveSave = resolve; }));
     render(<LearningHubView entries={[entry]} onOpenSource={vi.fn()} onOpenCandidateReview={vi.fn()} onUpdateBlock={onUpdateBlock} onDuplicateBlock={vi.fn().mockResolvedValue(undefined)} onDeleteBlock={vi.fn().mockResolvedValue(undefined)} />);
@@ -83,7 +136,10 @@ describe("LearningHubView", () => {
     fireEvent.submit(form!);
 
     expect(onUpdateBlock).toHaveBeenCalledTimes(1);
-    resolveSave?.();
+    await act(async () => {
+      resolveSave?.();
+      await Promise.resolve();
+    });
   });
 
   it("renders life ethics filters as individually removable chips", () => {

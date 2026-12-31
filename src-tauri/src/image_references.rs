@@ -1,4 +1,41 @@
 use serde_json::Value;
+use std::collections::HashSet;
+
+pub(crate) fn ai_study_image_filenames(value: &Value) -> HashSet<String> {
+    fn collect(value: &Value, field: &str, names: &mut HashSet<String>) {
+        match value {
+            Value::String(filename)
+                if matches!(
+                    field,
+                    "images"
+                        | "questionImages"
+                        | "explanationImages"
+                        | "sourcePageImages"
+                        | "linkedSourcePageImages"
+                        | "selectedSourcePageImages"
+                        | "imageReferences"
+                        | "questionImageAssets"
+                        | "sourcePageAssets"
+                        | "image"
+                        | "sourcePageImage"
+                        | "renderedImage"
+                        | "renderedQuestionPng"
+                ) && crate::images::validate_image_filename(filename).is_ok() =>
+            {
+                names.insert(filename.clone());
+            }
+            Value::Array(items) => items.iter().for_each(|item| collect(item, field, names)),
+            Value::Object(fields) => fields
+                .iter()
+                .for_each(|(field, item)| collect(item, field, names)),
+            _ => {}
+        }
+    }
+
+    let mut names = HashSet::new();
+    collect(value, "", &mut names);
+    names
+}
 
 fn records(value: &Value) -> bool {
     value
@@ -160,6 +197,21 @@ pub(crate) fn validate_reference_document(value: &Value, name: &str) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ai_study_collects_image_fields_and_ignores_text() {
+        let store = serde_json::json!({"conversations": [{
+            "title": "title.png",
+            "messages": [{"text": "message.png"}],
+            "contexts": [{"materials": [{"snapshot": {
+                "questionImages": ["question.png"], "figures": [{"original": {"image": "figure.png"}}]
+            }}]}]
+        }]});
+        assert_eq!(
+            ai_study_image_filenames(&store),
+            HashSet::from(["question.png".into(), "figure.png".into()])
+        );
+    }
     use serde_json::json;
 
     #[test]

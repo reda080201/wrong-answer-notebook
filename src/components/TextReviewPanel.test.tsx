@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { WrongAnswerEntry } from "../types";
 import TextReviewPanel from "./TextReviewPanel";
@@ -9,7 +9,7 @@ const entry: WrongAnswerEntry = {
 };
 
 describe("TextReviewPanel", () => {
-  it("keeps every close control disabled while saving", () => {
+  it("keeps every close control disabled while saving", async () => {
     const onClose = vi.fn();
     let resolveSave: (() => void) | undefined;
     render(<TextReviewPanel entry={entry} segments={[]} onClose={onClose} onSave={() => new Promise<void>((resolve) => { resolveSave = resolve; })} />);
@@ -18,7 +18,7 @@ describe("TextReviewPanel", () => {
     expect(screen.getByRole("button", { name: "취소" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "취소" }));
     expect(onClose).not.toHaveBeenCalled();
-    resolveSave?.();
+    await act(async () => { resolveSave?.(); });
   });
 
   it("keeps the legacy flat text editor for ordinary entries", () => {

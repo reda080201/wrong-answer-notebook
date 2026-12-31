@@ -40,7 +40,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
-  transition: all var(--motion-standard);
+  transition: background-color var(--motion-standard), border-color var(--motion-standard), color var(--motion-standard), box-shadow var(--motion-standard);
 }
 
 .btn-icon:hover {
@@ -50,11 +50,11 @@
 .btn-icon.danger:hover {
   background: rgba(255, 107, 107, 0.15);
   border-color: var(--danger);
-  color: var(--danger);
+  color: var(--status-error-text);
 }
 
 .btn-icon.success {
-  color: var(--success);
+  color: var(--status-success-text);
 }
 
 .field-group {
@@ -240,7 +240,7 @@
   text-align: center;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all var(--motion-standard);
+  transition: background-color var(--motion-standard), border-color var(--motion-standard), color var(--motion-standard), box-shadow var(--motion-standard);
 }
 
 .image-upload-area:hover {
@@ -250,7 +250,7 @@
 
 .image-field-error {
   margin-top: 0.45rem;
-  color: var(--danger);
+  color: var(--status-error-text);
   font-size: 0.8rem;
 }
 
@@ -281,7 +281,7 @@
 
 .image-load-error {
   padding: 0.3rem;
-  color: var(--danger);
+  color: var(--status-error-text);
   font-size: var(--text-caption);
   line-height: 1.25;
   text-align: center;
@@ -313,7 +313,7 @@
 
 .form-save-error {
   margin-right: auto;
-  color: var(--danger);
+  color: var(--status-error-text);
   font-size: 0.82rem;
   line-height: 1.4;
 }

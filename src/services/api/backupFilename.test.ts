@@ -1,34 +1,24 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { backupFilename } from "./backupFilename";
 
-function localDatePart(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 describe("backupFilename", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
   it("uses the local calendar date for zip and json backup names", () => {
-    vi.stubEnv("TZ", "Asia/Seoul");
-    const now = new Date(2026, 0, 2, 0, 5);
-    const datePart = localDatePart(now);
+    // January 2 just after midnight in Seoul is still January 1 in UTC.
+    const now = Object.assign(new Date("2026-01-01T15:05:00Z"), {
+      getFullYear: () => 2026,
+      getMonth: () => 0,
+      getDate: () => 2,
+    });
 
-    expect(datePart).toBe("2026-01-02");
     expect(now.toISOString().slice(0, 10)).toBe("2026-01-01");
-    expect(backupFilename("zip", now)).toBe(`wrong-answer-backup-${datePart}.zip`);
-    expect(backupFilename("json", now)).toBe(`wrong-answer-backup-${datePart}.json`);
+    expect(backupFilename("zip", now)).toBe("wrong-answer-backup-2026-01-02.zip");
+    expect(backupFilename("json", now)).toBe("wrong-answer-backup-2026-01-02.json");
   });
 
-  it("works when the local and UTC calendar dates are the same", () => {
-    vi.stubEnv("TZ", "UTC");
-    const now = new Date(2026, 0, 2, 0, 5);
-    const datePart = localDatePart(now);
+  it("formats a date constructed in the local timezone", () => {
+    const now = new Date(2026, 0, 2, 12);
 
-    expect(datePart).toBe(now.toISOString().slice(0, 10));
-    expect(backupFilename("zip", now)).toBe(`wrong-answer-backup-${datePart}.zip`);
-    expect(backupFilename("json", now)).toBe(`wrong-answer-backup-${datePart}.json`);
+    expect(backupFilename("zip", now)).toBe("wrong-answer-backup-2026-01-02.zip");
+    expect(backupFilename("json", now)).toBe("wrong-answer-backup-2026-01-02.json");
   });
 });

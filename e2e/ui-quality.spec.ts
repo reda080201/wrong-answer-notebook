@@ -229,17 +229,45 @@ for (const [width, theme] of [[1440, "light"], [800, "dark"]] as const) {
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await checkDimensions(".toolbar .ui-search-field, .toolbar-filter-button", 2);
     await openSection("보관함");
-    await checkDimensions(".library-toolbar-controls input, .library-toolbar-controls select", 2);
+    await checkDimensions(".library-toolbar-controls .ui-search-field, .library-toolbar-controls select", 2);
     await openSection("문제 은행");
-    await checkDimensions(".question-bank-actions .ui-search-field, .question-bank-actions select, .question-bank-actions > button", 5);
+    await checkDimensions(".question-bank-actions .ui-search-field, .question-bank-actions select, .question-bank-actions > button", 4);
+    await checkDimensions(".question-bank-commands > button", 3);
+    await expect(page.getByRole("button", { name: "AI 학습 대화 열기" })).toBeVisible();
+    const bankSearch = page.locator(".question-bank-search .ui-search-field");
+    const searchBox = (await bankSearch.boundingBox())!;
+    const title = (await page.locator(".question-bank-view__header h2").boundingBox())!;
+    expect(searchBox.x).toBe(title.x);
+    await bankSearch.getByRole("searchbox").fill("임시 검색어");
+    await bankSearch.getByRole("button", { name: "검색어 지우기" }).click();
+    await expect(bankSearch.getByRole("searchbox")).toBeFocused();
+    await expect(bankSearch.getByRole("searchbox")).toHaveValue("");
     await page.getByRole("region", { name: "문제 은행" }).getByRole("button", { name: "필터", exact: true }).click();
     const bankFilters = page.getByRole("dialog", { name: "문제 은행 필터" });
+    await checkDimensions(".question-bank-filters .ui-search-field, .question-bank-filter-grid--basic :is(select, input)", 5);
+    const bankFilterBox = (await bankFilters.locator(".ui-search-field").boundingBox())!;
+    expect(bankFilterBox.width).toBe((await bankFilters.locator(".question-bank-filter-grid--basic").boundingBox())!.width);
+    for (const check of await bankFilters.getByRole("checkbox").all()) {
+      const gap = await check.evaluate(input => {
+        const box = input.getBoundingClientRect();
+        const label = input.closest("label")!.getBoundingClientRect();
+        return Math.abs(box.y + box.height / 2 - label.y - label.height / 2);
+      });
+      expect(gap).toBeLessThanOrEqual(1);
+    }
     await bankFilters.getByText("고급 필터", { exact: true }).click();
     const explanation = bankFilters.locator(".question-bank-advanced-filters label").filter({ has: page.getByText("해설", { exact: true }) });
     await expect(explanation.locator("option:checked")).toHaveText("제한 없음");
     await page.keyboard.press("Escape");
     await openSection("학습 허브");
     await checkDimensions(".learning-hub-filters .ui-search-field, .learning-hub-filters select, .learning-hub-filters > button", 4);
+    const hubSearch = (await page.locator(".learning-hub-filters .ui-search-field").boundingBox())!;
+    expect(hubSearch.x).toBe(searchBox.x);
+    expect(hubSearch.y).toBe(searchBox.y);
+    for (const search of await page.locator(".learning-hub-filters .ui-search-field input").all()) {
+      await expect(search).toHaveCSS("padding-inline-start", "36px");
+      await expect(search).toHaveCSS("font-size", "14px");
+    }
   });
 }
 

@@ -37,7 +37,7 @@ const suspiciousSegment = {
 function ObjectUrlPreview({ file }: { file: File }) {
   const items = useMemo(() => [{ key: "preview", file }], [file]);
   const previews = useObjectUrlResources(items);
-  return <img data-testid="object-url-preview" src={previews.preview?.url ?? ""} alt="미리보기" />;
+  return <img data-testid="object-url-preview" src={previews.preview?.url || undefined} alt="미리보기" />;
 }
 
 describe("warning state transitions", () => {

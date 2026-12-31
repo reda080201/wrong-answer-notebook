@@ -34,7 +34,6 @@
 .settings-input-with-suffix input { width: 96px; min-height: var(--control-height); }
 .settings-input-with-suffix > span { color: var(--text-muted); }
 .learning-hub-empty-actions { display: flex; justify-content: center; gap: var(--space-2); flex-wrap: wrap; }
-.learning-hub-heading span { text-transform: none; }
 .import-preview:has(.import-preview-empty) { min-height: 0; }
 .import-preview:has(.import-preview-empty) .import-preview-empty { min-height: 96px; padding: var(--space-4); border: 1px dashed var(--border); background: transparent; }
 .import-direct-image-options { margin-top: var(--space-3); }
@@ -72,7 +71,6 @@
 .study-control-bar .study-control-row--primary { position: sticky; top: 0; z-index: 1; background: var(--surface); flex-shrink: 0; }
 
 /* Keep the primary workspace quiet: secondary choices live behind one filter action. */
-.toolbar .ui-search-field { box-sizing: border-box; height: var(--control-height); }
 .toolbar-filter-button {
   display: inline-flex;
   align-items: center;
@@ -102,17 +100,12 @@
   gap: var(--space-2);
   font: 600 var(--type-control);
 }
-.ui-filter-fields .ui-search-field { padding: 0; }
-.ui-filter-fields .ui-search-field input { padding: 0 var(--space-3); }
 .ui-filter-fields > .btn-ghost {
   min-height: var(--control-height);
   padding-block: 0;
   font-size: var(--text-ui);
 }
 .toolbar-filter-panel select { width: 100%; }
-.subject-list-heading { display: flex; align-items: center; justify-content: space-between; min-height: 32px; color: var(--text-muted); font-size: 12px; }
-.subject-drag-handle { visibility: hidden; width: 18px; color: var(--text-muted); }
-.subject-row .subject-item:hover .subject-drag-handle, .subject-row.dragging .subject-drag-handle, .subject-list:has(.subject-list-heading button[aria-pressed="true"]) .subject-drag-handle { visibility: visible; }
 
 @media screen {
   .study-paper { background: var(--app-bg); }

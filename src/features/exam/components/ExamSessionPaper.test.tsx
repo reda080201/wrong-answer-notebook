@@ -173,7 +173,7 @@ describe("shared exam paper interactions", () => {
     expect(screen.queryByAltText("원본 문제지 페이지 2")).not.toBeInTheDocument();
   });
 
-  it("lets the user turn to a different question's page from the no-linked-page state", () => {
+  it("lets the user turn to a different question's page from the no-linked-page state", async () => {
     const linkedSession: ExamSession = {
       ...session,
       entryId: "generated:manual-check",
@@ -193,7 +193,9 @@ describe("shared exam paper interactions", () => {
     fireEvent.click(screen.getByText("원본 문제지").closest("button")!);
 
     expect(screen.getByText("현재 문항의 연결 페이지 없음")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "다음 페이지" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "다음 페이지" }));
+    });
     expect(onNavigate).toHaveBeenCalledWith(0);
   });
 

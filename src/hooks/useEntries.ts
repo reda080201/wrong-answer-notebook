@@ -351,19 +351,27 @@ export function useEntries(autoLoad = true) {
     [deleteImagesBestEffort, enqueueMutation],
   );
 
-  const patchEntry = useCallback(
-    async (id: string, partial: EntryPatch) => {
+  const patchEntries = useCallback(
+    async (ids: string[], partial: EntryPatch) => {
+      const targets = new Set(ids);
+      if (!targets.size) return;
       try {
         setError(null);
         const now = new Date().toISOString();
-        await enqueueMutation((current) => ({
+        await enqueueMutation((current) => {
+          if (current.filter(entry => targets.has(entry.id)).length !== targets.size) {
+            throw new Error("수정할 자료 일부가 이동했거나 삭제되었습니다.");
+          }
+          return {
           next: current.map((entry) => {
-            if (entry.id !== id) return entry;
+            if (!targets.has(entry.id)) return entry;
             const patch = typeof partial === "function" ? partial(entry) : partial;
-            return Object.hasOwn(patch, "questionSolutionHotspots") ? { ...entry, ...patch, updatedAt: now } : reconcileSolutionHotspots(entry, { ...entry, ...patch, updatedAt: now });
+            const updated = { ...entry, ...patch, id: entry.id, updatedAt: now };
+            return Object.hasOwn(patch, "questionSolutionHotspots") ? updated : reconcileSolutionHotspots(entry, updated);
           }),
-          value: current.some((entry) => entry.id === id) ? undefined : (() => { throw new Error("수정할 항목을 찾을 수 없습니다."); })(),
-        }));
+          value: undefined,
+          };
+        });
       } catch (err) {
         const message = errorMessage(err, "항목을 저장하지 못했습니다.");
         setError(message);
@@ -372,6 +380,7 @@ export function useEntries(autoLoad = true) {
     },
     [enqueueMutation],
   );
+  const patchEntry = useCallback((id: string, partial: EntryPatch) => patchEntries([id], partial), [patchEntries]);
 
   const patchEntryWithImportAssetSession = useCallback(
     async (
@@ -547,6 +556,7 @@ export function useEntries(autoLoad = true) {
     updateEntry,
     replaceEntries,
     patchEntry,
+    patchEntries,
     patchEntryWithImportAssetSession,
     deleteEntry,
     deleteEntryWithUndo,

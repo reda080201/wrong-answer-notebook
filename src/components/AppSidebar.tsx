@@ -42,7 +42,7 @@ interface AppSidebarProps {
   subjects: { order: string[]; filter: string | null; counts: Record<string, number>; sectionEntryCount: number; move(fromIndex: number, toIndex: number): void; select(subject: string | null): void };
   questionBank?: { active: boolean; total: number; subjectCounts: Record<string, number> };
   learningHub?: { active: boolean; total: number; subjectCounts: Record<string, number> };
-  actions: { openNew(): void; openImport(): void; openLearningImport(): void; openExamBuilder?(): void; openSettings?(): void };
+  actions: { openNew(): void; openImport(): void; openLearningImport(): void; openExamBuilder?(): void; openSettings?(): void; resumeStudy?(): void; openStatistics?(): void };
   destination: SidebarDestination;
   shell: { collapsed: boolean; overlay?: boolean; onCollapsedChange?(collapsed: boolean): void };
 }
@@ -235,6 +235,12 @@ export default function AppSidebar({
             {!collapsed && <span>보관함</span>}
           </button>
         )}
+        {actions.resumeStudy && <button type="button" className="section-tab-btn" aria-label="최근 학습 이어보기" title="최근 학습 이어보기" onClick={actions.resumeStudy}>
+          <BookOpen size={18} aria-hidden="true" />{!collapsed && <span>최근 학습 이어보기</span>}
+        </button>}
+        {actions.openStatistics && <button type="button" className="section-tab-btn" aria-label="학습 통계" title="학습 통계" onClick={actions.openStatistics}>
+          <GraduationCap size={18} aria-hidden="true" />{!collapsed && <span>학습 통계</span>}
+        </button>}
         </details>
       </div>
 

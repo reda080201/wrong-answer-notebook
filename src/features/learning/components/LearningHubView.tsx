@@ -1,5 +1,6 @@
 import { Button } from "../../../shared/ui/Button";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { IconButton } from "../../../shared/ui/IconButton";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AiProviderStatus, LearningBlock, LearningImportance, LearningReviewStatus, LearningSubjectDomain, WrongAnswerEntry } from "../../../types";
 import MathText from "../../../components/MathText";
 import SubjectLearningDetails from "./SubjectLearningDetails";
@@ -9,8 +10,9 @@ import SimilarQuestionLinksPanel from "../../question-bank/components/SimilarQue
 import Dialog from "../../../shared/ui/Dialog";
 import FilterDialogActions from "../../../shared/ui/FilterDialogActions";
 import Menu from "../../../shared/ui/Menu";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import { LEARNING_PAGE_SIZE, useLearningCatalog, useLearningCard, useLearningCandidateCatalog, type LearningCatalogOptions } from "../utils/useLearningCatalog";
+import { useAppDialog } from "../../../shared/ui/AppDialogProvider";
 import SearchField from "../../../shared/ui/SearchField";
 
 const DOMAIN_LABELS: Record<LearningSubjectDomain | "all", string> = {
@@ -53,7 +55,12 @@ interface LearningHubViewProps {
   headerAccessory?: ReactNode;
 }
 
-function BlockEditor({ item, onSave, onCancel }: { item: LearningHubItem; onSave: (patch: Partial<LearningBlock>) => Promise<void>; onCancel: () => void }) {
+function BlockEditor({ item, onSave, onCancel, onChangePending }: {
+  item: LearningHubItem;
+  onSave: (patch: Partial<LearningBlock>) => Promise<void>;
+  onCancel: () => void;
+  onChangePending: (dirty: boolean, saving: boolean) => void;
+}) {
   const [title, setTitle] = useState(item.block.title);
   const [content, setContent] = useState(item.block.content);
   const [unit, setUnit] = useState(item.block.unit ?? "");
@@ -61,6 +68,12 @@ function BlockEditor({ item, onSave, onCancel }: { item: LearningHubItem; onSave
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const saveInFlightRef = useRef(false);
+  const dirty = title !== item.block.title || content !== item.block.content
+    || unit !== (item.block.unit ?? "") || keywords !== (item.block.keywords ?? []).join(", ");
+  useEffect(() => {
+    onChangePending(dirty, saving);
+    return () => onChangePending(false, false);
+  }, [dirty, saving, onChangePending]);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saveInFlightRef.current) return;
@@ -76,17 +89,20 @@ function BlockEditor({ item, onSave, onCancel }: { item: LearningHubItem; onSave
       setSaving(false);
     }
   };
-  return <form className="learning-hub-editor" onSubmit={(event) => void submit(event)} aria-busy={saving || undefined}>
+  return <form className="learning-hub-editor ui-filter-fields" onSubmit={(event) => void submit(event)} aria-busy={saving || undefined}>
     <label>제목<input value={title} onChange={(event) => { setTitle(event.target.value); setSaveError(null); }} required /></label>
     <label>단원<input value={unit} onChange={(event) => { setUnit(event.target.value); setSaveError(null); }} /></label>
     <label>키워드<input value={keywords} onChange={(event) => { setKeywords(event.target.value); setSaveError(null); }} placeholder="쉼표로 구분" /></label>
     <label>핵심 내용<textarea value={content} onChange={(event) => { setContent(event.target.value); setSaveError(null); }} rows={5} /></label>
     {saveError && <div className="form-error" role="alert">{saveError}</div>}
-    <div className="learning-hub-actions"><button type="submit" disabled={saving}>저장</button><button type="button" onClick={onCancel} disabled={saving}>취소</button></div>
+    <div className="learning-hub-actions">
+      <Button onClick={onCancel} disabled={saving}>취소</Button>
+      <Button type="submit" variant="primary" disabled={saving}>저장</Button>
+    </div>
   </form>;
 }
 
-function LearningBlockCard({ item, onOpenSource, onUpdateBlock, onDuplicateBlock, onDeleteBlock, questionBankItems = [], highlighted, scopedCatalog, aiProviderStatus, onOpenAiSettings }: { item: LearningHubItem; highlighted?: boolean; scopedCatalog?: boolean } & Pick<LearningHubViewProps, "onOpenSource" | "onUpdateBlock" | "onDuplicateBlock" | "onDeleteBlock" | "questionBankItems" | "aiProviderStatus" | "onOpenAiSettings">) {
+function LearningBlockCard({ item, onOpenSource, onUpdateBlock, onDuplicateBlock, onDeleteBlock, questionBankItems = [], highlighted, scopedCatalog, aiProviderStatus, onOpenAiSettings, onChangePending }: { item: LearningHubItem; highlighted?: boolean; scopedCatalog?: boolean; onChangePending: (dirty: boolean, saving: boolean) => void } & Pick<LearningHubViewProps, "onOpenSource" | "onUpdateBlock" | "onDuplicateBlock" | "onDeleteBlock" | "questionBankItems" | "aiProviderStatus" | "onOpenAiSettings">) {
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(Boolean(highlighted));
   const [busy, setBusy] = useState(false);
@@ -122,7 +138,7 @@ function LearningBlockCard({ item, onOpenSource, onUpdateBlock, onDuplicateBlock
     <header>
       <div><span className="learning-hub-chip">{DOMAIN_LABELS[item.domain]}</span><span className="learning-hub-chip">{TYPE_LABELS[block.type]}</span><span className="learning-hub-chip">{IMPORTANCE_LABELS[block.importance ?? "reference"]}</span></div>
       <Menu label={<MoreHorizontal size={18} />} triggerAriaLabel={`${block.title || "학습 카드"} 작업`} className="learning-hub-menu">
-        <button type="button" onClick={() => setEditing((value) => !value)} disabled={busy}>수정</button>
+        <button type="button" onClick={() => setEditing(true)} disabled={busy || editing}>수정</button>
         <button type="button" onClick={() => void mutate(() => onUpdateBlock(item.sourceEntryId, block.id, { reviewStatus: "reviewed" }))} disabled={busy || block.reviewStatus === "reviewed"}>검토 완료</button>
         <button type="button" onClick={() => void mutate(() => onDuplicateBlock(item.sourceEntryId, block.id))} disabled={busy}>복제</button>
         <button type="button" onClick={() => void mutate(() => onDeleteBlock(item.sourceEntryId, block.id))} disabled={busy}>삭제</button>
@@ -131,7 +147,7 @@ function LearningBlockCard({ item, onOpenSource, onUpdateBlock, onDuplicateBlock
     <h3>{block.title || "제목 없는 학습 카드"}{isLowQualityLearningTitle(block.title) && <span className="learning-hub-quality-flag">검토 필요</span>}</h3>
     <p className="learning-hub-meta">{item.sourceSubject} · {block.unit ?? "단원 미분류"} · <span className={`learning-hub-status learning-hub-status--${block.reviewStatus ?? "draft"}`}>{REVIEW_LABELS[block.reviewStatus ?? "draft"]}</span> · {new Date(item.sourceEntry.updatedAt).toLocaleDateString("ko-KR")}</p>
     {actionError && !editing && <div className="form-error" role="alert">{actionError}<Button type="button" onClick={retry} disabled={busy}>다시 저장</Button></div>}
-    {editing ? <BlockEditor item={item} onSave={async (patch) => {
+    {editing ? <BlockEditor item={item} onChangePending={onChangePending} onSave={async (patch) => {
       const saved = await mutate(() => onUpdateBlock(item.sourceEntryId, block.id, patch));
       if (saved.ok) {
         setEditing(false);
@@ -155,6 +171,30 @@ function LearningBlockCard({ item, onOpenSource, onUpdateBlock, onDuplicateBlock
 }
 
 export default function LearningHubView({ entries, catalog, onOpenSource, onUpdateBlock, onDuplicateBlock, onDeleteBlock, onOpenCandidateReview, questionBankItems = [], highlightedBlock = null, aiProviderStatus, onOpenAiSettings, onOpenImport, onRegisterScrollContainer, headerAccessory }: LearningHubViewProps) {
+  const { confirm } = useAppDialog();
+  const [editPending, setEditPending] = useState(false);
+  const savingEdit = useRef(false);
+  const updateEditState = useCallback((dirty: boolean, saving: boolean) => {
+    savingEdit.current = saving;
+    setEditPending(dirty || saving);
+  }, []);
+  const changingCard = useRef(false);
+  const leaveEditor = async (navigate: () => void) => {
+    if (changingCard.current || savingEdit.current) return;
+    changingCard.current = true;
+    try {
+      if (!editPending || await confirm({
+        title: "학습 카드 변경",
+        message: "저장하지 않은 수정 내용이 있습니다. 버리고 이동할까요?",
+        confirmLabel: "버리고 이동",
+        cancelLabel: "계속 편집",
+      })) {
+        if (!savingEdit.current) navigate();
+      }
+    } finally {
+      changingCard.current = false;
+    }
+  };
   const [filters, setFilters] = useState<LearningHubFilters>(DEFAULT_LEARNING_HUB_FILTERS);
   const [offset, setOffset] = useState(0);
   const [jumpTarget, setJumpTarget] = useState(highlightedBlock);
@@ -217,6 +257,7 @@ export default function LearningHubView({ entries, catalog, onOpenSource, onUpda
   type ReviewRow = Pick<LearningHubItem, "sourceEntryId"> & { block: Pick<LearningBlock, "id" | "reviewStatus"> };
   const [failedItems, setFailedItems] = useState<ReviewRow[]>([]);
   const [candidateSearch, setCandidateSearch] = useState("");
+  const candidateSearchRef = useRef<HTMLInputElement>(null);
   const [candidateOffset, setCandidateOffset] = useState(0);
   const remoteCandidates = useLearningCandidateCatalog(Boolean(catalog) && candidatePickerOpen, catalog?.subject ?? null, candidateSearch, candidateOffset);
   const candidateQuery = candidateSearch.trim().toLocaleLowerCase("ko");
@@ -267,23 +308,55 @@ export default function LearningHubView({ entries, catalog, onOpenSource, onUpda
     }
     setBulkReviewBusy(false);
   };
+  const firstSheet = entries.find(entry => entry.entryKind === "problem_sheet");
+  const openImport = () => { setCandidatePickerOpen(false); onOpenImport?.(); };
   return <section className="learning-hub" aria-label="학습 허브">
-    <header className="learning-hub-heading"><div><h2>학습 허브</h2>{(hasCards || catalog) && <Button type="button" onClick={() => setCandidatePickerOpen(true)}>학습 후보 만들기</Button>}</div><div className="learning-hub-heading__actions">{headerAccessory}<strong aria-label={`학습 카드 ${total}개`}>학습 카드 {total}개</strong></div></header>
-    {candidatePickerOpen && <Dialog open size="md" ariaLabel="학습 후보 소스 선택" onClose={() => setCandidatePickerOpen(false)} header={<><h2>시험지 선택</h2><button type="button" className="btn-icon" aria-label="시험지 선택 닫기" onClick={() => setCandidatePickerOpen(false)}>닫기</button></>}><div className="candidate-source-picker"><input autoFocus type="search" value={candidateSearch} onChange={(event) => { setCandidateSearch(event.target.value); setCandidateOffset(0); }} placeholder="제목·과목·단원·태그 검색" />{visibleCandidates.map((entry) => <button key={entry.id} type="button" onClick={() => { setCandidatePickerOpen(false); onOpenCandidateReview(entry.id); }}>{entry.title}<small>{entry.subject}</small></button>)}{catalog && !remoteCandidates && <p role="status">시험지를 찾는 중…</p>}
-    {remoteCandidates?.error && <p role="alert">{remoteCandidates.error}</p>}
-    {catalog && (candidateOffset > 0 || (remoteCandidates?.rows?.length ?? 0) > LEARNING_PAGE_SIZE) && <nav className="ai-inline-actions" aria-label="후보 시험지 페이지">
-      <button type="button" disabled={candidateOffset === 0} onClick={() => setCandidateOffset(candidateOffset - LEARNING_PAGE_SIZE)}>이전</button>
-      <button type="button" disabled={(remoteCandidates?.rows?.length ?? 0) <= LEARNING_PAGE_SIZE} onClick={() => setCandidateOffset(candidateOffset + LEARNING_PAGE_SIZE)}>다음</button>
-    </nav>}
-    {!visibleCandidates.length && (!catalog || remoteCandidates?.rows) && <div className="empty-state"><p>{candidateEntries.length ? "검색 조건에 맞는 시험지를 찾지 못했습니다." : "답안 정보가 있는 시험지를 찾지 못했습니다."}</p><p className="form-hint">{candidateEntries.length ? "검색어를 지우고 다시 확인해 보세요." : "문항 답안이 연결된 자료만 학습 후보로 만들 수 있습니다."}</p><div className="learning-candidate-recovery">{entries.some(item => item.entryKind === "problem_sheet") && <Button type="button" onClick={() => { const entry = entries.find(item => item.entryKind === "problem_sheet"); if (entry) { setCandidatePickerOpen(false); onOpenSource(entry.id); } }}>시험지 열기</Button>}{onOpenImport && <Button type="button" variant="primary" onClick={() => { setCandidatePickerOpen(false); onOpenImport(); }}>시험지 가져오기</Button>}</div></div>}</div></Dialog>}
+    <header className="learning-hub-heading">
+      <div className="learning-hub-heading__title">
+        <h2>학습 허브</h2>
+        <strong>학습 카드 {total}개</strong>
+      </div>
+      <div className="learning-hub-heading__actions">
+        {(hasCards || catalog) && <Button aria-haspopup="dialog" onClick={() => setCandidatePickerOpen(true)}>학습 후보 만들기</Button>}
+        {headerAccessory}
+      </div>
+    </header>
+    {candidatePickerOpen && <Dialog open size="md" ariaLabel="학습 후보 소스 선택"
+      onClose={() => setCandidatePickerOpen(false)} initialFocusRef={candidateSearchRef}
+      header={<>
+        <h2>시험지 선택</h2>
+        <IconButton label="시험지 선택 닫기" onClick={() => setCandidatePickerOpen(false)}><X size={18} aria-hidden="true" /></IconButton>
+      </>}>
+      <div className="candidate-source-picker">
+        <SearchField inputRef={candidateSearchRef} value={candidateSearch} ariaLabel="후보 시험지 검색"
+          onChange={(search) => { setCandidateSearch(search); setCandidateOffset(0); }}
+          placeholder="제목·과목·단원·태그 검색" />
+        {visibleCandidates.map((entry) => <button key={entry.id} type="button" onClick={() => { setCandidatePickerOpen(false); onOpenCandidateReview(entry.id); }}>
+          <span>{entry.title}</span><small>{entry.subject}</small>
+        </button>)}
+        {catalog && !remoteCandidates && <p role="status">시험지를 찾는 중…</p>}
+        {remoteCandidates?.error && <p role="alert">{remoteCandidates.error}</p>}
+        {catalog && (candidateOffset > 0 || (remoteCandidates?.rows?.length ?? 0) > LEARNING_PAGE_SIZE) && <nav className="learning-hub-empty-actions" aria-label="후보 시험지 페이지">
+          <Button size="compact" disabled={candidateOffset === 0} onClick={() => setCandidateOffset(candidateOffset - LEARNING_PAGE_SIZE)}>이전</Button>
+          <Button size="compact" disabled={(remoteCandidates?.rows?.length ?? 0) <= LEARNING_PAGE_SIZE} onClick={() => setCandidateOffset(candidateOffset + LEARNING_PAGE_SIZE)}>다음</Button>
+        </nav>}
+        {!visibleCandidates.length && (!catalog || remoteCandidates?.rows) && <div className="ui-workspace-empty">
+          <p>{candidateQuery ? "검색 조건에 맞는 시험지를 찾지 못했습니다." : "답안 정보가 있는 시험지를 찾지 못했습니다."}</p>
+          <p>{candidateQuery ? "검색어를 지우고 다시 확인해 보세요." : "문항 답안이 연결된 자료만 학습 후보로 만들 수 있습니다."}</p>
+          <div className="learning-hub-empty-actions">
+            {firstSheet && <Button onClick={() => { setCandidatePickerOpen(false); onOpenSource(firstSheet.id); }}>시험지 열기</Button>}
+            {onOpenImport && <Button variant="primary" onClick={openImport}>시험지 가져오기</Button>}
+          </div>
+        </div>}
+      </div>
+    </Dialog>}
     <div className="learning-hub-filters ui-filter-fields">
-      <SearchField ariaLabel="학습 내용 검색" value={filters.search} onChange={(search) => set("search", search)} placeholder="제목, 개념, 공식, 예시 검색" />
-      <select aria-label="과목 필터" value={filters.domain} onChange={(event) => set("domain", event.target.value as LearningHubFilters["domain"])}>{Object.entries(DOMAIN_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-      <select aria-label="자료 종류 필터" value={filters.type} onChange={(event) => set("type", event.target.value as LearningHubFilters["type"])}>{Object.entries(TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-      <Button type="button" aria-expanded={draftFilters !== null} onClick={() => setDraftFilters(filters)}>필터</Button>
-      {filters.reviewStatus === "needs_review" && <Button type="button" onClick={() => void reviewVisibleItems()} disabled={bulkReviewBusy}>{bulkReviewBusy ? "검토 처리 중..." : "현재 표시된 항목 모두 검토 완료"}</Button>}
-      {bulkReviewError && <div className="form-error" role="alert">{bulkReviewError}<Button type="button" size="compact" onClick={() => void reviewVisibleItems(failedItems)} disabled={bulkReviewBusy}>다시 시도</Button></div>}
-      {(filters.search || activeFilterChips.length > 0) && <button type="button" className="btn-ghost" onClick={() => applyFilters(DEFAULT_LEARNING_HUB_FILTERS)}>필터 초기화</button>}
+      <SearchField ariaLabel="학습 내용 검색" value={filters.search} disabled={editPending} onChange={(search) => set("search", search)} placeholder="제목, 개념, 공식, 예시 검색" />
+      <select aria-label="과목 필터" disabled={editPending} value={filters.domain} onChange={(event) => set("domain", event.target.value as LearningHubFilters["domain"])}>{Object.entries(DOMAIN_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <select aria-label="자료 종류 필터" disabled={editPending} value={filters.type} onChange={(event) => set("type", event.target.value as LearningHubFilters["type"])}>{Object.entries(TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <Button aria-haspopup="dialog" aria-expanded={draftFilters !== null} disabled={editPending} onClick={() => setDraftFilters(filters)}>
+        <SlidersHorizontal size={16} aria-hidden="true" />필터
+      </Button>
     </div>
     {draftFilters && <Dialog open size="md" title="학습 허브 필터" onClose={closeFilters} footer={
       <FilterDialogActions onReset={() => setDraftFilters(DEFAULT_LEARNING_HUB_FILTERS)} onCancel={closeFilters} onApply={() => { applyFilters(draftFilters); closeFilters(); }} />
@@ -296,17 +369,32 @@ export default function LearningHubView({ entries, catalog, onOpenSource, onUpda
         {draftFilters.domain === "life_ethics" && <><div className="learning-hub-thinker-filter" aria-label="사상가 필터">{thinkers.map((thinker) => <button key={thinker} type="button" className={draftFilters.thinkers.includes(thinker) ? "active" : ""} onClick={() => setDraftFilters({ ...draftFilters, thinkers: draftFilters.thinkers.includes(thinker) ? draftFilters.thinkers.filter((value) => value !== thinker) : [...draftFilters.thinkers, thinker] })}>{thinker}</button>)}</div><div className="learning-hub-thinker-filter" aria-label="생활과 윤리 자료 유형 필터">{(["passage_clue", "incorrect_choice"] as const).map((kind) => <button key={kind} type="button" className={draftFilters.lifeEthicsKinds.includes(kind) ? "active" : ""} onClick={() => setDraftFilters({ ...draftFilters, lifeEthicsKinds: draftFilters.lifeEthicsKinds.includes(kind) ? draftFilters.lifeEthicsKinds.filter((value) => value !== kind) : [...draftFilters.lifeEthicsKinds, kind] })}>{kind === "passage_clue" ? "지문 단서" : "틀린 선지"}</button>)}</div></>}
       </div>
     </Dialog>}
-    <div className="learning-hub-active-filters">{activeFilterChips.map((chip) => <button key={chip.key} type="button" className="learning-hub-chip" onClick={chip.clear} aria-label={`${chip.label} 필터 제거`}>{chip.label} ×</button>)}</div>
-    {catalog && result.error ? <p role="alert">{result.error} <button type="button" onClick={result.retry}>다시 조회</button></p> : catalog && !result.page ? <p role="status">학습 카드를 불러오는 중…</p> : result.page?.protected ? <p role="status">실전 시험을 마친 뒤 학습 카드를 열 수 있습니다.</p> : filtered.length ? <div className="learning-hub-workspace">
-      <aside className="learning-hub-outline" aria-label="학습 카드 목록" ref={(element) => onRegisterScrollContainer?.("learning-hub-outline", element)}>{filtered.map((item) => { const key = `${item.sourceEntryId}:${item.block.id}`; return <button type="button" key={key} className={selectedBlockKey === key ? "active" : ""} onClick={() => setRequestedBlockKey(key)}><strong>{item.block.title || "제목 없는 학습 카드"}</strong><small>{item.block.unit || TYPE_LABELS[item.block.type]}</small></button>; })}
-      {catalog && result.page && result.page.total > LEARNING_PAGE_SIZE && <nav aria-label="학습 카드 페이지">
-        <button type="button" disabled={result.page.offset === 0} onClick={() => { setJumpTarget(null); setOffset((result.page?.offset ?? 0) - LEARNING_PAGE_SIZE); }}>이전</button>
+    {activeFilterChips.length > 0 && <div className="learning-hub-active-filters">
+      {activeFilterChips.map((chip) => <button key={chip.key} type="button" className="learning-hub-chip" disabled={editPending} onClick={chip.clear} aria-label={`${chip.label} 필터 제거`}>
+        <span>{chip.label}</span><X size={14} aria-hidden="true" />
+      </button>)}
+      <Button variant="quiet" size="compact" disabled={editPending} onClick={() => applyFilters(DEFAULT_LEARNING_HUB_FILTERS)}>필터 초기화</Button>
+      {filters.reviewStatus === "needs_review" && <Button size="compact" onClick={() => void reviewVisibleItems()} disabled={bulkReviewBusy}>
+        {bulkReviewBusy ? "검토 처리 중..." : "현재 표시된 항목 모두 검토 완료"}
+      </Button>}
+    </div>}
+    {bulkReviewError && <div className="form-error" role="alert">{bulkReviewError}<Button size="compact" onClick={() => void reviewVisibleItems(failedItems)} disabled={bulkReviewBusy}>다시 시도</Button></div>}
+    {catalog && result.error ? <p role="alert">{result.error} <Button size="compact" onClick={result.retry}>다시 조회</Button></p> : catalog && !result.page ? <p role="status">학습 카드를 불러오는 중…</p> : result.page?.protected ? <p role="status">실전 시험을 마친 뒤 학습 카드를 열 수 있습니다.</p> : filtered.length ? <div className="learning-hub-workspace">
+      <aside className="learning-hub-outline" aria-label="학습 카드 목록" ref={(element) => onRegisterScrollContainer?.("learning-hub-outline", element)}>{filtered.map((item) => { const key = `${item.sourceEntryId}:${item.block.id}`; return <button type="button" key={key} className={selectedBlockKey === key ? "active" : ""} aria-current={selectedBlockKey === key ? "true" : undefined} onClick={() => { if (key !== selectedBlockKey) void leaveEditor(() => setRequestedBlockKey(key)); }}><strong>{item.block.title || "제목 없는 학습 카드"}</strong><small>{item.block.unit || TYPE_LABELS[item.block.type]}</small></button>; })}
+      {catalog && result.page && result.page.total > LEARNING_PAGE_SIZE && <nav className="learning-hub-pages" aria-label="학습 카드 페이지">
+        <Button size="compact" disabled={result.page.offset === 0} onClick={() => void leaveEditor(() => { setJumpTarget(null); setOffset((result.page?.offset ?? 0) - LEARNING_PAGE_SIZE); })}>이전</Button>
         <span>{Math.floor(result.page.offset / LEARNING_PAGE_SIZE) + 1} / {Math.ceil(total / LEARNING_PAGE_SIZE)}</span>
-        <button type="button" disabled={result.page.offset + LEARNING_PAGE_SIZE >= total} onClick={() => { setJumpTarget(null); setOffset((result.page?.offset ?? 0) + LEARNING_PAGE_SIZE); }}>다음</button>
+        <Button size="compact" disabled={result.page.offset + LEARNING_PAGE_SIZE >= total} onClick={() => void leaveEditor(() => { setJumpTarget(null); setOffset((result.page?.offset ?? 0) + LEARNING_PAGE_SIZE); })}>다음</Button>
       </nav>}</aside>
       <main className="learning-hub-selected">{selectedItem
-        ? <LearningBlockCard scopedCatalog={Boolean(catalog)} key={catalog ? selectedBlockKey : undefined} item={selectedItem} highlighted={highlightedBlock?.entryId === selectedItem.sourceEntryId && highlightedBlock.blockId === selectedItem.block.id} onOpenSource={onOpenSource} onUpdateBlock={onUpdateBlock} onDuplicateBlock={onDuplicateBlock} onDeleteBlock={onDeleteBlock} questionBankItems={questionBankItems} aiProviderStatus={aiProviderStatus} onOpenAiSettings={onOpenAiSettings} />
+        ? <LearningBlockCard scopedCatalog={Boolean(catalog)} key={selectedBlockKey} item={selectedItem} onChangePending={updateEditState} highlighted={highlightedBlock?.entryId === selectedItem.sourceEntryId && highlightedBlock.blockId === selectedItem.block.id} onOpenSource={onOpenSource} onUpdateBlock={onUpdateBlock} onDuplicateBlock={onDuplicateBlock} onDeleteBlock={onDeleteBlock} questionBankItems={questionBankItems} aiProviderStatus={aiProviderStatus} onOpenAiSettings={onOpenAiSettings} />
         : detail?.error ? <p role="alert">{detail.error}</p> : <p role="status">학습 카드 내용을 불러오는 중…</p>}</main>
-    </div> : <div className="detail-panel empty-state"><p>{!hasCards ? "아직 학습 카드가 없습니다." : "조건에 맞는 학습 카드가 없습니다."}</p>{!hasCards ? <div className="learning-hub-empty-actions">{entries.some(entry => entry.entryKind === "problem_sheet") && <Button type="button" variant={candidateEntries.length ? "primary" : "secondary"} onClick={() => setCandidatePickerOpen(true)}>학습 후보 만들기</Button>}{onOpenImport && <Button type="button" variant={candidateEntries.length ? "secondary" : "primary"} onClick={() => { setCandidatePickerOpen(false); onOpenImport(); }}>시험지 가져오기</Button>}</div> : <>{filters.search && <Button type="button" onClick={() => set("search", "")}>검색어 지우기</Button>}<Button type="button" onClick={() => applyFilters(DEFAULT_LEARNING_HUB_FILTERS)}>필터 초기화</Button></>}</div>}
+    </div> : <div className="ui-workspace-empty">
+      <p>{!hasCards ? "아직 학습 카드가 없습니다." : "조건에 맞는 학습 카드가 없습니다."}</p>
+      {!hasCards && <div className="learning-hub-empty-actions">
+        {!catalog && firstSheet && <Button variant={candidateEntries.length ? "primary" : "secondary"} aria-haspopup="dialog" onClick={() => setCandidatePickerOpen(true)}>학습 후보 만들기</Button>}
+        {onOpenImport && <Button variant={!catalog && candidateEntries.length ? "secondary" : "primary"} onClick={openImport}>시험지 가져오기</Button>}
+      </div>}
+    </div>}
   </section>;
 }

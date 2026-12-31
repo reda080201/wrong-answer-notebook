@@ -1,3 +1,4 @@
+import { saveRecentStudyPosition, type RecentStudyPosition } from "../../../utils/recentStudyPosition";
 import { entryQuestionNavigation } from "../hooks/entryQuestionNavigation";
 import type { PersistQuestionRenderInput, UpdateQuestionRenderInput } from "../hooks/useQuestionRenderPersistence";
 import { useEntryDetailSearch } from "../hooks/useEntryDetailSearch";
@@ -130,6 +131,7 @@ interface EntryDetailProps {
     entry: WrongAnswerEntry,
     questionMeta: QuestionMeta[] | ((current: QuestionMeta[]) => QuestionMeta[]),
   ) => Promise<void>;
+  resumeReading?: RecentStudyPosition;
   initialQuestionTarget?: { questionNumber: string; requestId: number } | null;
   onInitialQuestionTargetConsumed?: (
     requestId: number,
@@ -222,6 +224,7 @@ export default function EntryDetail({
   onQuestionMetaChange,
   initialQuestionTarget,
   onInitialQuestionTargetConsumed,
+  resumeReading,
   viewPreferences,
   onViewPreferencesChange,
   onOpenSettings,
@@ -252,8 +255,11 @@ export default function EntryDetail({
   const [quickViewSettingsOpen, setQuickViewSettingsOpen] = useState(false);
   const problemSheetMoreRef = useRef<HTMLButtonElement>(null);
   const [detailViewMode, setDetailViewMode] = useState<DetailViewMode>("paper");
-  const [originalStudyChoice, setOriginalStudyChoice] = useState<{ entryId: string; original: boolean } | null>(() => { const saved = readingPositions.get(entry); return saved ? { entryId: entry.id, original: saved.original } : null; });
+  const [originalStudyChoice, setOriginalStudyChoice] = useState<{ entryId: string; original: boolean } | null>(() => { const saved = resumeReading ?? readingPositions.get(entry); return saved ? { entryId: entry.id, original: saved.original } : null; });
   const [originalImmersiveEntryId, setOriginalImmersiveEntryId] = useState<string | null>(null);
+  const [originalPage, setOriginalPage] = useState<{ entryId: string; index: number }>();
+  const rememberOriginalPage = useCallback((index: number) => setOriginalPage(current =>
+    current?.entryId === entry.id && current.index === index ? current : { entryId: entry.id, index }), [entry.id]);
   const originalImmersive = originalImmersiveEntryId === entry.id;
   const showOriginalStudy = originalStudyChoice?.entryId === entry.id ? originalStudyChoice.original : Boolean(entry.sourcePageImages?.length);
   const [revealedAnswerNumbers, setRevealedAnswerNumbers] = useState<Set<string>>(() => new Set());
@@ -361,6 +367,19 @@ export default function EntryDetail({
     pendingSheetQuestionScrollRef.current = null;
     requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: getScrollBehavior() }));
   }, [detailViewMode, focusedQuestionIndex, problemSheetDisplayMode, showOriginalStudy]);
+  const restoredPosition = useRef(false);
+  useEffect(() => {
+    if (restoredPosition.current || resumeReading?.entryId !== entry.id) return;
+    const index = questionAnchors.findIndex(block => normalizeQuestionNumber(String(block.numberLabel ?? block.displayNumber)) === resumeReading.questionNumber);
+    const frame = window.requestAnimationFrame(() => {
+      restoredPosition.current = true;
+      setFocusedQuestionIndex(index >= 0 ? index : Math.min(resumeReading.index, Math.max(0, questionAnchors.length - 1)));
+      if (detailScrollRef.current && resumeReading.updatedAt === entry.updatedAt) {
+        detailScrollRef.current.scrollTop = resumeReading.scrollTop;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [entry.id, entry.updatedAt, questionAnchors, resumeReading]);
   const focusedQuestion = questionAnchors[focusedQuestionIndex] as QuestionBlock | undefined;
   const questionIdentifier = useCallback((question?: QuestionBlock) => {
     if (!question) return null;
@@ -379,6 +398,40 @@ export default function EntryDetail({
         : String(current.start);
     }
   };
+  const recentPosition = useRef<RecentStudyPosition | null>(null);
+  useEffect(() => {
+    const scroller = detailScrollRef.current;
+    const value = {
+      entryId: entry.id, updatedAt: entry.updatedAt, index: focusedQuestionIndex,
+      questionNumber: isSheet ? questionIdentifier(focusedQuestion) ?? undefined : undefined,
+      original: showOriginalStudy,
+      originalPage: originalPage?.entryId === entry.id ? originalPage.index : undefined,
+      scrollTop: scroller?.scrollTop ?? 0,
+    };
+    recentPosition.current = value;
+    saveRecentStudyPosition(value);
+  }, [entry.id, entry.updatedAt, focusedQuestionIndex, focusedQuestion, isSheet, questionIdentifier, showOriginalStudy, originalPage]);
+
+  useEffect(() => {
+    const scroller = detailScrollRef.current;
+    let timer: number | undefined;
+    const saveScroll = () => {
+      if (!scroller || recentPosition.current?.entryId !== entry.id) return;
+      saveRecentStudyPosition({ ...recentPosition.current, scrollTop: scroller.scrollTop });
+    };
+    const onScroll = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(saveScroll, 160);
+    };
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pagehide", saveScroll);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      saveScroll();
+      scroller?.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pagehide", saveScroll);
+    };
+  }, [entry.id]);
   const focusedCanonicalMatches = focusedQuestion ? originalStudyQuestions.filter(question => question.questionNumber === (questionIdentifier(focusedQuestion) ?? String(focusedQuestion.displayNumber))) : [];
   const focusedCanonicalQuestion = focusedCanonicalMatches.length === 1 ? focusedCanonicalMatches[0] : undefined;
   const generatedContentReviewRequired = Boolean(entry.generatedFromExamSessionId && Object.keys(presentationEntry.questionContentSegments ?? {}).length && generatedWrongAnswerContent.status !== "matched");
@@ -939,7 +992,7 @@ export default function EntryDetail({
                 <button type="button" data-testid="problem-sheet-display-exam" className={(showOriginalStudy ? "exam" : problemSheetDisplayMode) === "exam" ? "active" : ""} aria-pressed={showOriginalStudy || problemSheetDisplayMode === "exam"} onClick={() => changeProblemSheetDisplayMode("exam")}>{entry.sourcePageImages?.length ? "원본 시험지" : "텍스트 시험지"}</button>
               </div>
               {embeddedSheetReading && questionAnchors.length > 0 && <Button type="button" size="compact" aria-expanded={sheetTocOpen} aria-controls="sheet-question-toc" onClick={() => setSheetTocOpen(value => !value)}>문항 목록</Button>}
-              <button type="button" className={`btn-icon ${selectionMode ? "active" : ""}`} aria-pressed={selectionMode} onClick={() => setSelectionMode((value) => {
+              <button type="button" className={`btn-icon problem-sheet-select-wide ${selectionMode ? "active" : ""}`} aria-pressed={selectionMode} onClick={() => setSelectionMode((value) => {
                 const next = !value;
                 if (!next) {
                   setSelectedQuestionNumbers([]);
@@ -981,6 +1034,14 @@ export default function EntryDetail({
                   {isFocusable && <button type="button" className="btn-icon" onClick={openFocusMode}>집중 보기</button>}
                   <hr role="separator" className="detail-menu-separator" />
                   <button type="button" className="btn-icon" onClick={() => openExportHub()}>공유·내보내기</button>
+              <button type="button" className={`btn-icon problem-sheet-select-compact ${selectionMode ? "active" : ""}`} aria-pressed={selectionMode} onClick={() => setSelectionMode((value) => {
+                const next = !value;
+                if (!next) {
+                  setSelectedQuestionNumbers([]);
+                  setShowExportHub(false);
+                }
+                return next;
+              })}>{selectionMode ? "문항 선택 끝내기" : "문항 선택"}</button>
                   <button type="button" className="btn-icon" onClick={() => onOpenPrint ? onOpenPrint() : openExportHub("exam-pdf")}>인쇄</button>
                   {onQuickGptSolution && <button type="button" className="btn-icon" onClick={onQuickGptSolution}>GPT 해설</button>}
                   {onTitleChange && <button type="button" className="btn-icon" onClick={() => setTitleEditing(true)}>이름 변경</button>}
@@ -1390,6 +1451,8 @@ export default function EntryDetail({
                 {!isSheet && Boolean(entry.sourcePageImages?.length) && <nav className="exam-source-view-switch" aria-label="학습 문제 보기 방식"><button type="button" aria-pressed={showOriginalStudy} onClick={() => setOriginalStudyChoice({ entryId: entry.id, original: true })}>원본 문제지</button><button type="button" aria-pressed={!showOriginalStudy} onClick={() => setOriginalStudyChoice({ entryId: entry.id, original: false })}>문항 텍스트</button></nav>}
                 {isSheet && problemSheetDisplayMode === "exam" && !entry.sourcePageImages?.length && <p role="status">원본 PDF 페이지가 연결되지 않아 텍스트를 재배치해 표시합니다. 원본 배치로 넘겨 보려면 PDF의 전체 페이지 이미지를 함께 가져와 주세요.</p>}
                 {showOriginalStudy && Boolean(entry.sourcePageImages?.length) ? <OriginalPageStudyView key={entry.id} entry={presentationEntry} hidden={hideAnswers} onSaveHotspots={onSaveSolutionHotspots} onToggleImmersive={() => setOriginalImmersiveEntryId(value => value === entry.id ? null : entry.id)} immersive={originalImmersive}
+                  initialPageIndex={resumeReading?.updatedAt === entry.updatedAt ? resumeReading.originalPage : undefined}
+                  onPageChange={rememberOriginalPage}
                   currentQuestionKey={originalStudyQuestions[focusedQuestionIndex] ? solutionQuestionKey(originalStudyQuestions[focusedQuestionIndex]) : undefined}
                   onCurrentQuestionChange={key => {
                     const matches = originalStudyQuestions.flatMap((question, index) => solutionQuestionKey(question) === key ? [index] : []);

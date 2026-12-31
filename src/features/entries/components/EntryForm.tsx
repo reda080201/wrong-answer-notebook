@@ -320,32 +320,39 @@ export default function EntryForm({
     if (!onSaveTemplate) return;
     const name = await prompt({ title: "템플릿 저장", message: "템플릿 이름을 입력하세요." });
     if (!name?.trim()) return;
-    await onSaveTemplate({
-      id: uuidv4(),
-      name: name.trim(),
-      entryKind: form.entryKind,
-      data: {
-        subject: form.subject,
-        title: form.title,
-        question: form.question,
+    setSaveError(null);
+    setSaveErrorType(null);
+    try {
+      await onSaveTemplate({
+        id: uuidv4(),
+        name: name.trim(),
         entryKind: form.entryKind,
-        difficult: form.difficult,
-        difficulty: form.difficulty,
-        difficultyScore: form.difficultyScore,
-        myAnswer: form.myAnswer,
-        correctAnswer: form.correctAnswer,
-        explanationParts: form.explanationParts,
-        memo: form.memo,
-        tags: form.tags,
-        answerKey: form.answerKey,
-        figures: form.figures,
-        sheetGroup: form.sheetGroup,
-        mistakeAnalysis: form.mistakeAnalysis,
-        questionImages: [],
-        annotations: [],
-        mastered: false,
-      },
-    });
+        data: {
+          subject: form.subject,
+          title: form.title,
+          question: form.question,
+          entryKind: form.entryKind,
+          difficult: form.difficult,
+          difficulty: form.difficulty,
+          difficultyScore: form.difficultyScore,
+          myAnswer: form.myAnswer,
+          correctAnswer: form.correctAnswer,
+          explanationParts: form.explanationParts,
+          memo: form.memo,
+          tags: form.tags,
+          answerKey: form.answerKey,
+          figures: form.figures,
+          sheetGroup: form.sheetGroup,
+          mistakeAnalysis: form.mistakeAnalysis,
+          questionImages: [],
+          annotations: [],
+          mastered: false,
+        },
+      });
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "템플릿을 저장하지 못했습니다.");
+      setSaveErrorType("save");
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

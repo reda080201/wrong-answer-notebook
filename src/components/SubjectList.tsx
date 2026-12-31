@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { GripVertical } from "lucide-react";
 
 interface SubjectListProps {
   subjectOrder: string[];
@@ -38,9 +39,9 @@ export default function SubjectList({
       <button
         type="button"
         className={`subject-item ${!subjectFilter ? "active" : ""}`}
+        aria-pressed={!subjectFilter}
         onClick={() => onSelect(null)}
       >
-        <span className="subject-drag-placeholder" aria-hidden="true" />
         <span>전체</span>
         <span className="subject-count">{totalCount}</span>
       </button>
@@ -70,9 +71,10 @@ export default function SubjectList({
           <button
             type="button"
             className={`subject-item ${subjectFilter === s ? "active" : ""}`}
+            aria-pressed={subjectFilter === s}
             onClick={() => onSelect(subjectFilter === s ? null : s)}
           >
-            <span className="subject-drag-handle" aria-hidden={!manageOrder} title={manageOrder ? "드래그하여 순서 변경" : undefined}>⋮⋮</span>
+            {manageOrder && <GripVertical className="subject-drag-handle" size={16} aria-hidden="true" />}
             <span>{s}</span>
             <span className="subject-count">{subjectCounts[s] ?? 0}</span>
           </button>

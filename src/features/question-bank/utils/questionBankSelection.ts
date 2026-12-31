@@ -16,15 +16,21 @@ function naturalQuestionOrder(left: QuestionBankItem, right: QuestionBankItem): 
 }
 
 export function sortQuestionBankItems(items: QuestionBankItem[], sort: QuestionBankSort): QuestionBankItem[] {
+  if (sort === "review_due") {
+    const dueTime = (item: QuestionBankItem) => {
+      const time = Date.parse(item.reviewDueAt ?? "");
+      return Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER;
+    };
+    return [...items].sort((left, right) => Number(right.reviewDue) - Number(left.reviewDue)
+      || dueTime(left) - dueTime(right) || naturalQuestionOrder(left, right));
+  }
   const score = (item: QuestionBankItem) => sort === "difficulty"
     ? item.classification.difficultyScore ?? -1
     : sort === "importance"
       ? item.classification.importanceScore ?? -1
       : sort === "quality"
         ? item.classification.qualityScore ?? -1
-        : sort === "review_due"
-          ? item.reviewDue ? 1 : 0
-          : Date.parse(item.updatedAt) || 0;
+        : Date.parse(item.updatedAt) || 0;
   return [...items].sort((left, right) => score(right) - score(left) || naturalQuestionOrder(left, right));
 }
 

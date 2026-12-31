@@ -1,5 +1,5 @@
 .import-vision-warning {
-  color: var(--warning);
+  color: var(--state-warning-text);
   font-weight: 700;
 }
 
@@ -170,7 +170,7 @@
 }
 
 .import-validation-issue--warning {
-  color: var(--warning);
+  color: var(--state-warning-text);
 }
 
 .import-validation-issue--info {
@@ -425,7 +425,7 @@
   padding: 0.18rem 0.42rem;
   border-radius: 6px;
   background: rgba(245, 166, 35, 0.2);
-  color: var(--warning);
+  color: var(--state-warning-text);
   font-size: 0.72rem;
   font-weight: 700;
 }

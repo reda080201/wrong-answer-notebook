@@ -1,4 +1,5 @@
-import type { MemoTemplate, PromptTemplate } from "../../types";
+import type { PromptTemplate } from "../../types";
+import { builtInPromptIds, isBuiltInPromptId } from "./promptTemplateIds";
 
 /** Shared GUI import contract. The parser may still accept older v2 payloads. */
 export const PROBLEM_SHEET_IMPORT_V3_PROMPT = `GUI import contract v3:
@@ -11,7 +12,7 @@ export const PROBLEM_SHEET_IMPORT_PROMPT = PROBLEM_SHEET_IMPORT_V3_PROMPT;
 
 export const builtInPromptTemplates: PromptTemplate[] = [
   {
-    id: "builtin-sheet-png-package",
+    id: builtInPromptIds.sheetPng,
     name: "시험지+답안지+PNG 패키지",
     builtIn: true,
     content: `${PROBLEM_SHEET_IMPORT_PROMPT}
@@ -92,7 +93,7 @@ figure 예시:
 문제 본문·answerKey·audit·rejectedNotes·learningBlocks도 기존 import 스키마에 맞춰 함께 작성해라. tags와 최상위 difficulty는 만들지 마라.`,
   },
   {
-    id: "builtin-sheet-answer-json",
+    id: builtInPromptIds.sheetAnswer,
     name: "시험지+답안지 JSON",
     builtIn: true,
     content: `사진 속 문제지와 답안지를 오답노트 앱에 넣을 JSON으로 정리해줘. 이 모드는 JSON 전용이며 이미지를 생성하거나 파일을 첨부하지 않는다.
@@ -175,19 +176,19 @@ figure 예시:
 }`,
   },
   {
-    id: "builtin-important-notes",
+    id: builtInPromptIds.importantNotes,
     name: "중요 포인트 중심",
     builtIn: true,
     content: "문제지와 답안지의 인쇄된 내용만 기준으로, 시험지 전체 핵심은 importantNotes에, 특정 문항 메모는 answerKey[].notes에, 문항별 풀이 포인트는 answerKey[].importantPoints에 정리해줘. 일반적인 오답 함정은 wrongPoint에 기록하고, 실제 학생의 오답 원인을 알 수 없으면 mistakeAnalysis.causes를 비워 둬. 손글씨, 밑줄, 별표, 여백 메모, 학생 풀이 흔적은 모두 제외해줘. tags 필드와 최상위 difficulty 필드는 만들지 말고, 첫 글자가 {이고 마지막 글자가 }인 순수 JSON만 출력해줘.",
   },
   {
-    id: "builtin-concept-links",
+    id: builtInPromptIds.conceptLinks,
     name: "개념 링크 강화",
     builtIn: true,
     content: "인쇄된 문제와 답안지 해설에 등장하는 핵심 개념을 concepts 배열에 정리하고, question이나 memo 안에서 자연스럽게 연결할 수 있는 개념명은 [[개념명]] 형태로 표시해줘. 손글씨/밑줄/별표/여백 메모는 제외하고, 도표/그래프는 Markdown 표나 [도표/그래프 설명]으로 보존해줘. tags 필드 없이 순수 JSON 객체 1개만 출력해줘.",
   },
   {
-    id: "builtin-concept-knowledge-json",
+    id: builtInPromptIds.conceptKnowledge,
     name: "개념자료 앱 호환 JSON",
     builtIn: true,
     content: `개념 정리 자료를 오답노트 앱에 바로 가져올 수 있는 순수 JSON 객체 1개로 만들어줘.
@@ -244,17 +245,11 @@ nested units 구조가 꼭 필요하면 다음 필드를 반드시 넣어줘.
   },
 ];
 
-export const builtInMemoTemplates: MemoTemplate[] = [
-  {
-    id: "builtin-review-memo",
-    name: "복습 메모",
-    builtIn: true,
-    content: "핵심 개념\n- \n\n실수 원인\n- \n\n다시 볼 포인트\n- \n\n다음 복습\n- ",
-  },
-  {
-    id: "builtin-answer-analysis",
-    name: "답안 분석",
-    builtIn: true,
-    content: "정답 근거\n- \n\n헷갈린 보기\n- \n\n암기/공식\n- ",
-  },
-];
+export { builtInMemoTemplates } from "./memoTemplates";
+
+export function withBuiltInPromptTemplates(templates: PromptTemplate[]): PromptTemplate[] {
+  return [
+    ...builtInPromptTemplates,
+    ...templates.filter(template => !template.builtIn && !isBuiltInPromptId(template.id)),
+  ];
+}

@@ -11,7 +11,7 @@ interface LibraryFolderStore {
 interface UseLibraryFolderActionsOptions {
   entries: Pick<WrongAnswerEntry, "id" | "folderId">[];
   library: LibraryFolderStore;
-  patchEntry(entryId: string, patch: Partial<WrongAnswerEntry>): Promise<unknown>;
+  patchEntries(entryIds: string[], patch: Partial<WrongAnswerEntry>): Promise<unknown>;
   confirm(options: { title?: string; message: string; confirmLabel?: string; cancelLabel?: string }): Promise<boolean>;
   prompt(options: { title?: string; message: string; defaultValue?: string }): Promise<string | null>;
 }
@@ -19,7 +19,7 @@ interface UseLibraryFolderActionsOptions {
 export function useLibraryFolderActions({
   entries,
   library,
-  patchEntry,
+  patchEntries,
   confirm,
   prompt,
 }: UseLibraryFolderActionsOptions) {
@@ -58,11 +58,11 @@ export function useLibraryFolderActions({
   }, [library]);
 
   const moveEntries = useCallback(async (entryIds: string[], folderId?: string) => {
-    const validFolderId = folderId && library.folders.some((folder) => folder.id === folderId)
-      ? folderId
-      : undefined;
-    await Promise.all(entryIds.map((entryId) => patchEntry(entryId, { folderId: validFolderId })));
-  }, [library.folders, patchEntry]);
+    if (folderId && !library.folders.some(folder => folder.id === folderId)) {
+      throw new Error("이동할 폴더가 삭제되었습니다. 다시 선택해 주세요.");
+    }
+    await patchEntries(entryIds, { folderId });
+  }, [library.folders, patchEntries]);
 
   const deleteFolder = useCallback(async (folder: LibraryFolder) => {
     const childFolders = library.folders.filter((item) => item.parentId === folder.id);
@@ -75,11 +75,11 @@ export function useLibraryFolderActions({
       confirmLabel: "삭제",
     });
     if (!accepted) return;
-    await Promise.all(childEntries.map((entry) => patchEntry(entry.id, { folderId: undefined })));
+    await patchEntries(childEntries.map(entry => entry.id), { folderId: undefined });
     await library.mutate((current) => current
       .filter((item) => item.id !== folder.id)
       .map((item) => item.parentId === folder.id ? { ...item, parentId: undefined, updatedAt: new Date().toISOString() } : item));
-  }, [confirm, entries, library, patchEntry]);
+  }, [confirm, entries, library, patchEntries]);
 
   return { createFolder, renameFolder, moveFolder, moveEntries, deleteFolder };
 }

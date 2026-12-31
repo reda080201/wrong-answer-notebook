@@ -21,6 +21,9 @@ private-key.pem
 /.cursor/
 /*AUDIT_REPORT*.md
 /PROJECT_AUDIT_REPORT.md
+/UI_FIX_PRIORITY_LIST.md
+/UI_ISSUES_SUMMARY.md
+/UI_UX_CSS_ISSUES_REPORT.md
 
 # One-off Codex scratch artifacts (repository root only)
 /_*.py

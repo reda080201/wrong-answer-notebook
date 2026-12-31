@@ -37,10 +37,12 @@ test("first desktop AI chat open focuses the panel and Escape returns to the lau
   await seedBrowserStorage(page);
   await page.goto("/");
   const launcher = page.getByRole("button", { name: "AI 학습 대화 열기" });
-  await launcher.click();
   const panel = page.getByRole("dialog", { name: "AI 학습 대화" });
-  await expect(panel).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  await expect(launcher).toBeFocused();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await launcher.click();
+    await expect.poll(() => panel.evaluate(element => element.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(launcher).toBeFocused();
+  }
 });

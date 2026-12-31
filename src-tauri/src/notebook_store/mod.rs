@@ -121,7 +121,11 @@ fn collect_json_file_references(
             .and_then(|name| name.to_str())
             .unwrap_or(""),
     )?;
-    collect_persisted_image_references(&value, referenced);
+    if path.file_name().is_some_and(|name| name == "ai-study.json") {
+        referenced.extend(crate::image_references::ai_study_image_filenames(&value));
+    } else {
+        collect_persisted_image_references(&value, referenced);
+    }
     Ok(())
 }
 

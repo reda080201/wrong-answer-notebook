@@ -1,8 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { AI_STUDY_STORAGE_KEY, emptyAiStudyStore, isAiStudyStore, type AiConversation, type AiExamDraft, type AiStudyStore } from "./model";
 import { getStorageBackendKind } from "../../services/storageBackend";
+import { isAiStudyMaintenanceBlocked, registerAiStudyWrites } from "./writeMaintenance";
+export { setAiStudyMaintenanceBlocked } from "./writeMaintenance";
 let queue: Promise<void> = Promise.resolve();
-let blocked = false;
 let lastWrite: Promise<void> = queue;
 let revision = 0;
 interface ConversationWrite {
@@ -14,11 +15,6 @@ interface ConversationWrite {
 const pending = new Map<string, ConversationWrite>();
 const createdHere = new Set<string>();
 const deletedHere = new Set<string>();
-export function setAiStudyMaintenanceBlocked(value: boolean) {
-    if (blocked && !value) { createdHere.clear(); deletedHere.clear(); }
-    blocked = value;
-    window.dispatchEvent(new CustomEvent("ai-study-maintenance", { detail: value }));
-}
 export function hasPendingAiStudyWrites() { return pending.size > 0; }
 export function discardPendingAiStudyWrites() { pending.clear(); lastWrite = queue; }
 export async function flushAiStudyWrites() {
@@ -26,6 +22,10 @@ export async function flushAiStudyWrites() {
     for (const operation of [...pending.values()]) await persistConversation(operation, true);
     await lastWrite;
 }
+registerAiStudyWrites(flushAiStudyWrites, () => {
+    createdHere.clear();
+    deletedHere.clear();
+});
 function assertUsableStore(value: unknown): asserts value is AiStudyStore {
     if (!isAiStudyStore(value)) throw new Error("AI 대화 기록 형식이 잘못되었습니다. 기존 기록을 보존했습니다.");
     const groups: Array<Array<{ id: string }>> = [value.conversations, value.drafts ?? []];
@@ -75,7 +75,7 @@ function enqueue(update: (current: AiStudyStore) => AiStudyStore, recovery = fal
     return enqueueWrite(async () => writeStore(update(await readStore())), recovery, hasUnsavedPayload);
 }
 function enqueueWrite(write: () => Promise<void>, recovery = false, hasUnsavedPayload = true): Promise<void> {
-    if (blocked && !recovery)
+    if (isAiStudyMaintenanceBlocked() && !recovery)
         return Promise.reject(new Error("백업·복원 중에는 AI 기록 저장을 기다려 주세요."));
     const task = queue.then(write);
     // A rejected deletion leaves the stored document intact and has no unsaved
@@ -105,7 +105,7 @@ async function persistConversation(operation: ConversationWrite, recovery = fals
 }
 /** Failed writes remain recoverable in memory; flushing them is part of maintenance. */
 export function saveAiConversation(conversation: AiConversation, create = false, expectedUpdatedAt?: string): Promise<void> {
-    if (blocked) return Promise.reject(new Error("백업·복원 중에는 AI 기록 저장을 기다려 주세요."));
+    if (isAiStudyMaintenanceBlocked()) return Promise.reject(new Error("백업·복원 중에는 AI 기록 저장을 기다려 주세요."));
     if (deletedHere.has(conversation.id)) return Promise.reject(new Error("삭제된 대화는 다시 저장할 수 없습니다. 기록을 다시 불러오세요."));
     const previous = pending.get(conversation.id);
     const operation = { conversation: structuredClone(conversation), create: previous?.create ?? create,

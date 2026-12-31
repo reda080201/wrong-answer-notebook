@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validPngBytes } from "./test/fixtures/validPng";
+import { withBuiltInPromptTemplates } from "./services/api/prompts";
+import { normalizeSettings } from "./services/api/settings";
 
 vi.mock("@tauri-apps/api/core", () => ({
   isTauri: vi.fn(() => false),
@@ -39,6 +41,20 @@ const mockedInvoke = vi.mocked(invoke);
 const mockedIsTauri = vi.mocked(isTauri);
 
 describe("builtInPromptTemplates", () => {
+  it("shows built-in prompts alongside saved custom prompts without storing the built-in text in settings", () => {
+    const builtIn = builtInPromptTemplates[0];
+    const custom = { id: "custom-prompt", name: "내 프롬프트", content: "사용자 내용" };
+    const settings = normalizeSettings({
+      ...defaultSettings,
+      promptTemplates: [builtIn, { ...builtIn, builtIn: false, content: "낡은 복사본" }, custom],
+    });
+    expect(settings.promptTemplates.map(template => template.id)).toEqual([custom.id]);
+    const templates = withBuiltInPromptTemplates(settings.promptTemplates);
+    expect(templates).toHaveLength(builtInPromptTemplates.length + 1);
+    expect(templates[0]).toEqual(builtIn);
+    expect(templates.at(-1)).toMatchObject(custom);
+  });
+
   it("keeps the sheet JSON prompt strict about raw JSON, printed content, and excluded handwriting", () => {
     const prompt = builtInPromptTemplates.find((template) => template.id === "builtin-sheet-answer-json");
 

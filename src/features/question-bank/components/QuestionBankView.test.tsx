@@ -12,6 +12,16 @@ const entry: WrongAnswerEntry = {
 };
 
 describe("QuestionBankView", () => {
+  it("clears previous extractions and counts only questions in the selected view", () => {
+    render(<QuestionBankView entries={[entry]} onOpenQuestion={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "1개 추출" }));
+    expect(screen.getByRole("button", { name: "이 1개 복습 시작" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("보기 기준"), { target: { value: "important" } });
+    expect(screen.getByText("문항 0개")).toBeInTheDocument();
+    expect(screen.getByText("조건에 맞는 중요 문제가 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /추출|복습 시작/ })).not.toBeInTheDocument();
+  });
+
   it("filters projected questions and opens the exact question target", () => {
     const onOpenQuestion = vi.fn();
     render(<QuestionBankView entries={[entry]} onOpenQuestion={onOpenQuestion} />);
@@ -74,7 +84,7 @@ describe("QuestionBankView", () => {
     render(<QuestionBankView entries={[multiEntry]} onOpenQuestion={vi.fn()} />);
 
     // Extract from the current results
-    fireEvent.click(screen.getByRole("button", { name: "10개 추출" }));
+    fireEvent.click(screen.getByRole("button", { name: "1개 추출" }));
 
     // Should show picked status
     expect(screen.getByRole("status")).toBeInTheDocument();

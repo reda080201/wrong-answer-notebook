@@ -203,5 +203,5 @@ export default function ExamSessionPaper({ session, preferences, disabled, pract
     </div>
     {solutionAllowed && solutionKey && <QuestionSolutionSheet returnFocusRegionRef={returnFocusRegionRef} hidden={hideAnswers && !revealedSolutions.has(solutionKey)} onReveal={() => setRevealedSolutions(current => new Set(current).add(solutionKey))} questions={solutionQuestions} questionKey={solutionKey} onNavigate={navigateSolution} onClose={() => setSolutionKey(null)} pageNotice={solutionNotice} />}
   </>;
-  return originalPageMode ? paper : <StudyZoomViewport storageKey={getQuestionZoomStorageKey(session.entryId, "paper")}>{paper}</StudyZoomViewport>;
+  return originalPageMode ? paper : <StudyZoomViewport storageKey={getQuestionZoomStorageKey(session.entryId, "paper")} dockControls={session.mode === "real" && !practice}>{paper}</StudyZoomViewport>;
 }

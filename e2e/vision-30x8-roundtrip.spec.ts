@@ -4,10 +4,12 @@ import { resolve } from "node:path";
 import JSZip from "jszip";
 import { seedBrowserStorage } from "./fixtures/syntheticLifecycle";
 
-const inputDir = resolve("build/vision-30x8/input");
-const cliZipPath = resolve("build/vision-30x8/output/output-import-v2.zip");
+const fixtureRoot = resolve(process.env.NOTEBOOK_VISION_30X8_FIXTURE ?? "build/vision-30x8");
+const inputDir = resolve(fixtureRoot, "input");
+const cliZipPath = resolve(fixtureRoot, "output/output-import-v2.zip");
 
 test("30 synthetic questions and 8 original-only figures match CLI crops and survive import, reload, backup and restore", async ({ page }) => {
+  test.slow(); // This scenario exercises two complete image-heavy backup and restore cycles.
   const cliZipBytes = await readFile(cliZipPath);
   const cliZip = await JSZip.loadAsync(cliZipBytes);
   const cliDocument = JSON.parse(await cliZip.file("import.json")!.async("string"));

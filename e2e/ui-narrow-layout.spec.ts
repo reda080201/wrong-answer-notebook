@@ -44,6 +44,21 @@ test("시험지 하단 도구와 AI 추천 질문이 좁은 창에 들어간다"
   await expect(examples.last()).toBeInViewport({ ratio: 1 });
 });
 
+test("문제 은행 AI 버튼은 상단에 있고 문항 열기를 가리지 않는다", async ({ page }) => {
+  await seedBrowserStorage(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "문제 은행", exact: true }).click();
+  const bank = page.getByRole("region", { name: "문제 은행" });
+  await expect(bank.getByRole("button", { name: "AI 학습 대화 열기" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "AI 학습 대화 열기" })).toHaveCount(1);
+  const openQuestion = bank.getByRole("button", { name: /4번 문제 열기$/ }).first();
+  await openQuestion.scrollIntoViewIfNeeded();
+  expect(await openQuestion.evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+  })).toBe(true);
+});
+
 test("외부 도구 연결의 설명이 선택 버튼 아래에 배치된다", async ({ page }) => {
   await seedBrowserStorage(page);
   await page.goto("/");

@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -60,6 +61,13 @@ pub(crate) enum AiProviderKeySource {
     TauriSettings,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AiProviderProfile {
+    model: String,
+    base_url: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AiProviderConfig {
@@ -71,6 +79,8 @@ pub(crate) struct AiProviderConfig {
     model: String,
     #[serde(default)]
     base_url: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    provider_profiles: BTreeMap<String, AiProviderProfile>,
     enabled: bool,
     key_source: AiProviderKeySource,
     #[serde(default)]
@@ -101,6 +111,7 @@ fn default_ai_provider_config() -> AiProviderConfig {
         provider: Some(AiProviderType::OpenAiCompatible),
         model: String::new(),
         base_url: None,
+        provider_profiles: BTreeMap::new(),
         enabled: false,
         key_source: AiProviderKeySource::Env,
         has_stored_key: false,
@@ -532,6 +543,31 @@ fn provider_base_url(config: &AiProviderConfig) -> String {
     }
 }
 
+fn validate_provider_base_url(base: &str) -> Result<(), String> {
+    let trimmed = base.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let parsed = reqwest::Url::parse(trimmed)
+        .map_err(|_| "올바른 AI 서버 URL 형식이 아닙니다.".to_string())?;
+    match parsed.scheme() {
+        "https" => {
+            if parsed.host_str().is_none() {
+                return Err("AI 서버 URL에 호스트가 필요합니다.".into());
+            }
+            Ok(())
+        }
+        "http" => {
+            if matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")) {
+                Ok(())
+            } else {
+                Err("원격 AI 서버는 HTTPS URL만 허용됩니다. 로컬 서버(localhost/127.0.0.1/[::1])에서만 HTTP를 사용할 수 있습니다.".into())
+            }
+        }
+        _ => Err("AI 서버 URL은 https:// 또는 로컬 http:// 주소만 사용할 수 있습니다.".into()),
+    }
+}
+
 fn normalize_provider_base_url(base: &str) -> String {
     let mut normalized = base.trim().trim_end_matches('/').to_string();
     for suffix in ["/chat/completions", "/models"] {
@@ -581,7 +617,7 @@ fn openrouter_model_available(value: &serde_json::Value, model: &str) -> bool {
     value
         .get("data")
         .and_then(serde_json::Value::as_array)
-        .map_or(false, |models| {
+        .is_some_and(|models| {
             models
                 .iter()
                 .any(|item| item.get("id").and_then(serde_json::Value::as_str) == Some(model))
@@ -674,16 +710,49 @@ pub(crate) fn get_ai_provider_status(app: tauri::AppHandle) -> Result<AiProvider
     Ok(ai_provider_status(&app))
 }
 
+fn apply_provider_transition(config: &mut AiProviderConfig, previous: AiProviderConfig) {
+    let previous_provider = effective_provider(&previous);
+    let next_provider = effective_provider(config);
+    // Only persisted profiles may supply the destination for a provider change.
+    config.provider_profiles = previous.provider_profiles;
+    if previous_provider == next_provider {
+        return;
+    }
+    config.provider_profiles.insert(
+        provider_key_name(previous_provider).to_owned(),
+        AiProviderProfile {
+            model: previous.model,
+            base_url: previous.base_url,
+        },
+    );
+    let selected = config
+        .provider_profiles
+        .get(provider_key_name(next_provider))
+        .cloned()
+        .unwrap_or_default();
+    config.model = selected.model;
+    config.base_url = selected.base_url;
+    config.enabled = false;
+    config.provider_type = next_provider;
+}
+
 #[tauri::command]
 pub(crate) fn save_ai_provider_config(
     app: tauri::AppHandle,
     mut config: AiProviderConfig,
 ) -> Result<AiProviderStatus, String> {
-    let provider = effective_provider(&config);
-    config.provider = Some(provider);
-    config.has_stored_key = has_stored_ai_provider_key(&app, provider);
-    save_ai_provider_config_to_settings(&app, &config)?;
-    Ok(ai_provider_status(&app))
+    crate::notebook_store::with_shared_storage_lock(&app_dir(&app)?, || {
+        let provider = effective_provider(&config);
+        let previous = load_ai_provider_config(&app);
+        apply_provider_transition(&mut config, previous);
+        config.provider = Some(provider);
+        if let Some(base) = config.base_url.as_deref() {
+            validate_provider_base_url(base)?;
+        }
+        config.has_stored_key = has_stored_ai_provider_key(&app, provider);
+        save_ai_provider_config_to_settings(&app, &config)?;
+        Ok(ai_provider_status(&app))
+    })
 }
 
 #[tauri::command]
@@ -696,12 +765,14 @@ pub(crate) fn save_ai_provider_key(
     if trimmed.is_empty() {
         return Err("API key가 비어 있습니다.".into());
     }
-    let mut config = load_ai_provider_config(&app);
-    let provider = require_expected_provider(&config, expected_provider)?;
-    save_stored_ai_provider_key(&app, provider, trimmed)?;
-    config.has_stored_key = true;
-    save_ai_provider_config_to_settings(&app, &config)?;
-    Ok(ai_provider_status(&app))
+    crate::notebook_store::with_shared_storage_lock(&app_dir(&app)?, || {
+        let mut config = load_ai_provider_config(&app);
+        let provider = require_expected_provider(&config, expected_provider)?;
+        save_stored_ai_provider_key(&app, provider, trimmed)?;
+        config.has_stored_key = true;
+        save_ai_provider_config_to_settings(&app, &config)?;
+        Ok(ai_provider_status(&app))
+    })
 }
 
 #[tauri::command]
@@ -709,11 +780,13 @@ pub(crate) fn clear_ai_provider_key(
     app: tauri::AppHandle,
     expected_provider: AiProviderType,
 ) -> Result<AiProviderStatus, String> {
-    let mut config = load_ai_provider_config(&app);
-    clear_stored_ai_provider_key(&app, require_expected_provider(&config, expected_provider)?)?;
-    config.has_stored_key = false;
-    save_ai_provider_config_to_settings(&app, &config)?;
-    Ok(ai_provider_status(&app))
+    crate::notebook_store::with_shared_storage_lock(&app_dir(&app)?, || {
+        let mut config = load_ai_provider_config(&app);
+        clear_stored_ai_provider_key(&app, require_expected_provider(&config, expected_provider)?)?;
+        config.has_stored_key = false;
+        save_ai_provider_config_to_settings(&app, &config)?;
+        Ok(ai_provider_status(&app))
+    })
 }
 
 #[tauri::command]
@@ -728,6 +801,7 @@ pub(crate) fn generate_import_with_ai(
     if !config.enabled || config.model.trim().is_empty() {
         return Err("AI provider가 비활성화되어 있습니다.".into());
     }
+    validate_provider_base_url(&provider_base_url(&config))?;
 
     let key = ai_provider_key(&app, &config)?;
     let text = if input_text.trim().is_empty() {
@@ -779,6 +853,7 @@ pub(crate) fn generate_import_with_ai(
     };
 
     let client = reqwest::blocking::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(90))
         .build()
@@ -849,6 +924,11 @@ pub(crate) fn test_ai_provider_connection(
     if config.model.trim().is_empty() {
         return Err("연결 테스트 전에 모델명을 입력해 주세요.".into());
     }
+    let base_url = provider_base_url(&config);
+    if base_url.is_empty() {
+        return Err("연결 테스트 전에 서버 주소를 입력해 주세요.".into());
+    }
+    validate_provider_base_url(&base_url)?;
     let key = ai_provider_key(&app, &config)?;
     let url = match provider {
         AiProviderType::GoogleGemini
@@ -860,6 +940,7 @@ pub(crate) fn test_ai_provider_connection(
         _ => format!("{}/models", provider_base_url(&config)),
     };
     let client = reqwest::blocking::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(20))
         .build()
@@ -1026,6 +1107,7 @@ pub(crate) fn rank_similar_questions_with_ai(
         return Err("AI provider가 비활성화되어 있습니다.".into());
     }
     validate_similar_question_ranking_request(&request)?;
+    validate_provider_base_url(&provider_base_url(&config))?;
 
     let key = ai_provider_key(&app, &config)?;
     let provider = effective_provider(&config);
@@ -1050,6 +1132,7 @@ pub(crate) fn rank_similar_questions_with_ai(
     };
 
     let response = reqwest::blocking::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(90))
         .build()
@@ -1222,12 +1305,35 @@ mod tests {
     }
 
     #[test]
+    fn provider_switch_loads_only_the_selected_provider_profile() {
+        let mut custom = default_ai_provider_config();
+        custom.provider_type = AiProviderType::OpenAiCompatible;
+        custom.model = "custom-model".into();
+        custom.base_url = Some("https://custom.example/v1".into());
+        custom.enabled = true;
+        let mut official = custom.clone();
+        official.provider = Some(AiProviderType::OpenAi);
+        apply_provider_transition(&mut official, custom);
+        assert_eq!(provider_base_url(&official), "https://api.openai.com/v1");
+        assert!(official.model.is_empty());
+        assert!(!official.enabled);
+        official.model = "official-model".into();
+        let mut restored = official.clone();
+        restored.provider = Some(AiProviderType::OpenAiCompatible);
+        apply_provider_transition(&mut restored, official);
+        assert_eq!(restored.model, "custom-model");
+        assert_eq!(provider_base_url(&restored), "https://custom.example/v1");
+        assert!(!restored.enabled);
+    }
+
+    #[test]
     fn expected_provider_must_match_the_persisted_effective_provider() {
         let config = AiProviderConfig {
             provider_type: AiProviderType::OpenAi,
             provider: Some(AiProviderType::OpenRouter),
             model: "openai/gpt-5.1-mini".into(),
             base_url: None,
+            provider_profiles: BTreeMap::new(),
             enabled: true,
             key_source: AiProviderKeySource::TauriSettings,
             has_stored_key: false,
@@ -1469,6 +1575,7 @@ async fn run_study_ai(
         .collect();
     // Reuse the audited decoder, exact asset lookup and image byte/count limits.
     let images = read_ai_images_from(app, &request.images, request.image_session_id.as_deref())?;
+    validate_provider_base_url(&provider_base_url(&config))?;
     let (url, body, kind, streaming) = match provider {
         AiProviderType::GoogleGemini
         | AiProviderType::GeminiFlashLite
@@ -1545,6 +1652,7 @@ async fn run_study_ai(
         }
     };
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(120))
         .build()
@@ -1752,5 +1860,17 @@ mod study_tests {
     fn rejects_malformed_image_references_in_saved_conversations() {
         assert!(validate_ai_study_store(&json!({"version":1,"conversations":[]})).is_ok());
         assert!(validate_ai_study_store(&json!({"version":1,"conversations":[{"id":"c","title":"t","contextId":"ctx","messages":[],"materials":[{"id":"m","snapshot":{"questionImages":"broken","figures":[]}}]}]})).is_err());
+    }
+    #[test]
+    fn enforces_https_for_remote_ai_base_urls_and_allows_local_http() {
+        assert!(validate_provider_base_url("").is_ok());
+        assert!(validate_provider_base_url("https://api.openai.com/v1").is_ok());
+        assert!(validate_provider_base_url("http://localhost:11434/v1").is_ok());
+        assert!(validate_provider_base_url("http://127.0.0.1:8080/v1").is_ok());
+        assert!(validate_provider_base_url("http://[::1]:8080/v1").is_ok());
+        assert!(validate_provider_base_url("http://example.com/v1").is_err());
+        assert!(validate_provider_base_url("file:///etc/passwd").is_err());
+        assert!(validate_provider_base_url("ftp://example.com/v1").is_err());
+        assert!(validate_provider_base_url("not-a-url").is_err());
     }
 }

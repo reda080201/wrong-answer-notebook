@@ -1,6 +1,6 @@
 import type { AnswerProvenance, AssessmentEvidence, StudyAssessment } from "../models/studyAssessment";
 import type { SheetAnswerItem } from "../types";
-import { validateStudyAssessment } from "../features/import/vision/visionSchema";
+import { validateStudyAssessment } from "../features/import/vision/studyAssessmentValidation";
 
 export function normalizeStoredAssessment(raw: unknown): StudyAssessment | undefined {
   if (raw === undefined) return undefined;

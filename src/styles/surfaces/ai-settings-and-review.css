@@ -43,11 +43,11 @@
 }
 
 .integrity-issue--error {
-  color: var(--danger);
+  color: var(--status-error-text);
 }
 
 .integrity-issue--warning {
-  color: var(--warning);
+  color: var(--state-warning-text);
 }
 
 .template-list {

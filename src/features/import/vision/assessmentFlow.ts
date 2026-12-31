@@ -1,4 +1,4 @@
-import { normalizeExamAnswer } from "../../exam/services/examScoring";
+import { normalizeAnswerForComparison } from "../../exam/services/examScoring";
 import { ANSWER_EXPOSURE_WARNING, parseVisionAnalysis, strictJson, validateStudyAssessment, validateAssessmentStage, type VisionAnalysis, type VisionQuestion } from "./visionSchema";
 import type { StudyAssessment } from "../../../models/studyAssessment";
 import type { VisionProviderReceipt } from "../../../services/api/ai";
@@ -92,7 +92,7 @@ export async function runPrepackageAssessment(analysis: VisionAnalysis, request:
         throw new Error("정답 출처가 허용한 답안 페이지 밖입니다.");
       }
       if (answer.status !== "unreadable" && answer.status !== "not_provided" && answer.value && answer.sourceKey) {
-        answer.status = a.solution.proposedAnswer ? normalizeExamAnswer(answer.value) === normalizeExamAnswer(a.solution.proposedAnswer) ? "matched" : "conflict" : "source_only";
+        answer.status = a.solution.proposedAnswer ? normalizeAnswerForComparison(answer.value, q.choices.length > 0) === normalizeAnswerForComparison(a.solution.proposedAnswer, q.choices.length > 0) ? "matched" : "conflict" : "source_only";
         a.sourceAnswer = answer;
         break;
       }

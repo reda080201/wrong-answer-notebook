@@ -17,18 +17,25 @@ const BROWSER_IMAGE_REFERENCE_KEYS = [
   "wrong-answer-pending-deletions",
 ] as const;
 
-function collectImageFilenames(value: unknown, referenced: Set<string>, reporting = false, pages: unknown[] = [], parentKey = ""): void {
+const AI_IMAGE_FIELDS = new Set([
+  "images", "questionImages", "explanationImages", "sourcePageImages", "linkedSourcePageImages",
+  "selectedSourcePageImages", "imageReferences", "questionImageAssets", "sourcePageAssets",
+  "image", "sourcePageImage", "renderedImage", "renderedQuestionPng",
+]);
+
+function collectImageFilenames(value: unknown, referenced: Set<string>, reporting = false, pages: unknown[] = [], parentKey = "", aiStudy = false): void {
   if (typeof value === "string") {
+    if (aiStudy && !AI_IMAGE_FIELDS.has(parentKey)) return;
     if (/^[^/\\:]{1,255}\.(?:png|jpe?g|gif|webp)$/i.test(value) && !value.includes("..")) referenced.add(value);
   } else if (Array.isArray(value)) {
-    value.forEach((item) => collectImageFilenames(item, referenced, reporting, pages, parentKey));
+    value.forEach((item) => collectImageFilenames(item, referenced, reporting, pages, parentKey, aiStudy));
   } else if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
     const sourcePages = Array.isArray(record.sourcePageImages) ? record.sourcePageImages : pages;
     for (const [key, item] of Object.entries(record)) {
       // A mapped source page is the asset; reference retains its original printed filename.
       if (reporting && parentKey === "source" && key === "reference" && Number.isInteger(record.page) && Number(record.page) > 0 && typeof sourcePages[Number(record.page) - 1] === "string") continue;
-      collectImageFilenames(item, referenced, reporting, sourcePages, key);
+      collectImageFilenames(item, referenced, reporting, sourcePages, key, aiStudy);
     }
   }
 }
@@ -61,7 +68,7 @@ export function getBrowserProtectedImageReferences(
     if (key === "wrong-answer-pending-deletions" && Array.isArray(value)) {
       value = value.filter((record) => !record || typeof record !== "object" || !excluded.has(String((record as { id?: unknown }).id ?? "")));
     }
-    collectImageFilenames(value, referenced, options.reporting);
+    collectImageFilenames(value, referenced, options.reporting, [], "", key === AI_STUDY_STORAGE_KEY);
   }
   return referenced;
 }

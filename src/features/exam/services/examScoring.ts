@@ -1,3 +1,4 @@
+import { isMultipleChoiceQuestion } from "../../../utils/structuredQuestionType";
 import { isAnswerReadyForGrading } from "../../../utils/studyAssessment";
 import type { ExamQuestionSnapshot, ExamResponse, ExamSession, ExamSessionScore } from "../../../types";
 
@@ -23,12 +24,22 @@ export function normalizeExamAnswer(value: string | undefined | null): string {
     .join(",");
 }
 
+export function normalizeAnswerForComparison(
+  value: string | undefined | null,
+  multipleChoice: boolean,
+): string {
+  return multipleChoice ? normalizeExamAnswer(value) : (value ?? "").trim();
+}
+
 export function scoreExamSession(session: ExamSession, scoredAt = new Date()): ExamSessionScore {
   const responses = new Map(session.responses.map((item) => [item.questionNumber, item]));
   const questionResults = session.questions.map((question) => {
     const response = responses.get(question.questionNumber);
-    const value = normalizeExamAnswer(response?.response);
-    const answer = normalizeExamAnswer(question.solutionAnswer?.answerProvenance && !isAnswerReadyForGrading(question.solutionAnswer) ? undefined : question.correctAnswer);
+    const multipleChoice = isMultipleChoiceQuestion(question.questionType, question.choices);
+    const value = normalizeAnswerForComparison(response?.response, multipleChoice);
+    const correctAnswer = question.solutionAnswer?.answerProvenance && !isAnswerReadyForGrading(question.solutionAnswer)
+      ? undefined : question.correctAnswer;
+    const answer = normalizeAnswerForComparison(correctAnswer, multipleChoice);
     const correct = Boolean(value && answer && value === answer);
     return { questionNumber: question.questionNumber, correct, hasResponse: Boolean(value), markedForReview: Boolean(response?.markedForReview) };
   });

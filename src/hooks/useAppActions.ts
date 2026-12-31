@@ -1,21 +1,12 @@
-import { readOriginal } from "../services/originalDocuments";
 import { useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { isTauri } from "@tauri-apps/api/core";
 import { loadImportWorkspaceDraft, saveImportWorkspaceDraft } from "../features/import-workspace/hooks/useImportWorkspaceAutosave";
 import { importEntryDigest, validatePlannedIds } from "../features/import-workspace/services/importCommitProof";
 import {
-  cleanupOrphanImages,
-  applyBrowserBackupAtomically,
-  createBackupAtDestination,
   deleteImage,
-  previewOrphanImages,
   rewriteImportAssetReferences,
-  restoreBackupFromSource,
-  selectBackupDestination,
-  selectBackupSource,
   saveImportAssetFiles,
-  runNativeIntegrityCheck,
 } from "../api";
 import type { ImportAssetSessionManifest } from "../features/import-workspace/model/importWorkspace";
 import { SUBJECTS } from "../types";
@@ -38,13 +29,8 @@ import type {
 } from "../types";
 import { findDuplicateEntries } from "../utils/duplicates";
 import { getEntryTitle, normalizeEntry } from "../utils/entry";
-import {
-  entryToFormData,
-  mergeGptSolutionIntoEntry,
-  type GptSolutionApplyMode,
-} from "../utils/gptSolution";
+import type { GptSolutionApplyMode } from "../utils/gptSolution";
 import { resolveSheetGroupId } from "../utils/sheetGroup";
-import { readClientImageInventory, runClientIntegrityCheck } from "../utils/integrity";
 import {
   applyReviewResult,
   getDifficultReviewItems,
@@ -55,7 +41,7 @@ import {
 import { applyQuestionReviewResult, normalizeQuestionMeta, normalizeQuestionNumber } from "../utils/questionMeta";
 import { collectEntryImportImageReferences, normalizeImportImageKey } from "../utils/importImageReferences";
 import type { ReviewAttempt } from "../models/review";
-import { applyAnswerMerge, analyzeAnswerMerge, mergeResourceLink, type AnswerMergeResolution } from "../features/supplemental-resources/services/mergeAnswerKey";
+import type { AnswerMergeResolution } from "../features/supplemental-resources/services/mergeAnswerKey";
 import { allowedFieldsForSupplementalMode, filterSupplementalData, supplementalKindForMode, type SupplementalImportMode } from "../features/supplemental-resources/model/supplementalResource";
 import { useAppDialog } from "../shared/ui/AppDialogProvider";
 import type { EntryPatch } from "./useEntries";
@@ -309,7 +295,10 @@ export function useAppActions({
       finalData = rewriteImportAssetReferences(preparedData, importedAssets.sourceToSaved);
     }
     try {
-      for (const doc of finalData.originalDocuments ?? []) await readOriginal(doc);
+      if (finalData.originalDocuments?.length) {
+        const { readOriginal } = await import("../services/originalDocuments");
+        for (const doc of finalData.originalDocuments) await readOriginal(doc);
+      }
       if (editingEntry) {
         await updateEntry(editingEntry.id, finalData, removedImages);
         setActiveSection(finalData.entryKind);
@@ -683,7 +672,10 @@ export function useAppActions({
       };
       });
       validatePlannedIds(forms, plannedIds);
-      for (const form of forms) for (const doc of form.originalDocuments ?? []) await readOriginal(doc);
+      if (forms.some(form => form.originalDocuments?.length)) {
+        const { readOriginal } = await import("../services/originalDocuments");
+        for (const form of forms) for (const doc of form.originalDocuments ?? []) await readOriginal(doc);
+      }
       if (receipt && !receipt.preparedEntries) {
         forms = forms.map((form, index) => {
           const normalized = normalizeEntry({ ...form, id: plannedIds![index], createdAt: receipt.createdAt!, updatedAt: receipt.createdAt! } as WrongAnswerEntry);
@@ -768,8 +760,12 @@ export function useAppActions({
     try {
     setIntegrityReport(null);
     setSettingsMessage("무결성 검사 중…");
+    const { runNativeIntegrityCheck } = await import("../services/api/backup");
     const nativeReport = await runNativeIntegrityCheck();
-    const report = nativeReport ?? runClientIntegrityCheck(entries, settings, await readClientImageInventory(entries));
+    const report = nativeReport ?? await (async () => {
+      const { readClientImageInventory, runClientIntegrityCheck } = await import("../utils/integrity");
+      return runClientIntegrityCheck(entries, settings, await readClientImageInventory(entries));
+    })();
     setIntegrityReport(report);
     setSettingsMessage(
       report.issues.length === 0
@@ -787,6 +783,7 @@ export function useAppActions({
     maintenanceRef.current = Promise.resolve();
     setSettingsMessage(null);
     try {
+      const { selectBackupDestination, createBackupAtDestination } = await import("../services/api/backup");
       const destination = await selectBackupDestination();
       if (isTauri() && !destination) { setSettingsMessage("백업이 취소되었습니다."); return; }
       const operation = (async () => {
@@ -811,6 +808,7 @@ export function useAppActions({
     setSettingsMessage(null);
     try {
       if (!(await confirm({ title: "백업 복원", message: "백업을 복원하면 현재 데이터가 덮어써질 수 있습니다. 계속할까요?" }))) return;
+      const { selectBackupSource, restoreBackupFromSource, applyBrowserBackupAtomically } = await import("../services/api/backup");
       const source = await selectBackupSource();
       if (!source) { setSettingsMessage("백업 복원을 취소했습니다."); return; }
       const operation = (async () => {
@@ -851,6 +849,7 @@ export function useAppActions({
   };
 
   const handleCleanupOrphans = async () => {
+    const { cleanupOrphanImages, previewOrphanImages } = await import("../services/api/backup");
     const preview = await previewOrphanImages();
     if (!preview.filenames.length) {
       setSettingsMessage("정리할 미사용 이미지가 없습니다.");
@@ -936,6 +935,7 @@ export function useAppActions({
   const openLearningEntryLink = (entryId: string) => setSupplementalLinkEntryId(entryId);
   const closeLearningEntryLink = () => setSupplementalLinkEntryId(null);
   const linkLearningEntry = async (entryId: string, source: WrongAnswerEntry) => {
+    const { mergeResourceLink } = await import("../features/supplemental-resources/services/mergeAnswerKey");
     await patchEntry(entryId, (current) => mergeResourceLink(current, source.id, source.entryKind === "lecture" ? "lecture" : "concept", source.title));
     setSupplementalLinkEntryId(null);
   };
@@ -961,12 +961,13 @@ export function useAppActions({
     setSelectedId(null);
   };
 
-  const handleImportApply = (
+  const handleImportApply = async (
     data: Partial<EntryFormData>,
     applyMode?: GptSolutionApplyMode,
     assetFiles: File[] = [],
   ) => {
     if (importMode === "solution" && solutionSourceEntry) {
+      const { entryToFormData, mergeGptSolutionIntoEntry } = await import("../utils/gptSolution");
       const merged = mergeGptSolutionIntoEntry(
         entryToFormData(solutionSourceEntry),
         data,
@@ -1028,6 +1029,7 @@ export function useAppActions({
         attemptSavedFilenames = importedAssets.savedFilenames;
         incoming = rewriteImportAssetReferences(incoming, importedAssets.sourceToSaved);
       }
+      const { applyAnswerMerge, analyzeAnswerMerge } = await import("../features/supplemental-resources/services/mergeAnswerKey");
       const analysis = analyzeAnswerMerge(target, incoming);
       const allowedFields = [...allowedFieldsForSupplementalMode(mode)];
       const resourceImages = collectEntryImportImageReferences(incoming);

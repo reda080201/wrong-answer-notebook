@@ -55,7 +55,7 @@ export default function ExamSessionView({ session, onChange, onUpdateSession, on
   const resultFocusHandledRef = useRef(false);
   const question = session.questions[session.currentQuestionIndex];
   const response = session.responses.find((item) => item.questionNumber === question?.questionNumber);
-  const score = useMemo(() => session.status === "submitted" ? scoreExamSession(session) : null, [session]);
+  const score = useMemo(() => session.status === "submitted" ? (session.score ?? scoreExamSession(session)) : null, [session]);
   useEffect(() => {
     if (session.status !== "submitted" || resultFocusHandledRef.current) return;
     resultFocusHandledRef.current = true;

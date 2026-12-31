@@ -138,36 +138,22 @@ fn report_frontend_ready() -> Result<(), String> {
     write_bytes_atomic(&path, unix_time_string().as_bytes())
 }
 
+#[cfg(windows)]
+mod webview_memory;
+
 #[tauri::command]
-fn set_webview_idle(webview: tauri::Webview, idle: bool) -> Result<(), String> {
+fn set_webview_idle(
+    webview: tauri::Webview,
+    idle: bool,
+    trim_after_exam: Option<bool>,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
-        use webview2_com::Microsoft::Web::WebView2::Win32::{
-            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
-            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-        };
-        use windows_core::Interface;
-
-        webview
-            .with_webview(move |platform| unsafe {
-                let Ok(core) = platform.controller().CoreWebView2() else {
-                    return;
-                };
-                let Ok(core) = core.cast::<ICoreWebView2_19>() else {
-                    return;
-                };
-                let level = if idle {
-                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
-                } else {
-                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
-                };
-                let _ = core.SetMemoryUsageTargetLevel(level);
-            })
-            .map_err(|error| error.to_string())
+        webview_memory::set_idle(webview, idle, trim_after_exam.unwrap_or(false))
     }
     #[cfg(not(windows))]
     {
-        let _ = (webview, idle);
+        let _ = (webview, idle, trim_after_exam);
         Ok(())
     }
 }
@@ -374,6 +360,20 @@ async fn save_scoped_entry(
     let store = Arc::clone(store.inner());
     tokio::task::spawn_blocking(move || {
         notebook_db::patch_entries_with_guard(&store, &revision, vec![patch], true)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn save_scoped_entries(
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    revision: String,
+    patches: Vec<notebook_db::EntryPatch>,
+) -> Result<Option<String>, String> {
+    let store = Arc::clone(store.inner());
+    tokio::task::spawn_blocking(move || {
+        notebook_db::patch_entries_with_guard(&store, &revision, patches, true)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1271,8 +1271,18 @@ fn load_settings(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn save_settings(app: tauri::AppHandle, settings: serde_json::Value) -> Result<(), String> {
-    write_json_atomic(&settings_file(&app)?, &settings)
+fn save_settings(app: tauri::AppHandle, mut settings: serde_json::Value) -> Result<(), String> {
+    notebook_store::with_shared_storage_lock(&app_dir(&app)?, || {
+        let stored: serde_json::Value =
+            serde_json::from_str(&load_settings_raw(&app)?).map_err(|error| error.to_string())?;
+        // Dedicated AI commands own these settings. An older view of general
+        // settings must never overwrite the current provider or its profiles.
+        if let (Some(target), Some(provider)) = (settings.as_object_mut(), stored.get("aiProvider"))
+        {
+            target.insert("aiProvider".to_owned(), provider.clone());
+        }
+        write_json_atomic(&settings_file(&app)?, &settings)
+    })
 }
 
 #[cfg(test)]
@@ -1693,6 +1703,7 @@ pub fn run() {
             browse_notebook_questions,
             read_entry_for_edit,
             save_scoped_entry,
+            save_scoped_entries,
             remove_scoped_notebook_entry,
             read_entry_exam_sessions,
             read_exam_history,

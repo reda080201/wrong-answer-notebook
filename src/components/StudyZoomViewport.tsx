@@ -4,6 +4,7 @@ import { EyeOff, Minus, Plus, RotateCcw, ZoomIn } from "lucide-react";
 
 interface StudyZoomViewportProps {
   storageKey: string;
+  dockControls?: boolean;
   children: ReactNode;
 }
 
@@ -30,11 +31,11 @@ export function getQuestionZoomStorageKey(entryId: string, mode: "paper" | "focu
   return `wrong-answer-question-zoom:${mode}:${entryId}`;
 }
 
-export default function StudyZoomViewport({ storageKey, children }: StudyZoomViewportProps) {
-  return <KeyedStudyZoomViewport key={storageKey} storageKey={storageKey}>{children}</KeyedStudyZoomViewport>;
+export default function StudyZoomViewport({ storageKey, children, dockControls }: StudyZoomViewportProps) {
+  return <KeyedStudyZoomViewport key={storageKey} storageKey={storageKey} dockControls={dockControls}>{children}</KeyedStudyZoomViewport>;
 }
 
-function KeyedStudyZoomViewport({ storageKey, children }: StudyZoomViewportProps) {
+function KeyedStudyZoomViewport({ storageKey, children, dockControls }: StudyZoomViewportProps) {
   const [zoom, setZoom] = useState(() => loadZoom(storageKey));
   const [hidden, setHidden] = useState(() => loadHidden(storageKey));
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -74,6 +75,13 @@ function KeyedStudyZoomViewport({ storageKey, children }: StudyZoomViewportProps
     setZoom((current) => clampZoom(current + delta));
   };
 
+  const zoomControls = !hidden && (
+    <div className={`study-zoom-hud${controlsOpen ? " is-open" : ""}`} aria-label="문제지 줌 조절">
+        <button type="button" className="ui-icon-button ui-icon-button--compact" aria-expanded={controlsOpen} aria-label={controlsOpen ? "줌 조절 접기" : "줌 조절 열기"} onClick={() => setControlsOpen((open) => !open)}><ZoomIn size={17} /></button>
+        {controlsOpen && <div className="study-zoom-popover" role="group" aria-label="문제지 콘텐츠 크기"><strong>{zoom}%</strong><button type="button" className="ui-icon-button ui-icon-button--compact" onClick={() => changeZoom(-STEP)} disabled={zoom <= MIN_ZOOM} aria-label="문제지 축소"><Minus size={15} /></button><button type="button" className="ui-icon-button ui-icon-button--compact" onClick={() => changeZoom(STEP)} disabled={zoom >= MAX_ZOOM} aria-label="문제지 확대"><Plus size={15} /></button><button type="button" className="study-zoom-reset" onClick={() => setZoom(100)} disabled={zoom === 100} aria-label="초기화"><RotateCcw size={15} /></button><button type="button" className="ui-icon-button ui-icon-button--compact" onClick={() => { setControlsOpen(false); setHidden(true); }} aria-label="줌 컨트롤 숨기기"><EyeOff size={15} /></button></div>}
+      </div>
+  );
+
   return (
     <div
       className="study-zoom-viewport"
@@ -95,11 +103,9 @@ function KeyedStudyZoomViewport({ storageKey, children }: StudyZoomViewportProps
       style={{ "--study-zoom-scale": String(scale) } as CSSProperties}
       aria-label="문제지 확대 축소 영역"
     >
+      {dockControls && zoomControls && <div className="study-zoom-dock">{zoomControls}</div>}
       <div className="study-zoom-content">{children}</div>
-      {!hidden && <div className={`study-zoom-hud${controlsOpen ? " is-open" : ""}`} aria-label="문제지 줌 조절">
-        <button type="button" className="ui-icon-button ui-icon-button--compact" aria-expanded={controlsOpen} aria-label={controlsOpen ? "줌 조절 접기" : "줌 조절 열기"} onClick={() => setControlsOpen((open) => !open)}><ZoomIn size={17} /></button>
-        {controlsOpen && <div className="study-zoom-popover" role="group" aria-label="문제지 콘텐츠 크기"><strong>{zoom}%</strong><button type="button" className="ui-icon-button ui-icon-button--compact" onClick={() => changeZoom(-STEP)} disabled={zoom <= MIN_ZOOM} aria-label="문제지 축소"><Minus size={15} /></button><button type="button" className="ui-icon-button ui-icon-button--compact" onClick={() => changeZoom(STEP)} disabled={zoom >= MAX_ZOOM} aria-label="문제지 확대"><Plus size={15} /></button><button type="button" className="study-zoom-reset" onClick={() => setZoom(100)} disabled={zoom === 100} aria-label="초기화"><RotateCcw size={15} /></button><button type="button" className="ui-icon-button ui-icon-button--compact" onClick={() => { setControlsOpen(false); setHidden(true); }} aria-label="줌 컨트롤 숨기기"><EyeOff size={15} /></button></div>}
-      </div>}
+      {!dockControls && zoomControls}
     </div>
   );
 }

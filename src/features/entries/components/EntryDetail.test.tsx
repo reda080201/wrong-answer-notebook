@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WrongAnswerEntry } from "../../../types";
 import EntryDetail from "./EntryDetail";
@@ -853,7 +853,7 @@ describe("EntryDetail sheet layout", () => {
   });
 
   it("enables focused image panel when the current sheet question has a linked figure image", async () => {
-    render(
+    const view = (
       <EntryDetail
         entry={{
           ...sheetEntry,
@@ -875,14 +875,18 @@ describe("EntryDetail sheet layout", () => {
         onAnnotationsChange={vi.fn()}
         onWikiLinkClick={vi.fn()}
         existingTargets={new Set()}
-      />,
+      />
     );
+    await act(async () => { render(view); });
 
-    openSecondaryAction("집중 보기");
+    const more = screen.queryByRole("button", { name: "문제지 더보기" })
+      ?? screen.getByRole("button", { name: "도구" });
+    fireEvent.click(more);
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "집중 보기" })); });
     const imageButton = screen.getByRole("button", { name: "이미지" });
 
     expect(imageButton).not.toBeDisabled();
-    fireEvent.click(imageButton);
+    await act(async () => { fireEvent.click(imageButton); });
 
     expect(imageButton).toHaveClass("active");
     expect(screen.getByText("첨부 이미지")).toBeInTheDocument();
@@ -1405,7 +1409,9 @@ describe("EntryDetail sheet layout", () => {
     await waitFor(() => expect(onQuickMemo).toHaveBeenCalledWith(sheetEntry, "조건을 다시 확인"));
     expect(await screen.findByText("빠른 메모를 추가했습니다.")).toBeInTheDocument();
 
-    fireEvent.click(within(bar).getByRole("button", { name: "하단 어려운 문제로 표시" }));
+    await act(async () => {
+      fireEvent.click(within(bar).getByRole("button", { name: "하단 어려운 문제로 표시" }));
+    });
     expect(onToggleDifficult).toHaveBeenCalledTimes(1);
   });
 

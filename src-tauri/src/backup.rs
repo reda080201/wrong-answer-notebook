@@ -298,6 +298,45 @@ fn create_backup_zip_locked(
     Ok(())
 }
 
+fn prune_auto_backups(backup_dir: &Path) -> Result<(), String> {
+    let mut backups = Vec::new();
+    for item in fs::read_dir(backup_dir).map_err(|error| error.to_string())? {
+        let item = item.map_err(|error| error.to_string())?;
+        if !item
+            .file_type()
+            .map_err(|error| error.to_string())?
+            .is_file()
+        {
+            continue;
+        }
+        let name = item.file_name();
+        let Some(timestamp) = name
+            .to_str()
+            .and_then(|name| name.strip_prefix("auto-backup-"))
+            .and_then(|name| name.strip_suffix(".zip"))
+            .and_then(|stamp| {
+                stamp
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|time| time.to_string() == stamp)
+            })
+        else {
+            continue;
+        };
+        backups.push((timestamp, item.path()));
+    }
+    backups.sort_unstable_by_key(|(timestamp, _)| *timestamp);
+    let excess = backups.len().saturating_sub(10);
+    for (_, path) in backups.into_iter().take(excess) {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn create_auto_backup(app: tauri::AppHandle) -> Result<String, String> {
     let backup_dir = app_dir(&app)?.join("backups");
@@ -305,18 +344,7 @@ pub(crate) fn create_auto_backup(app: tauri::AppHandle) -> Result<String, String
     let backup_path = backup_dir.join(format!("auto-backup-{}.zip", unix_time_string()));
     create_backup_zip_at(&app, &backup_path)?;
 
-    let mut backups: Vec<PathBuf> = fs::read_dir(&backup_dir)
-        .map_err(|e| e.to_string())?
-        .filter_map(|item| item.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("zip"))
-        .collect();
-    backups.sort();
-    while backups.len() > 10 {
-        if let Some(path) = backups.first().cloned() {
-            fs::remove_file(path).map_err(|e| e.to_string())?;
-            backups.remove(0);
-        }
-    }
+    prune_auto_backups(&backup_dir)?;
 
     Ok(backup_path.to_string_lossy().to_string())
 }
@@ -596,29 +624,13 @@ fn restore_backup_zip_locked(
             let value: serde_json::Value =
                 serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             crate::ai::validate_ai_study_store(&value)?;
-            fn names(value: &serde_json::Value, out: &mut std::collections::HashSet<String>) {
-                match value {
-                    serde_json::Value::String(s) => {
-                        if crate::validate_image_filename(s).is_ok()
-                            && s.rsplit('.').next().is_some_and(|ext| {
-                                matches!(
-                                    ext.to_lowercase().as_str(),
-                                    "png" | "jpg" | "jpeg" | "webp" | "gif"
-                                )
-                            })
-                        {
-                            out.insert(s.clone());
-                        }
-                    }
-                    serde_json::Value::Array(a) => a.iter().for_each(|v| names(v, out)),
-                    serde_json::Value::Object(o) => o.values().for_each(|v| names(v, out)),
-                    _ => {}
-                }
-            }
-            let mut referenced = std::collections::HashSet::new();
-            names(&value, &mut referenced);
-            for filename in referenced {
+            for filename in crate::image_references::ai_study_image_filenames(&value) {
                 let path = image_dir.join(&filename);
+                if matches!(fs::symlink_metadata(&path), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+                    && images.iter().any(|(name, _)| *name == filename)
+                {
+                    continue;
+                }
                 let canonical_root = image_dir.canonicalize().map_err(|e| e.to_string())?;
                 let canonical_path = path.canonicalize().map_err(|e| e.to_string())?;
                 let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
@@ -834,6 +846,35 @@ mod tests {
         build_backup_meta, rollback_restore_failure, rollback_restore_paths_with_targets,
         validate_optional_store_json, RestorePhase, PERSISTENT_DATA_FILES,
     };
+
+    #[test]
+    fn prunes_only_automatic_backups_in_timestamp_order() {
+        let folder = tempfile::tempdir().unwrap();
+        for timestamp in 9..=19 {
+            std::fs::write(
+                folder.path().join(format!("auto-backup-{timestamp}.zip")),
+                [],
+            )
+            .unwrap();
+        }
+        for name in [
+            "0-manual.zip",
+            "pre-update-1-to-2-8.zip",
+            "auto-backup-manual.zip",
+        ] {
+            std::fs::write(folder.path().join(name), []).unwrap();
+        }
+        super::prune_auto_backups(folder.path()).unwrap();
+        assert!(!folder.path().join("auto-backup-9.zip").exists());
+        for name in [
+            "auto-backup-10.zip",
+            "0-manual.zip",
+            "pre-update-1-to-2-8.zip",
+            "auto-backup-manual.zip",
+        ] {
+            assert!(folder.path().join(name).exists(), "{name}");
+        }
+    }
 
     #[test]
     fn validates_optional_json_store_shapes() {

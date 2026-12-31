@@ -113,9 +113,9 @@ describe("useSettings", () => {
     await waitFor(() => expect(mockedLoadSettings).toHaveBeenCalled());
     mockedSaveSettings.mockRejectedValueOnce(new Error("첫 저장 실패")).mockResolvedValueOnce(undefined);
 
-    const first = result.current.patchViewPreferences({ hideAnswers: true });
-    const second = result.current.patchExamPreferences({ showNavigator: false });
     await act(async () => {
+      const first = result.current.patchViewPreferences({ hideAnswers: true });
+      const second = result.current.patchExamPreferences({ showNavigator: false });
       await expect(first).rejects.toThrow("첫 저장 실패");
       await second;
     });
@@ -123,6 +123,41 @@ describe("useSettings", () => {
     const persisted = mockedSaveSettings.mock.calls[1][0];
     expect(persisted.viewPreferences.hideAnswers).toBe(defaultSettings.viewPreferences.hideAnswers);
     expect(persisted.examPreferences.showNavigator).toBe(false);
+  });
+
+  it("clears a failed change when that field saves a newer value", async () => {
+    const { result } = renderHook(() => useSettings());
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    mockedSaveSettings.mockRejectedValueOnce(new Error("disk unavailable"));
+
+    await act(async () => {
+      await expect(result.current.patchViewPreferences({ hideAnswers: true })).rejects.toThrow("disk unavailable");
+      await result.current.patchViewPreferences({ hideAnswers: false });
+      await result.current.flushSettings();
+      await result.current.retrySettingsSave();
+    });
+
+    expect(result.current.settingsSaveState).toBe("saved");
+    expect(result.current.settings.viewPreferences.hideAnswers).toBe(false);
+    expect(mockedSaveSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries independent fields and skips a stale field after newer queued writes", async () => {
+    const { result } = renderHook(() => useSettings());
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    mockedSaveSettings.mockRejectedValueOnce(new Error("view failed")).mockRejectedValueOnce(new Error("exam failed"));
+
+    await act(async () => {
+      await expect(result.current.patchViewPreferences({ hideAnswers: true, compactToolbar: true })).rejects.toThrow("view failed");
+      await expect(result.current.patchExamPreferences({ showNavigator: false })).rejects.toThrow("exam failed");
+      const newer = result.current.patchViewPreferences({ hideAnswers: false });
+      const retry = result.current.retrySettingsSave();
+      await Promise.all([newer, retry]);
+      await result.current.flushSettings();
+    });
+
+    expect(result.current.settings.viewPreferences).toMatchObject({ hideAnswers: false, compactToolbar: true });
+    expect(result.current.settings.examPreferences.showNavigator).toBe(false);
   });
 
   it("retries the exact failed recipe against the latest persisted settings", async () => {

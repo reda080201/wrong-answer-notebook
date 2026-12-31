@@ -489,6 +489,32 @@ mod tests {
     }
 
     #[test]
+    fn guarded_batch_rolls_back_when_one_ordinal_no_longer_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("entries.json");
+        fs::write(&path, json!([entry("one"), entry("two")]).to_string()).unwrap();
+        let store = NotebookStore::new(path, root.join("images"));
+        migrate(&store).unwrap();
+        let (mut entries, revision) = store.entries_snapshot().unwrap();
+        entries[0].memo = "새 메모".into();
+        let patches = vec![
+            EntryPatch {
+                ordinal: 0,
+                entry: entries[0].clone(),
+            },
+            EntryPatch {
+                ordinal: 0,
+                entry: entries[1].clone(),
+            },
+        ];
+        assert!(patch_entries_with_guard(&store, &revision, patches, true).is_err());
+        let (saved, after) = store.entries_snapshot().unwrap();
+        assert_eq!(after, revision);
+        assert!(saved[0].memo.is_empty());
+    }
+
+    #[test]
     fn migration_publishes_once_and_edits_only_current_records() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();

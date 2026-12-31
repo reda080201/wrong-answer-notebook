@@ -1,3 +1,5 @@
+import schemaV2 from "../../../../tools/diagram_pipeline/vision-v2.schema.json";
+import studyAssessmentRule from "./studyAssessment.schema.json";
 import { describe, expect, it } from "vitest";
 import cases from "../../../../tools/diagram_pipeline/examples/vision-parity.json";
 import v2Cases from "../../../../tools/diagram_pipeline/tests/fixtures/vision-v2-cases.json";
@@ -47,4 +49,8 @@ describe("shared vision contract", () => {
     expect([...await zip.file(job.sources[0].filename)!.async("uint8array")]).toEqual([1,2,3]);
     expect(job.sources[0].sourceKey).toBe("upload-1");
   });
+});
+
+it("keeps the stored assessment validator aligned with the visual import schema", () => {
+  expect(studyAssessmentRule).toEqual(schemaV2.properties.entries.items.properties.questions.items.properties.studyAssessment);
 });

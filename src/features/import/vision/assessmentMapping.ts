@@ -1,4 +1,4 @@
-import { normalizeExamAnswer } from "../../exam/services/examScoring";
+import { normalizeAnswerForComparison } from "../../exam/services/examScoring";
 import type { VisionQuestion } from "./visionSchema";
 import type { QuestionMeta, SheetAnswerItem } from "../../../types";
 
@@ -8,7 +8,7 @@ export function mapVisionAssessment(question: VisionQuestion, id: string, now: s
   if (!a) return {};
   const source = a.sourceAnswer;
   const hasSource = ["matched", "conflict", "source_only"].includes(source.status);
-  const conflict = source.status === "conflict" || Boolean(hasSource && a.solution.proposedAnswer && normalizeExamAnswer(source.value) !== normalizeExamAnswer(a.solution.proposedAnswer));
+  const conflict = source.status === "conflict" || Boolean(hasSource && a.solution.proposedAnswer && normalizeAnswerForComparison(source.value, question.choices.length > 0) !== normalizeAnswerForComparison(a.solution.proposedAnswer, question.choices.length > 0));
   const answer = hasSource ? source.value ?? "" : a.solution.proposedAnswer ?? "";
   const needsReview = conflict || !hasSource || a.assessmentStatus !== "solved" || a.warnings.length > 0;
   return {

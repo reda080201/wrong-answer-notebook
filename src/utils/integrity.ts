@@ -1,6 +1,5 @@
 import type { AppSettings, IntegrityIssue, IntegrityReport, WrongAnswerEntry } from "../types";
 import { getAllImageFilenames } from "./entry";
-import { listBrowserImageKeys } from "../services/api/browserImageStore";
 import { getBrowserProtectedImageReferences } from "../services/api/browserImageReferences";
 import { getStorageBackendKind } from "../services/storageBackend";
 
@@ -11,6 +10,7 @@ export async function readClientImageInventory(entries: WrongAnswerEntry[]): Pro
     throw new Error("현재 저장 환경의 이미지 무결성 검사를 완료하지 못했습니다. 데스크톱 연결을 확인한 뒤 다시 검사하세요.");
   }
   const referenced = getBrowserProtectedImageReferences(entries, { reporting: true });
+  const { listBrowserImageKeys } = await import("../services/api/browserImageStore");
   return { available: new Set(await listBrowserImageKeys()), referenced };
 }
 

@@ -1,10 +1,23 @@
 /* Knowledge graph workspace owns the relationship view inside Learning Hub. */
-.knowledge-view-switcher { display: inline-flex; width: fit-content; max-width: 100%; gap: 2px; padding: 2px; border: 1px solid var(--border-subtle, #d9dde5); border-radius: var(--radius-panel); background: var(--surface-soft, #f6f7f9); }
-.knowledge-view-switcher button { min-height: var(--control-height); padding: 0 12px; border: 0; background: transparent; color: var(--text-muted, #5c6470); border-radius: var(--radius-control); white-space: nowrap; }
-.knowledge-view-switcher button.is-active { background: var(--surface, #fff); color: var(--accent, #356ae6); font-weight: 650; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-.knowledge-graph-workspace { --canvas: var(--surface-canvas); --border-subtle: var(--line-subtle); min-height: calc(100dvh - 120px); padding: 20px 24px 32px; background: var(--canvas); }
+.knowledge-view-switcher { display: inline-flex; max-width: 100%; }
+.knowledge-view-switcher button {
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: 600 var(--type-control);
+  white-space: nowrap;
+}
+.knowledge-view-switcher button:first-child { border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.knowledge-view-switcher button:last-child { border-radius: 0 var(--radius-control) var(--radius-control) 0; border-left: 0; }
+.knowledge-view-switcher button:hover { background: var(--surface-hover); }
+.knowledge-view-switcher button.is-active { background: var(--accent-soft); color: var(--accent-strong); }
+.knowledge-view-switcher button:focus-visible { position: relative; }
+.knowledge-graph-workspace { --canvas: var(--surface-canvas); --border-subtle: var(--line-subtle); min-height: calc(100dvh - 120px); padding: var(--space-6); background: var(--canvas); }
 .knowledge-graph-toolbar, .knowledge-graph-detail__heading, .knowledge-graph-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.knowledge-graph-toolbar strong { display: block; font-size: var(--text-title); }
+.knowledge-graph-toolbar strong { display: block; font: 650 var(--type-page); }
+.knowledge-graph-toolbar span { font-size: var(--text-helper); }
 .knowledge-graph-toolbar span, .knowledge-graph-detail__heading p, .knowledge-graph-muted { color: var(--text-muted, #69717e); }
 .knowledge-graph-layout { display: grid; grid-template-columns: minmax(210px, 260px) minmax(0, 1fr); gap: 16px; margin-top: 18px; }
 .knowledge-graph-outline, .knowledge-graph-detail { background: var(--surface, #fff); border: 1px solid var(--border-subtle, #e1e5eb); border-radius: 8px; }

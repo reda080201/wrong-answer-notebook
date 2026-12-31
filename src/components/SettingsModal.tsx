@@ -1,3 +1,4 @@
+import { withBuiltInPromptTemplates } from "../services/api/prompts";
 import { Button, IconButton } from "../shared/ui";
 import { useRef, useState } from "react";
 import { normalizeRemoteMcpBaseUrl } from "../features/chatgpt/services/chatGptConnection";
@@ -171,20 +172,28 @@ export default function SettingsModal({
       if (initialTab === "library" || initialTab === "exam" || initialTab === "templates") setStudySubtab(initialTab);
     }
   }
+  const savePreference = async (operation: () => Promise<void>) => {
+    setSettingsMessage(null);
+    try {
+      await operation();
+    } catch (error) {
+      setSettingsMessage(error instanceof Error ? error.message : "설정을 저장하지 못했습니다.");
+    }
+  };
   const patchView = async (patch: Partial<ViewPreferences>) => {
-    await ctx.viewPreferences.patch(patch);
+    await savePreference(() => ctx.viewPreferences.patch(patch));
   };
   const patchExam = async (patch: Partial<ExamPreferences>) => {
-    await ctx.examPreferences.patch(patch);
+    await savePreference(() => ctx.examPreferences.patch(patch));
   };
   const patchImages = async (patch: Partial<ImagePreferences>) => {
-    await ctx.imagePreferences.patch(patch);
+    await savePreference(() => ctx.imagePreferences.patch(patch));
   };
   const patchGptMcp = async (patch: Partial<GptMcpPreferences>) => {
-    await ctx.gptMcpPreferences.patch(patch);
+    await savePreference(() => ctx.gptMcpPreferences.patch(patch));
   };
   const patchChatGpt = async (patch: Partial<ChatGptMcpPreferences>) => {
-    await ctx.chatGptMcpPreferences.patch(patch);
+    await savePreference(() => ctx.chatGptMcpPreferences.patch(patch));
   };
   const runDataOperation = (label: string, operation: () => Promise<void>) => {
     if (dataOperationLock.current) return;
@@ -252,7 +261,7 @@ export default function SettingsModal({
           </div>
         )}
         {settingsSaveState === "saving" && <p className="form-hint" role="status">설정 저장 중...</p>}
-        {settingsSaveState === "error" && retrySettingsSave && <Button onClick={() => void retrySettingsSave()}>설정 다시 저장</Button>}
+        {settingsSaveState === "error" && retrySettingsSave && <Button onClick={() => void savePreference(retrySettingsSave)}>설정 다시 저장</Button>}
 
         <div className="settings-modal-body">
           <div className="settings-modal-tabs">
@@ -269,7 +278,7 @@ export default function SettingsModal({
               <nav className="settings-study-subnav" aria-label="AI 연결 하위 메뉴">
                 {([["api", "앱 내 AI"], ["external", "외부 도구 연결"], ["import", "가져오기 기본값"]] as const).map(([id, label]) => <button type="button" key={id} aria-current={connectionSection === id ? "page" : undefined} className={connectionSection === id ? "is-active" : ""} onClick={() => setConnectionSection(id)}>{label}</button>)}
               </nav>
-              {connectionSection === "api" && <><h3 className="settings-section-title">앱 내 AI</h3><p className="settings-section-description">제공자와 모델을 연결하면 앱 안에서 대화하거나 문제 모음을 구성할 수 있습니다.</p><SettingsAiPanel provider={settings.aiProvider} status={aiProviderStatus} statusLoading={aiProviderStatusLoading} operationPending={aiProviderOperationPending} statusError={aiProviderStatusError} keyInput={aiProviderKeyInput} onKeyInputChange={setAiProviderKeyInput} onConfigChange={updateAiProviderConfig} onStoreKey={storeAiProviderKey} onRemoveKey={removeAiProviderKey} onTestConnection={() => void testAiProvider()} /></>}
+              {connectionSection === "api" && <><h3 className="settings-section-title">앱 내 AI</h3><p className="settings-section-description">제공자와 모델을 연결하면 앱 안에서 대화하거나 문제 모음을 구성할 수 있습니다.</p><SettingsAiPanel provider={settings.aiProvider} status={aiProviderStatus} statusLoading={aiProviderStatusLoading} operationPending={aiProviderOperationPending} statusError={aiProviderStatusError} configSaveError={ctx.aiProvider.configSaveError} onRetryConfig={ctx.aiProvider.retryConfig} keyInput={aiProviderKeyInput} onKeyInputChange={setAiProviderKeyInput} onConfigChange={updateAiProviderConfig} onStoreKey={storeAiProviderKey} onRemoveKey={removeAiProviderKey} onTestConnection={() => void testAiProvider()} /></>}
               {connectionSection !== "api" && <SettingsMcpPanel section={connectionSection} preferences={settings.gptMcpPreferences} onPatch={patchGptMcp} bridgePanel={connectionSection === "external" ? renderMcpBridgePanel() : null} />}
               {connectionSection === "external" && <details className="settings-disclosure" open={initialTab === "chatgpt"}><summary>ChatGPT 외부 연결 설정</summary><SettingsChatGptPanel
                 preferences={settings.chatGptMcpPreferences}
@@ -301,14 +310,14 @@ export default function SettingsModal({
                   </button>
                 ))}
               </nav>
-              {studySubtab === "library" && <SettingsLibraryPanel preferences={settings.libraryPreferences} onPatch={(patch) => void patchSettings({ libraryPreferences: { ...(settings.libraryPreferences ?? { separateMockExams: false, defaultUnitView: "home", listDensity: "standard", showUserFolders: true, displayMode: "standard" }), ...patch } })} />}
+              {studySubtab === "library" && <SettingsLibraryPanel preferences={settings.libraryPreferences} onPatch={(patch) => void savePreference(() => patchSettings({ libraryPreferences: { ...(settings.libraryPreferences ?? { separateMockExams: false, defaultUnitView: "home", listDensity: "standard", showUserFolders: true, displayMode: "standard" }), ...patch } }))} />}
               {studySubtab === "exam" && <SettingsExamPanel preferences={settings.examPreferences} onPatch={(patch) => void patchExam(patch)} />}
               </>
             )}
             <div hidden={activeCategory !== "study" || studySubtab !== "templates"}>
               <SettingsTemplatesPanel
                 templates={settings.templates}
-                promptTemplates={settings.promptTemplates}
+                promptTemplates={withBuiltInPromptTemplates(settings.promptTemplates)}
                 memoTemplates={settings.memoTemplates}
                 saveTemplate={saveTemplate}
                 deleteTemplate={deleteTemplate}
@@ -322,13 +331,13 @@ export default function SettingsModal({
             </div>
 
             {activeCategory === "data" && (
-              <SettingsDataPanel settings={settings} report={integrityReport} operationStatus={dataOperation} onBackup={() => runDataOperation("백업 작업 중…", handleBackup)} onRestore={() => runDataOperation("복원 작업 중…", handleRestore)} onIntegrity={() => runDataOperation("무결성 검사 중…", runIntegrity)} onCleanup={() => runDataOperation("미사용 이미지 정리 중…", handleCleanupOrphans)} onAutoBackupChange={(enabled) => void patchSettings({ autoBackup: { ...settings.autoBackup, enabled } })} />
+              <SettingsDataPanel settings={settings} report={integrityReport} operationStatus={dataOperation} onBackup={() => runDataOperation("백업 작업 중…", handleBackup)} onRestore={() => runDataOperation("복원 작업 중…", handleRestore)} onIntegrity={() => runDataOperation("무결성 검사 중…", runIntegrity)} onCleanup={() => runDataOperation("미사용 이미지 정리 중…", handleCleanupOrphans)} onAutoBackupChange={(enabled) => void savePreference(() => patchSettings({ autoBackup: { ...settings.autoBackup, enabled } }))} />
             )}
 
             {activeCategory === "advanced" && (
               <>
               <SettingsAdvancedPanel />
-              <SettingsUpdatesPanel state={updateState} onCheck={() => void onCheckForUpdate()} onInstall={() => void onInstallUpdate()} onRestart={() => void onRestartAfterUpdate()} onOpenRelease={onOpenReleasePage} preferences={settings.updatePreferences} onPatch={(patch) => void onPatchUpdatePreferences(patch)} />
+              <SettingsUpdatesPanel state={updateState} onCheck={() => void onCheckForUpdate()} onInstall={() => void onInstallUpdate()} onRestart={() => void onRestartAfterUpdate()} onOpenRelease={onOpenReleasePage} preferences={settings.updatePreferences} onPatch={(patch) => void savePreference(() => onPatchUpdatePreferences(patch))} />
               {onReplayOnboarding && <section className="settings-panel-section"><h3>도움말</h3><p className="form-hint">핵심 화면과 가져오기 흐름을 다시 안내합니다.</p><Button onClick={onReplayOnboarding}>시작 안내 다시 보기</Button></section>}
               </>
             )}

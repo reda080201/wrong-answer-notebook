@@ -24,6 +24,16 @@ CREATE TABLE IF NOT EXISTS question_catalog_facts (
     question_id INTEGER PRIMARY KEY,
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS question_catalog_aggregates (
+    name TEXT PRIMARY KEY,
+    data TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS question_catalog_aggregates_add AFTER INSERT ON question_catalog_rows BEGIN
+    DELETE FROM question_catalog_aggregates;
+END;
+CREATE TRIGGER IF NOT EXISTS question_catalog_aggregates_remove AFTER DELETE ON question_catalog_rows BEGIN
+    DELETE FROM question_catalog_aggregates;
+END;
 CREATE VIRTUAL TABLE IF NOT EXISTS question_catalog_fts USING fts5(
     title, body, subject, unit, source, tag, metadata, initials,
     content='question_catalog_rows', content_rowid='id', tokenize='trigram'

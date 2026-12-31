@@ -126,10 +126,12 @@ describe("useGptSolutionRoundtripDrafts", () => {
     const { result } = renderHook(() => useGptSolutionRoundtripDrafts());
     await waitFor(() => expect(result.current.ready).toBe(true));
 
-    const mutation = result.current.upsertDraft(draft);
-    const reload = result.current.reload();
-    finishSave();
-    await act(async () => { await Promise.all([mutation, reload]); });
+    await act(async () => {
+      const mutation = result.current.upsertDraft(draft);
+      const reload = result.current.reload();
+      finishSave();
+      await Promise.all([mutation, reload]);
+    });
 
     expect(saveGptSolutionRoundtripDrafts).toHaveBeenCalledWith([draft]);
     expect(result.current.getDraft(anotherDraft.id)).toEqual(anotherDraft);

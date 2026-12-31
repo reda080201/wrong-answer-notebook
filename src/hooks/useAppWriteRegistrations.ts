@@ -1,4 +1,4 @@
-import { flushAiStudyWrites, setAiStudyMaintenanceBlocked } from "../features/study-ai/storage";
+import { flushRegisteredAiStudyWrites, setAiStudyMaintenanceBlocked } from "../features/study-ai/writeMaintenance";
 import { useCallback, useRef } from "react";
 
 export type TransientWriteRegistration = {
@@ -18,7 +18,7 @@ export function useAppWriteRegistrations() {
     questionBankPreferenceRef.current = registration;
   }, []);
   const flushTransientWrites = useCallback(async () => {
-    await flushAiStudyWrites();
+    await flushRegisteredAiStudyWrites();
     await workspaceDraftRef.current?.flush();
     await questionBankPreferenceRef.current?.flush();
   }, []);
