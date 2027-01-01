@@ -1,3 +1,5 @@
+import { AssessmentRecovery } from "./AssessmentRecovery";
+import type { EntryPatch } from "../../../hooks/useEntries";
 import { saveRecentStudyPosition, type RecentStudyPosition } from "../../../utils/recentStudyPosition";
 import { entryQuestionNavigation } from "../hooks/entryQuestionNavigation";
 import type { PersistQuestionRenderInput, UpdateQuestionRenderInput } from "../hooks/useQuestionRenderPersistence";
@@ -127,6 +129,8 @@ interface EntryDetailProps {
   onQuestionTextChange?: (entry: WrongAnswerEntry, text: string) => Promise<void>;
   onStructuredQuestionsChange?: (entry: WrongAnswerEntry, questions: NonNullable<WrongAnswerEntry["structuredQuestions"]>) => Promise<void>;
   onTitleChange?: (entry: WrongAnswerEntry, title: string) => Promise<void>;
+  onSaveAssessmentRecovery?: (patch: EntryPatch) => Promise<void>;
+  onExamRegraded?: () => void;
   onQuestionMetaChange?: (
     entry: WrongAnswerEntry,
     questionMeta: QuestionMeta[] | ((current: QuestionMeta[]) => QuestionMeta[]),
@@ -221,6 +225,8 @@ export default function EntryDetail({
   onQuestionTextChange,
   onStructuredQuestionsChange,
   onTitleChange,
+  onSaveAssessmentRecovery,
+  onExamRegraded,
   onQuestionMetaChange,
   initialQuestionTarget,
   onInitialQuestionTargetConsumed,
@@ -1166,6 +1172,8 @@ export default function EntryDetail({
         </>
         )}
       </div>
+      {!hideAnswers && !!entry.assessmentAlternatives?.length && onSaveAssessmentRecovery && onExamRegraded &&
+        <AssessmentRecovery key={entry.id} entry={entry} save={onSaveAssessmentRecovery} onRegraded={onExamRegraded} />}
       {!isConcept && !isLecture && <Tabs<DetailViewMode>
         items={[{ id: "paper", label: "문제지" }, { id: "solution", label: "해설지" }, { id: "learning", label: "특강" }, { id: "analysis", label: "분석" }]}
         value={detailViewMode}

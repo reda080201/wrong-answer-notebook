@@ -246,7 +246,7 @@
   .question-theater-dock__secondary { justify-content: space-between; }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 640px) {
   .question-theater-dock__primary { gap: 4px; }
   .question-theater-dock__primary > button { padding-inline: 8px; }
   .question-theater-dock__secondary > .question-theater-position { display: none; }

@@ -72,8 +72,8 @@ export default function VisualPaperImportPanel({
         <div>
           <h3>PDF / 이미지 시험지 가져오기</h3>
           <p>
-            원본 페이지를 보존하고 분석 결과를 검토한 뒤 저장합니다. GPT 사전 평가는 페이지를 나누어 진행하며,
-            기존 원본 관측은 최대 12페이지를 지원합니다.
+            원본을 보존하고 문제를 최대 3쪽씩 읽습니다. PDF 문자층과 수식에 차이가 있으면 검토 항목으로 표시합니다.
+            큰 사진은 분석용 사본만 줄입니다.
           </p>
         </div>
       </div>
@@ -110,8 +110,8 @@ export default function VisualPaperImportPanel({
           </label>
           <p className="form-hint">
             {visualAssessmentEnabled
-              ? "공식 OpenAI GPT가 문제를 풀고 난이도·중요도를 평가합니다."
-              : "설정한 AI 제공자가 문항을 관측합니다. 사전 풀이·평가는 수행하지 않습니다."}
+                ? "문항마다 풀이·평가와 답안 대조 요청이 추가됩니다. 전사만 필요하면 이 옵션을 끄세요."
+                : "문제와 선지만 전사합니다. 별도 정답지와 해설은 보내지 않으며 풀이·평가는 생략합니다."}
           </p>
           <p>각 파일에 문제와 답안 중 어떤 내용이 있는지 선택하세요.</p>
           {pendingVisualFiles.map((file, index) => (
@@ -136,14 +136,14 @@ export default function VisualPaperImportPanel({
               원본과 역할로 재개할 수 있습니다. 앱을 다시 시작하거나 평가 기록을 수정하면 실행 증거를 재사용하지
               않아 풀이·평가 API가 다시 호출될 수 있습니다.
             </p>
-            <button
+            <Button
               type="button"
-              className="btn-link"
+              size="compact"
               disabled={aiGenerating}
               onClick={() => setDiscardAssessmentOpen(true)}
             >
               이전 평가 초안 관리
-            </button>
+            </Button>
           </details>
           <Dialog
             open={discardAssessmentOpen}
@@ -178,7 +178,6 @@ export default function VisualPaperImportPanel({
             {hasDraft && (
               <Button
                 type="button"
-                variant="primary"
                 disabled={
                   aiGenerating ||
                   saving ||
@@ -224,7 +223,8 @@ export default function VisualPaperImportPanel({
         initialFiles={visualResult?.originalFiles ?? failedVision?.files}
         expectedSources={visualResult?.visionJob?.sourceFiles}
         initialDraftText={visualResult?.visionJob?.draftAnalysisText}
-        disabled={saving || aiGenerating}
+        disabled={saving || aiGenerating || cleanupPending}
+        onUseOriginal={!hasDraft && !visualResult ? (text, files) => void analyzeVisualPaper(files, text) : undefined}
         onDraftChange={updateVisionDraft}
       />
       {visualResult && (

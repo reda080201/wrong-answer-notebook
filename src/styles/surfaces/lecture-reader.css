@@ -17,7 +17,7 @@
 }
 
 .lecture-layout-toggle button.active {
-  background: var(--primary, #2563eb);
+  background: var(--accent-primary);
   color: white;
 }
 

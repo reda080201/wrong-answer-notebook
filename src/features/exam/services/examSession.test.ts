@@ -1,3 +1,4 @@
+import { applyExamCorrections, previewExamCorrections } from "./examCorrections";
 import { describe, expect, it } from "vitest";
 import type { GeneratedExam, WrongAnswerEntry } from "../../../types";
 import { createExamSession, publicExamQuestion, resolveEntryQuestionStimuli, updateExamResponse } from "./examSession";
@@ -269,4 +270,23 @@ describe("generated exam original page defaults", () => {
     expect(session.sourcePageQuestionMap).toEqual({ "q1.png": ["1"], "q2.png": ["2"] });
     expect(session.selectedSourcePageImages).toEqual(["q1.png", "q2.png"]);
   });
+});
+
+it("regrades only a selected submitted record whose original question matches", () => {
+  const session = updateExamResponse(createExamSession(entry), {
+    questionNumber: "1", response: "①", scratchNote: "", markedForReview: false, updatedAt: "",
+  });
+  const submittedAt = "2026-12-30T05:00:00.000Z";
+  const submitted = { ...session, status: "submitted" as const, submittedAt, score: scoreExamSession(session) };
+  const other = { ...submitted, id: "other", entryId: "unrelated" };
+  const changed = { ...submitted, id: "changed", questions: submitted.questions.map(question => ({ ...question, question: "새 문제" })) };
+  const updated = { ...entry, answerKey: entry.answerKey?.map(answer => ({ ...answer, answer: "①" })) };
+  const proposals = previewExamCorrections(updated, "1", [submitted, other, changed, session], []);
+  expect(proposals).toHaveLength(1);
+  expect(proposals[0].before.correctCount).toBe(0);
+  expect(proposals[0].after.correctCount).toBe(1);
+  const corrected = applyExamCorrections(submitted, [proposals[0].correction]);
+  expect(corrected).toMatchObject({ submittedAt, responses: submitted.responses, score: { correctCount: 1 } });
+  expect(submitted.score.correctCount).toBe(0);
+  expect(applyExamCorrections({ ...submitted, updatedAt: "other-version" }, [proposals[0].correction]).score?.correctCount).toBe(0);
 });

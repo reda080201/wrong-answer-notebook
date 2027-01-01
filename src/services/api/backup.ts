@@ -1,3 +1,5 @@
+import { EXAM_CORRECTIONS_STORAGE_KEY, isExamCorrections } from "./examCorrections";
+import type { ExamCorrection } from "../../features/exam/services/examCorrections";
 import { collectOriginalDocuments, decodeOriginal, encodeOriginal, readOriginal, storeOriginal, verifyOriginal } from "../originalDocuments";
 import { AI_STUDY_STORAGE_KEY, AI_BACKUP_PREFERENCE_KEY, isAiStudyStore, type AiStudyStore } from "../../features/study-ai/model";
 import { pickBrowserFiles } from "./browserFilePicker";
@@ -50,6 +52,7 @@ export interface BrowserBackupPayloadV1 extends BrowserBackupPayloadBase {
 export interface BrowserBackupPayloadV2 extends BrowserBackupPayloadBase {
   meta: BrowserBackupMeta<2>;
   examSessions: ExamSession[];
+  examCorrections?: ExamCorrection[];
   generatedExams: GeneratedExam[];
   libraryFolders: LibraryFolder[];
   gptSolutionDrafts: GptSolutionRoundtripDraft[];
@@ -104,6 +107,7 @@ async function readBrowserBackupSnapshot(
     entries,
     settings: storedSettings === null ? fallbackSettings : normalizeSettings(storedSettings as AppSettings),
     browserImages,
+    examCorrections: readBrowserValue(EXAM_CORRECTIONS_STORAGE_KEY, isExamCorrections, "재채점 기록", []),
     examSessions: readBrowserArray<ExamSession>(EXAM_SESSIONS_STORAGE_KEY, "모의고사 세션"),
     generatedExams: readBrowserArray<GeneratedExam>(GENERATED_EXAMS_STORAGE_KEY, "생성 모의고사"),
     libraryFolders: readBrowserValue(LIBRARY_FOLDERS_STORAGE_KEY, isLibraryFolderArray, "폴더 목록", []),
@@ -221,6 +225,7 @@ function isBrowserBackupPayload(value: unknown): value is BackupPayload {
   if (!common || payload.meta.version === 1) return common;
   const v2 = payload as Partial<BrowserBackupPayloadV2>;
   return isExamSessionArray(v2.examSessions)
+    && (v2.examCorrections === undefined || isExamCorrections(v2.examCorrections))
     && isGeneratedExamArray(v2.generatedExams)
     && isLibraryFolderArray(v2.libraryFolders)
     && isGptSolutionRoundtripDraftArray(v2.gptSolutionDrafts)
@@ -293,6 +298,7 @@ export async function applyBrowserBackupAtomically(payload: BackupPayload): Prom
   if (v2Payload) {
     if (v2Payload.aiStudy) managedKeys.add(AI_STUDY_STORAGE_KEY);
     managedKeys.add(EXAM_SESSIONS_STORAGE_KEY);
+    managedKeys.add(EXAM_CORRECTIONS_STORAGE_KEY);
     managedKeys.add(GENERATED_EXAMS_STORAGE_KEY);
     managedKeys.add(LIBRARY_FOLDERS_STORAGE_KEY);
     managedKeys.add(GPT_SOLUTION_ROUNDTRIP_DRAFTS_STORAGE_KEY);
@@ -313,6 +319,7 @@ export async function applyBrowserBackupAtomically(payload: BackupPayload): Prom
     if (v2Payload) {
       if (v2Payload.aiStudy) writeStorageJson(localStorage, AI_STUDY_STORAGE_KEY, v2Payload.aiStudy);
       writeStorageJson(localStorage, EXAM_SESSIONS_STORAGE_KEY, v2Payload.examSessions);
+      writeStorageJson(localStorage, EXAM_CORRECTIONS_STORAGE_KEY, v2Payload.examCorrections ?? []);
       writeStorageJson(localStorage, GENERATED_EXAMS_STORAGE_KEY, v2Payload.generatedExams);
       writeStorageJson(localStorage, LIBRARY_FOLDERS_STORAGE_KEY, v2Payload.libraryFolders);
       writeStorageJson(localStorage, GPT_SOLUTION_ROUNDTRIP_DRAFTS_STORAGE_KEY, v2Payload.gptSolutionDrafts);

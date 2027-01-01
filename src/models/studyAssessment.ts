@@ -17,7 +17,7 @@ export interface AssessmentEvidence {
   sourceHashes: string[]; completedAt: string; independent: boolean;
 }
 export interface AnswerProvenance {
-  kind: "gpt_estimate" | "source" | "conflict" | "user_confirmed";
+  kind: "gpt_estimate" | "source" | "conflict" | "unverified_import" | "user_confirmed";
   proposedAnswer: string | null;
   independent: boolean;
   confirmedAt?: string;

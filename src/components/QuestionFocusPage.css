@@ -1,5 +1,5 @@
 .question-focus-reader { width: 100%; min-width: 0; color: var(--text, #171717); touch-action: pan-y; }
-.question-focus-reader:focus-visible { outline: 2px solid var(--focus, #2563eb); outline-offset: 3px; }
+.question-focus-reader:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 3px; }
 .question-focus-spread-list { display: grid; gap: 18px; }
 .question-focus-spread { position: relative; min-height: min(760px, 72vh); padding: 38px 44px 54px; background: var(--surface, #fff); border: 1px solid var(--border, #d8d8d8); border-radius: 2px; }
 .question-focus-spread[hidden] { display: none; }

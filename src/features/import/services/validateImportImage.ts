@@ -84,8 +84,8 @@ function assertDecodedSize(width: number, height: number, filename: string): voi
   }
 }
 
-/** Check dimensions before invoking a platform decoder, then verify full decoding. */
-export async function validateImportImage(file: File): Promise<void> {
+/** Check dimensions before invoking the platform decoder. The caller owns the returned bitmap. */
+export async function decodeImportImage(file: File): Promise<ImageBitmap> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const png = bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((byte, index) => bytes[index] === byte);
   const jpeg = bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
@@ -105,7 +105,15 @@ export async function validateImportImage(file: File): Promise<void> {
     try {
       assertDecodedSize(bitmap.width, bitmap.height, file.name);
       if (bitmap.width !== expectedWidth || bitmap.height !== expectedHeight) throw new Error("이미지 크기 정보가 내용과 일치하지 않습니다.");
+      return bitmap;
+    } catch (error) {
+      bitmap.close();
+      throw error;
     }
-    finally { bitmap.close(); }
   } catch (cause) { throw new Error(`이미지를 디코딩할 수 없습니다: ${file.name}`, { cause }); }
+}
+
+export async function validateImportImage(file: File): Promise<void> {
+  const bitmap = await decodeImportImage(file);
+  bitmap.close();
 }

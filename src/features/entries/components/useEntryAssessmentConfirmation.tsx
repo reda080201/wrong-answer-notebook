@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { SheetAnswerItem, WrongAnswerEntry } from "../../../types";
 import { Button } from "../../../shared/ui/Button";
 import MathText from "../../../components/MathText";
-import { confirmAssessmentAnswer } from "../../../utils/studyAssessment";
+import { confirmAssessmentAnswer, needsAssessmentConfirmation } from "../../../utils/studyAssessment";
 import { normalizeQuestionNumber } from "../../../utils/questionMeta";
 import AssessmentCard from "../../import/vision/AssessmentCard";
 
@@ -38,7 +38,7 @@ export function useEntryAssessmentConfirmation({
       assessmentMetas.length === 1 && assessmentMetas[0].studyAssessment ? (
         <AssessmentCard key={`assessment-${item.id}`} meta={assessmentMetas[0]} answer={item} />
       ) : null;
-    if (provenance?.kind !== "gpt_estimate" && provenance?.kind !== "conflict") return assessment;
+    if (!provenance || !needsAssessmentConfirmation(item)) return assessment;
     const normalized = normalizeQuestionNumber(item.questionNumber);
     const matchingAnswers = (entry.answerKey ?? []).filter(
       (answer) => normalizeQuestionNumber(answer.questionNumber) === normalized,
@@ -55,6 +55,7 @@ export function useEntryAssessmentConfirmation({
       <>
         {assessment}
         <div className="assessment-answer-confirmation">
+          {!assessment && item.sourceNote && <p>{item.sourceNote}</p>}
           <p>
             AI 예상 답: <MathText text={provenance.proposedAnswer?.trim() || "제안 없음"} />
           </p>

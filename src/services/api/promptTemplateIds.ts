@@ -1,4 +1,5 @@
 export const builtInPromptIds = {
+  photoTranscript: "builtin-photo-transcription-v10",
   sheetPng: "builtin-sheet-png-package",
   sheetAnswer: "builtin-sheet-answer-json",
   importantNotes: "builtin-important-notes",

@@ -3,7 +3,11 @@ import { Button } from "../shared/ui/Button";
 import { archiveOriginalFile } from "../services/originalDocuments";
 import { normalizeQuestionPresentationSegments } from "../utils/questionPresentation";
 import { resolvePageRoles, type PageRoleReviewer } from "../features/import/vision/pageRoles";
-import { mergeVisionObservations, observeVisionInBatches, parseVisionObservation } from "../features/import/vision/observationBatches";
+import { auditObservationCoverage, observeVisionInBatches } from "../features/import/vision/observationBatches";
+import { checkPdfEvidence } from "../features/import/vision/pdfEvidence";
+import { pendingVisionNumbers } from "../features/import/vision/visionNumbers";
+import { withRequestImages } from "../features/import/vision/requestImages";
+import { readVisionPages } from "../features/import/vision/visionPages";
 import { sourceHashes, readAssessmentCheckpoint, writeAssessmentCheckpoint } from "../features/import/vision/assessmentCheckpoint";
 import { requestVisionAssessment } from "../services/api/ai";
 import { runPrepackageAssessment, type SourceRole } from "../features/import/vision/assessmentFlow";
@@ -436,14 +440,7 @@ export default function AppModals({
     const throwIfAborted = () => { if (signal.aborted) throw new DOMException("시험지 분석을 취소했습니다.", "AbortError"); };
     throwIfAborted();
     const originals = Array.isArray(file) ? file : [file];
-    if (!originals.length || originals.length > 100 || originals.reduce((n, original) => n + original.size, 0) > 100 * 1024 * 1024) throw new Error("원본 합계 100MiB 이하, 1~100개 파일을 선택하세요.");
-    const sourcePages: Array<{ sourceKey: string; name: string; pages: File[] }> = [];
-    for (let index = 0; index < originals.length; index++) {
-      const pages = await rasterizeVisualImportFile(originals[index], { signal, onProgress });
-      sourcePages.push({ sourceKey: `upload-${index + 1}`, name: originals[index].name, pages: pages.map((page, ordinal) => new File([page], `source-${index + 1}-page-${ordinal + 1}.${page.name.split(".").at(-1)}`, { type: page.type })) });
-    }
-    const pageFiles = sourcePages.flatMap(source => source.pages);
-    if (!assessmentEnabled && pageFiles.length > 12) throw new Error("기존 원본 관측은 한 번에 12페이지까지입니다. GPT 사전 평가 또는 외부 JSON 경로를 사용하세요.");
+    const { sourcePages, textEvidence, pageFiles } = await readVisionPages(originals, signal, onProgress);
     throwIfAborted();
     onProgress({ phase: "stage", current: 0, indeterminate: true });
     const staged = await stageImportAssetFiles(pageFiles);
@@ -474,13 +471,28 @@ export default function AppModals({
       throwIfAborted();
       const pageRoles = resolvePageRoles(sourcePages, sourcePages.map(source => roleBySource.get(source.sourceKey)!), selections);
       const pageRole = (ref: {sourceKey:string;page:number}) => pageRoles.find(row => row.sourceKey === ref.sourceKey && row.page === ref.page)?.role;
-      const names = (refs: Array<{ sourceKey: string; page: number }>) => [...new Set(refs.map(ref => {
+      const referencedPages = (refs: Array<{ sourceKey: string; page: number }>) => [...new Set(refs.map(ref => {
         const file = sourcePages.find(source => source.sourceKey === ref.sourceKey)?.pages[ref.page - 1];
         if (!file) throw new Error("분석 페이지 연결을 확인하지 못했습니다.");
-        return staged.sourceToStaged[file.name];
+        return file;
       }))];
       const problemRefs = pageRoles.filter(row => row.role === "problem" || row.role === "mixed").map(({sourceKey,page}) => ({sourceKey,page}));
       if (!problemRefs.length) throw new Error("문제 자료를 한 개 이상 선택하세요.");
+      const observationOptions = {
+        sources: observationSources, refs: problemRefs, signal,
+        checkEvidence: (part: ReturnType<typeof parseVisionAnalysis>, refs: typeof problemRefs) => checkPdfEvidence(part, refs, textEvidence),
+        request: (refs: typeof problemRefs, batchPrompt: string) => withRequestImages(referencedPages(refs), staged, signal, async (images, sessionId) => {
+          const instructions = prompt + "\n" + batchPrompt;
+          const input = "문항을 관측하세요. 인쇄 원문만 전사하고 풀이와 정답은 제외하세요. 페이지 순서대로 모든 문항과 이어진 부분을 확인하세요.";
+          const raw = assessmentEnabled
+            ? (await requestVisionAssessment(instructions, input, images, sessionId, signal)).text
+            : await generateImportWithAi(instructions, input, images, signal, sessionId);
+          // Keep the first response editable even if parsing fails before the first checkpoint.
+          retainedAnalysis ??= raw;
+          return raw;
+        }),
+      };
+      const showReadingProgress = (count: number) => onProgress({ phase: "analyze", current: Math.min(count * 3, problemRefs.length), total: problemRefs.length, stageLabel: "원본 읽는 중" });
       if (assessmentEnabled) {
       const hashes = [...await sourceHashes(originals), JSON.stringify(pageRoles)];
       const checkpoint = readAssessmentCheckpoint(hashes, originals.length);
@@ -489,14 +501,25 @@ export default function AppModals({
         stages: [],
       };
       const observed = checkpoint && checkpoint.observationComplete !== false ? checkpoint.analysis : await observeVisionInBatches({
-        sources: observationSources, refs: problemRefs, previous: checkpoint?.observationParts, signal,
-        request: async (refs,batchPrompt) => (await requestVisionAssessment(prompt + "\n" + batchPrompt, "문항을 관측하세요. 정답 추출과 풀이는 아직 하지 마세요. 인쇄 원문만 questionText에 넣고 학생 필기는 question.rejectedNotes에 분리하세요. entry.importantNotes에는 인쇄된 전체 공통 주의사항만 기록하세요.", names(refs), staged.sessionId, signal)).text,
-        checkpoint: async (parts,partial,completed) => { retainedAnalysis = JSON.stringify(partial); writeAssessmentCheckpoint({ version: 1, sourceHashes: hashes, analysis: partial, evidence: initialEvidence, cache: {}, observationParts: parts, observationComplete: completed }); onProgress({ phase: "analyze", current: Math.min(parts.length * 3, problemRefs.length), total: problemRefs.length, stageLabel: "원본 읽는 중" }); },
+        ...observationOptions, previous: checkpoint?.observationParts,
+        checkpoint: async (parts,partial,completed) => { retainedAnalysis = JSON.stringify(partial); writeAssessmentCheckpoint({ version: 1, sourceHashes: hashes, analysis: partial, evidence: initialEvidence, cache: {}, observationParts: parts, observationComplete: completed }); showReadingProgress(parts.length); },
       });
+      if (checkpoint && checkpoint.observationComplete !== false) {
+        auditObservationCoverage(observed, problemRefs);
+        checkPdfEvidence(observed, problemRefs, textEvidence);
+      }
       writeAssessmentCheckpoint({ version: 1, sourceHashes: hashes, analysis: observed, evidence: initialEvidence, cache: checkpoint?.cache ?? {}, observationComplete: true });
+      if (pendingVisionNumbers(observed).length) {
+        retainedAnalysis = JSON.stringify(observed);
+        throw new Error("번호 미확인·중복 문항이 있어 풀이 전에 멈췄습니다. 아래 원본 연결에서 번호를 수정한 뒤 미리보기를 여세요.");
+      }
       const answerRefs = pageRoles.filter(row => row.role === "answer" || row.role === "mixed").map(({sourceKey,page}) => ({sourceKey,page}));
       const stageLabels = { vision_observed: "원본 읽기 완료", solution_attempted: "GPT 풀이 중", scores_assessed: "난이도·중요도 평가 중", answer_compared: "정답지 대조 중", prepackage_validated: "파일 생성 가능" };
-      const assessed = await runPrepackageAssessment(observed, (stagePrompt,input,refs,stage) => { if (stage !== "answer_compared" && refs.some(ref => pageRole(ref) !== "problem" && pageRole(ref) !== "mixed")) throw new Error("풀이에 답안 페이지를 전달할 수 없습니다. 문항 출처를 검토하세요."); return requestVisionAssessment(stagePrompt,input,names(refs),staged.sessionId,signal); }, {
+      const assessed = await runPrepackageAssessment(observed, (stagePrompt,input,refs,stage) => {
+        if (stage !== "answer_compared" && refs.some(ref => pageRole(ref) !== "problem" && pageRole(ref) !== "mixed")) throw new Error("풀이에 답안 페이지를 전달할 수 없습니다. 문항 출처를 검토하세요.");
+        return withRequestImages(referencedPages(refs), staged, signal,
+          (images, sessionId) => requestVisionAssessment(stagePrompt,input,images,sessionId,signal));
+      }, {
         cache: checkpoint?.cache,
         checkpoint: async (analysis,evidence,cache) => { writeAssessmentCheckpoint({ version: 1, sourceHashes: hashes, analysis, evidence, cache, observationComplete: true }); },
         answerRefs, independent: initialEvidence.independent, signal,
@@ -505,14 +528,14 @@ export default function AppModals({
       visionAnalysisText = JSON.stringify(assessed.analysis);
       assessmentEvidence = assessed.evidence;
       } else {
-        const text = await generateImportWithAi(
-          `${prompt}\n첨부한 물리 페이지 대응: ${JSON.stringify(problemRefs)}`,
-          "원본 관측 JSON을 반환하세요.",
-          names(problemRefs), signal, staged.sessionId,
-        );
-        throwIfAborted();
-        retainedAnalysis = text;
-        visionAnalysisText = JSON.stringify(mergeVisionObservations([parseVisionObservation(text, problemRefs)], observationSources));
+        const observed = await observeVisionInBatches({
+          ...observationOptions,
+          checkpoint: async (parts, partial) => {
+            retainedAnalysis = JSON.stringify(partial);
+            showReadingProgress(parts.length);
+          },
+        });
+        visionAnalysisText = JSON.stringify(observed);
       }
       retainedAnalysis = visionAnalysisText;
       const analysis = parseVisionAnalysis(visionAnalysisText);

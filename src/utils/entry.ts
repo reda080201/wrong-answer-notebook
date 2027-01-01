@@ -29,7 +29,7 @@ import type {
   WrongAnswerEntry,
 } from "../types";
 import { normalizeMistakeAnalysis } from "./mistakeAnalysis";
-import { normalizeImportAudit, normalizeRejectedNotes, scrubRejectedNotesFromStructuredQuestions } from "./importAudit";
+import { normalizeImportAudit, resolveRejectedNotes, scrubRejectedNotesFromStructuredQuestions } from "./importAudit";
 import { isValidNormalizedCrop } from "./normalizedCrop";
 import { normalizeQuestionMeta, normalizeQuestionNumber } from "./questionMeta";
 import { isMultipleChoiceQuestion, normalizeStructuredQuestionType } from "./structuredQuestionType";
@@ -967,9 +967,10 @@ export function normalizeEntry(raw: WrongAnswerEntry): WrongAnswerEntry {
     (entryKind === "problem_sheet" ? maxAnswerDifficultyScore(answerKey) : undefined);
   const figures = normalizeFigures(rest.figures);
   const storedStructured = normalizeStoredStructuredQuestions(rest.structuredQuestions);
+  const { rejectedNotes, rejectedNotesMode, scrubNotes } = resolveRejectedNotes(rest);
   const scrubbedStructuredQuestions = scrubRejectedNotesFromStructuredQuestions(
     storedStructured.questions,
-    normalizeRejectedNotes(rest.rejectedNotes),
+    scrubNotes,
   );
   const invalidCropNumbers = new Set(
     (Array.isArray(rest.questionSourceCrops) ? rest.questionSourceCrops : [])
@@ -1040,7 +1041,8 @@ export function normalizeEntry(raw: WrongAnswerEntry): WrongAnswerEntry {
     importAudit: rest.importAudit
       ? normalizeImportAudit(rest.importAudit, { question, answerKey, figures, structuredQuestions })
       : undefined,
-    rejectedNotes: normalizeRejectedNotes(rest.rejectedNotes),
+    rejectedNotes,
+    rejectedNotesMode,
     mistakeAnalysis: normalizeMistakeAnalysis(rest.mistakeAnalysis),
     review,
     checklist: entryKind === "concept" || entryKind === "lecture" ? normalizeChecklist(rest.checklist) : rest.checklist ?? [],

@@ -7,7 +7,7 @@ import { parseQuestionText, type QuestionBlock } from "../../../utils/textLayout
 import { normalizeQuestionNumber } from "../../../utils/questionNumber";
 import {
   normalizeImportAudit,
-  normalizeRejectedNotes,
+  resolveRejectedNotes,
   removeRejectedNotes,
   scrubRejectedNotesFromContentSegmentMap,
   scrubRejectedNotesFromAnswers,
@@ -16,19 +16,19 @@ import {
 
 /** Builds the single persisted snapshot used by direct and reviewed saves. */
 export function canonicalizeImportDraftForSave(data: Partial<EntryFormData>): Partial<EntryFormData> {
-  const rejectedNotes = normalizeRejectedNotes(data.rejectedNotes);
+  const { rejectedNotes, rejectedNotesMode, scrubNotes } = resolveRejectedNotes(data);
   const structuredQuestions = scrubRejectedNotesFromStructuredQuestions(
     data.structuredQuestions,
-    rejectedNotes,
+    scrubNotes,
   );
-  const preservedQuestion = removeRejectedNotes(data.question ?? "", rejectedNotes);
+  const preservedQuestion = removeRejectedNotes(data.question ?? "", scrubNotes);
   const question = structuredQuestions?.length
     ? preservedQuestion.trim() ? preservedQuestion : renderStructuredQuestionsCompatibilityText(structuredQuestions)
     : cleanQuestionText(preservedQuestion);
-  const answerKey = scrubRejectedNotesFromAnswers(data.answerKey ?? [], rejectedNotes);
+  const answerKey = scrubRejectedNotesFromAnswers(data.answerKey ?? [], scrubNotes);
   const questionContentSegments = scrubRejectedNotesFromContentSegmentMap(
     data.questionContentSegments,
-    rejectedNotes,
+    scrubNotes,
   );
   return {
     ...data,
@@ -37,9 +37,10 @@ export function canonicalizeImportDraftForSave(data: Partial<EntryFormData>): Pa
     questionContentSegments: structuredQuestions?.length
       ? Object.fromEntries(structuredQuestions.map((item) => [item.questionNumber, item.contentSegments]))
       : questionContentSegments,
-    memo: removeRejectedNotes(data.memo ?? "", rejectedNotes),
+    memo: removeRejectedNotes(data.memo ?? "", scrubNotes),
     answerKey,
     rejectedNotes,
+    rejectedNotesMode,
     importAudit: data.importAudit
       ? normalizeImportAudit(data.importAudit, { question, answerKey, figures: data.figures, structuredQuestions })
       : undefined,

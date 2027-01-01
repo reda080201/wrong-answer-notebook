@@ -59,7 +59,8 @@ export async function runPrepackageAssessment(analysis: VisionAnalysis, request:
   for (const entry of result.entries) for (const q of entry.questions) {
     currentQuestion++;
     const refs = [q.source, ...(q.sourceRefs ?? [])];
-    const question = { entryKey: entry.entryKey, questionKey: q.questionKey, questionNumber: q.questionNumber, questionText: q.questionText, contentSegments: q.contentSegments, choices: q.choices };
+    const question = { entryKey: entry.entryKey, questionKey: q.questionKey, questionNumber: q.questionNumber, questionText: q.questionText, contentSegments: q.contentSegments, choices: q.choices,
+      uncertainFields: q.uncertainties.filter(u => u.severity !== "info").map(u => u.field) };
     const solved = await call("solution_attempted", `Stage B. 첨부 문제와 보기·수식·그림을 바탕으로 직접 풀이를 시도하세요. 객관식 proposedAnswer는 실제 보기 기호, 주관식은 값·식·조건입니다. 수행한 검산만 기록하고 검산하지 못한 경우 명시하세요. 공식 답안 및 평가 점수는 이 단계에서 작성하지 마세요. 반환 필드: assessmentStatus(solved|partially_solved|unsolved|unreadable), solution, warnings. solution 스키마: ${JSON.stringify(rule.properties.solution)}. 읽을 수 없으면 proposedAnswer:null, 미해결 이유를 warnings에 적으세요. 학생에게 보여줄 핵심 풀이·전략·검산 요약만 작성하세요.`, question, refs);
     keys(solved, ["assessmentStatus", "solution", "warnings"]);
     options.progress("solution_attempted");
@@ -82,7 +83,7 @@ export async function runPrepackageAssessment(analysis: VisionAnalysis, request:
     a.sourceAnswer = { status: "unreadable", value: null, explanation: null };
     for (let offset = 0; offset < options.answerRefs.length; offset += 3) {
       const refs = options.answerRefs.slice(offset, offset + 3);
-      const compared = await call("answer_compared", `Stage D. 이제 첨부 답안지에서 해당 문항의 정답을 찾아 보존된 풀이 답과 대조하세요. sourceAnswer 한 필드만 반환. 스키마: ${JSON.stringify(rule.properties.sourceAnswer)}. 자료 제목·회차·문항 내용과 첨부 페이지를 대조하세요. 번호만 같은 다른 자료와 연결하지 마세요. 풀이와 점수를 다시 작성하지 마세요. 판독할 수 없거나 명확한 sourceKey/page가 없으면 status:unreadable,value:null. 답이 제공되지 않은 경우 status:not_provided,value:null. intent는 원문에 인쇄된 출제 의도만, notes는 인쇄된 문항별 메모만, choiceJudgements는 원문 선택지별 설명만 작성하세요. 없는 정보는 생략하며 AI 풀이 전략으로 출제 의도를 만들지 마세요.`, { question: { entryKey: entry.entryKey, title: entry.title, questionKey: q.questionKey, questionNumber: q.questionNumber, questionText: q.questionText, choices: q.choices }, solution: a.solution, allowedSources: refs }, refs);
+      const compared = await call("answer_compared", `Stage D. 이제 첨부 답안지에서 해당 문항의 인쇄 정답만 독립적으로 추출하세요. 문제를 풀거나 답을 유추하지 마세요. 원문 정답이 확인되면 source_only를 사용하고, 일치 여부는 앱이 결정합니다. sourceAnswer 한 필드만 반환. 스키마: ${JSON.stringify(rule.properties.sourceAnswer)}. 자료 제목·회차·문항 내용과 첨부 페이지를 대조하세요. 번호만 같은 다른 자료와 연결하지 마세요. 풀이와 점수를 다시 작성하지 마세요. 판독할 수 없거나 명확한 sourceKey/page가 없으면 status:unreadable,value:null. 답이 제공되지 않은 경우 status:not_provided,value:null. intent는 원문에 인쇄된 출제 의도만, notes는 인쇄된 문항별 메모만, choiceJudgements는 원문 선택지별 설명만 작성하세요. 없는 정보는 생략하며 AI 풀이 전략으로 출제 의도를 만들지 마세요.`, { question: { entryKey: entry.entryKey, title: entry.title, questionKey: q.questionKey, questionNumber: q.questionNumber, questionText: q.questionText, choices: q.choices }, allowedSources: refs }, refs);
       keys(compared, ["sourceAnswer"]);
       const answer = compared.sourceAnswer as StudyAssessment["sourceAnswer"];
       if (answer.sourceKey && !refs.some(ref => ref.sourceKey === answer.sourceKey && ref.page === answer.page)) {

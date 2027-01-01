@@ -5,5 +5,5 @@
 @import "./styles/problem-sheet.css";
 @import "./styles/dialog-foundation.css";
 @import "./styles/settings.css";
-@import "tailwindcss";
+@import "tailwindcss" source(".");
 @import "./styles/base.css";

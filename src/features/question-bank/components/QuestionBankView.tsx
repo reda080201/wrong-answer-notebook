@@ -48,7 +48,7 @@ export default function QuestionBankView({ entries, projectedItems, availability
   const [maintenanceBlocked, setMaintenanceBlocked] = useState(false);
   const [filterDraft, setFilterDraft] = useState<{ filters: QuestionBankFilters; sort: QuestionBankSort; viewMode?: QuestionBankViewMode } | null>(null);
   const closeFilter = () => setFilterDraft(null);
-  const [narrowViewport, setNarrowViewport] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 900px)").matches === true);
+  const [narrowViewport, setNarrowViewport] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 1100px)").matches === true);
   const preferenceTimerRef = useRef<number | null>(null);
   const pendingPreferencePatchRef = useRef<Partial<QuestionBankPreferences> | null>(null);
   const failedPreferencePatchRef = useRef<Partial<QuestionBankPreferences> | null>(null);
@@ -86,7 +86,7 @@ export default function QuestionBankView({ entries, projectedItems, availability
   }
   useEffect(() => {
     if (!window.matchMedia) return undefined;
-    const query = window.matchMedia("(max-width: 900px)");
+    const query = window.matchMedia("(max-width: 1100px)");
     const update = () => { setNarrowViewport(query.matches); setNarrowDetailId(null); };
     update();
     query.addEventListener("change", update);

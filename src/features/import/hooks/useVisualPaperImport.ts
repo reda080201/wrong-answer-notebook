@@ -154,9 +154,9 @@ export function useVisualPaperImport({
     }
   };
 
-  const analyzeVisualPaper = async (file?: File | File[]) => {
+  const analyzeVisualPaper = async (file?: File | File[], externalText?: string) => {
     if (!file || (Array.isArray(file) && !file.length)) return;
-    if (!onAnalyzeVisualFile) {
+    if (!onAnalyzeVisualFile && externalText === undefined) {
       setOperationError("PDF/이미지 분석은 데스크톱 앱과 사용 가능한 AI provider가 필요합니다.");
       return;
     }
@@ -213,7 +213,11 @@ export function useVisualPaperImport({
             },
           });
         });
-      const result = await (Array.isArray(file) && onAnalyzeVisualFiles
+      const result = externalText !== undefined
+        ? await (await import("../vision/externalVision")).importExternalVision(
+            externalText, Array.isArray(file) ? file : [file], controller.signal, reportProgress,
+          )
+        : await (Array.isArray(file) && onAnalyzeVisualFiles
         ? onAnalyzeVisualFiles(
             file,
             controller.signal,
@@ -222,7 +226,7 @@ export function useVisualPaperImport({
             visualAssessmentEnabled,
             reviewPages,
           )
-        : onAnalyzeVisualFile(
+        : onAnalyzeVisualFile!(
             Array.isArray(file) ? file[0] : file,
             controller.signal,
             reportProgress,

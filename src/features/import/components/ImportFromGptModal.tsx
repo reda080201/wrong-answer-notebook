@@ -774,6 +774,7 @@ export default function ImportFromGptModal({
               )}
               {!isSolutionMode && !isSupplementalMode && importInputMode === "file" && (
                 <ImportSourceLauncher
+                  disabled={saving || aiGenerating || commitLocked}
                   onSelectPackage={handleAllInOneFiles}
                   onSelectText={handleFile}
                   zipProgress={zipProgress}
@@ -781,8 +782,8 @@ export default function ImportFromGptModal({
                 />
               )}
               {!isSolutionMode && !isSupplementalMode && importInputMode !== "file" && <>
-                <input id="gpt-all-in-one-file" className="import-source-file-input" aria-label="올인원 가져오기" type="file" multiple accept=".zip,.json,.png,.jpg,.jpeg,.webp,application/zip,application/json,image/png,image/jpeg,image/webp" onChange={(event) => handleAllInOneFiles(event.target.files)} />
-                <input id="gpt-import-file" className="import-source-file-input" aria-label="텍스트 파일 업로드" type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" onChange={(event) => handleFile(event.target.files?.[0])} />
+                <input id="gpt-all-in-one-file" hidden disabled={saving || aiGenerating || commitLocked} aria-label="올인원 가져오기" type="file" multiple accept=".zip,.json,.png,.jpg,.jpeg,.webp,application/zip,application/json,image/png,image/jpeg,image/webp" onChange={(event) => handleAllInOneFiles(event.target.files)} />
+                <input id="gpt-import-file" hidden disabled={saving || aiGenerating || commitLocked} aria-label="텍스트 파일 업로드" type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" onChange={(event) => handleFile(event.target.files?.[0])} />
               </>}
               {helpOpen && (
                 <section className="import-inline-help" aria-label="가져오기 도움말">

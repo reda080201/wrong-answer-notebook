@@ -22,7 +22,8 @@ def job(tmp_path, analysis=None, multi=False):
     draw.text((60, 50), "1. Number line (synthetic diagram)", fill="black")
     content = png(image)
     value = copy.deepcopy(analysis or json.loads((EXAMPLES / "vision-v1.json").read_text("utf-8")))
-    value["audit"]["warnings"] = ["Locally generated synthetic number-line source, points and numeric labels. Not a real exam OCR result; source body OCR accuracy is not measured."]
+    fixture_warning = "Locally generated synthetic number-line source, points and numeric labels. Not a real exam OCR result; source body OCR accuracy is not measured."
+    value["audit"]["warnings"] = [*(value["audit"]["warnings"] if analysis else []), fixture_warning]
     sources = [{"sourceKey": "upload-1", "filename": "sources/source.png", "sha256": digest(content)}]
     assets = {"sources/source.png": content}
     if multi:

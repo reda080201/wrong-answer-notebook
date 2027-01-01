@@ -4,6 +4,8 @@
 
 [Windows 설치 파일 받기](https://github.com/reda080201/wrong-answer-notebook/releases/latest)
 
+[사진·PDF 문제 가져오기, v10 프롬프트와 선택형 한국어 OCR 사용법](tools/vision_ocr/README.md)
+
 ## 주요 기능
 
 - **오답 기록과 복습:** 문제, 내 답, 정답, 단계별 해설, 메모, 이미지를 저장합니다. 중요 표시와 난이도를 매기고 오답 원인과 복습 상태를 문항별로 기록할 수 있습니다.

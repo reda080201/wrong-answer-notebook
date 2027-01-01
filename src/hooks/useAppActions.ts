@@ -661,6 +661,7 @@ export function useAppActions({
         sheetGroup: imported.sheetGroup,
         importAudit: imported.importAudit,
         rejectedNotes: imported.rejectedNotes ?? [],
+        rejectedNotesMode: imported.rejectedNotesMode,
         mistakeAnalysis: imported.mistakeAnalysis ?? { causes: [] },
         review: imported.review,
         mastered: imported.mastered ?? false,

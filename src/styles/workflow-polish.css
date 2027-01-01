@@ -82,4 +82,8 @@
 .import-validation-more { max-height: 240px; overflow-y: auto; }
 .command-shortcuts { display: grid; gap: 10px; }
 .command-shortcuts p { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 12px; margin: 0; }
-.command-shortcuts kbd { border: 1px solid var(--border-subtle, #d0d5dd); border-radius: 4px; padding: 4px 6px; text-align: center; background: var(--surface-secondary); color: var(--ink-primary); }
+.command-shortcuts kbd { border: 1px solid var(--line-subtle); border-radius: 4px; padding: 4px 6px; text-align: center; background: var(--surface-secondary); color: var(--ink-primary); }
+
+.app-update-banner { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .65rem 1rem; background: var(--accent-soft); border-bottom: 1px solid var(--line-subtle); color: var(--accent-strong); }
+.app-update-banner span { margin-right: auto; }
+.app-update-banner button { border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; padding: .25rem .55rem; cursor: pointer; }

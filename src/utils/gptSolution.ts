@@ -271,6 +271,7 @@ export function mergeGptSolutionIntoEntry(
         : base.learningBlocks,
     importAudit: imported.importAudit ?? base.importAudit,
     rejectedNotes: imported.rejectedNotes?.length ? imported.rejectedNotes : base.rejectedNotes,
+    rejectedNotesMode: imported.rejectedNotes?.length ? imported.rejectedNotesMode : base.rejectedNotesMode,
     questionImages: base.questionImages,
     entryKind: base.entryKind,
     tags: base.tags,

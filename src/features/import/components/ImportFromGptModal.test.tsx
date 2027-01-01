@@ -156,18 +156,19 @@ describe("ImportFromGptModal", () => {
           question: "1. 삼각형의 넓이를 구하시오.",
           questionImages: ["page-1.png"],
           sourcePageImages: ["page-1.png"],
+          questionSourceCrops: [{ questionNumber: "1", page: 1, image: "region.png", sourcePageImage: "page-1.png", cropRect: { x: 0.1, y: 0.1, width: 0.8, height: 0.3 } }],
           questions: [{ questionNumber: "1", questionText: "삼각형의 넓이를 구하시오.", choices: [], conditions: [], equations: [], contentSegments: [], figureIds: [] }],
           answerKey: [],
           audit: { expectedQuestionNumbers: ["1"], detectedQuestionNumbers: ["1"], missingQuestionNumbers: [], uncertainQuestionNumbers: ["1"], handwritingExcluded: true, needsReviewCount: 1 },
         }],
       }),
-      sourcePageImages: ["staged-page-1.png"],
+      sourcePageImages: ["staged-unused.png", "staged-page-1.png"],
       assetSession: {
         id: "staged-session-1",
         mode: "tauri-staged",
         manifestVersion: 1,
         createdAt: "2026-09-16T00:00:00.000Z",
-        sourceToStaged: { "page-1.png": "staged-page-1.png" },
+        sourceToStaged: { "unused.png": "staged-unused.png", "page-1.png": "staged-page-1.png", "region.png": "staged-region.png" },
         assets: [],
       } satisfies ImportAssetSessionManifest,
     });
@@ -190,7 +191,7 @@ describe("ImportFromGptModal", () => {
     fireEvent.change(screen.getByLabelText(`${file.name} 자료 역할`), { target: { value: "problem" } });
     fireEvent.click(screen.getByRole("button", { name: "GPT 풀이·평가 시작" }));
     await waitFor(() => expect(onAnalyzeVisualFile).toHaveBeenCalledWith(file, expect.any(AbortSignal), expect.any(Function), ["problem"], true, expect.any(Function)));
-    expect(await screen.findByText(/원본 1페이지를 보존했습니다/)).toBeInTheDocument();
+    expect(await screen.findByText(/원본 2페이지를 보존했습니다/)).toBeInTheDocument();
     const save = await screen.findByTestId("import-primary-action");
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
@@ -200,6 +201,7 @@ describe("ImportFromGptModal", () => {
     expect(assets).toEqual([]);
     expect(entries[0].questionImages).toEqual(["staged-page-1.png"]);
     expect(entries[0].sourcePageImages).toEqual(["staged-page-1.png"]);
+    expect(entries[0].questionSourceCrops).toMatchObject([{ questionNumber: "1", page: 1, image: "staged-region.png", sourcePageImage: "staged-page-1.png" }]);
     expect(assetSession?.id).toBe("staged-session-1");
     expect(onClose).toHaveBeenCalledOnce();
   });

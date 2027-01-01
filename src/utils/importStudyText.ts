@@ -8,7 +8,7 @@ import { renderStructuredQuestionsCompatibilityText } from "./entryQuestions";
 import { normalizeMistakeAnalysis } from "./mistakeAnalysis";
 import {
   normalizeImportAudit,
-  normalizeRejectedNotes,
+  resolveRejectedNotes,
   removeRejectedNotes,
   scrubRejectedNotesFromAnswers,
 } from "./importAudit";
@@ -19,6 +19,7 @@ import { applyAutomaticFigurePreference } from "../features/figures/services/fig
 import { maxAnswerDifficultyScore, normalizeDifficultyScore } from "./difficulty";
 import { decodeTextFile } from "../features/import/services/decodeTextFile";
 import { normalizeImportedMathCommands } from "./legacyMathCommands";
+import { flagImportedMath } from "./importMathReview";
 import { isValidNormalizedCrop } from "./normalizedCrop";
 import { resolveImportProcessingStatus } from "./importProcessingStatus";
 import { validSolutionHotspot } from "../features/solutions/hotspotValidation";
@@ -124,6 +125,7 @@ interface ImportJsonShape {
   mistakeAnalysis?: unknown;
   audit?: unknown;
   rejectedNotes?: unknown;
+  rejectedNotesMode?: unknown;
   questionMeta?: unknown;
   questionContentSegments?: unknown;
   contentSegments?: unknown;
@@ -515,7 +517,8 @@ function parseImportedStudyTextInternal(
     const rawQuestion = getString(parsed.question) || (structuredQuestions?.length
       ? renderStructuredQuestionsCompatibilityText(structuredQuestions)
       : "");
-    const normalizedAnswers = scrubRejectedNotesFromAnswers(normalizeAnswerKey(parsed.answerKey), normalizeRejectedNotes(parsed.rejectedNotes));
+    const { rejectedNotes, rejectedNotesMode, scrubNotes } = resolveRejectedNotes(parsed);
+    const normalizedAnswers = scrubRejectedNotesFromAnswers(normalizeAnswerKey(parsed.answerKey), scrubNotes);
     const answerResult = removeRejectedAnswers(parsed.answerKey, normalizedAnswers);
     const answerOnlyKey = answerResult.answers;
     const rejectedItems = [...structuredResult.rejectedItems, ...answerResult.rejectedItems];
@@ -549,7 +552,8 @@ function parseImportedStudyTextInternal(
           ),
           questionContentSegments: undefined,
           importAudit: normalizeImportAudit({ ...(parsed.audit && typeof parsed.audit === "object" ? parsed.audit : {}), rejectedItems }, { question: "", answerKey: answerOnlyKey, figures: answerOnlyFigures }),
-          rejectedNotes: normalizeRejectedNotes(parsed.rejectedNotes),
+          rejectedNotes,
+          rejectedNotesMode,
           mistakeAnalysis: normalizeMistakeAnalysis(parsed.mistakeAnalysis),
           questionImages: normalizeTextList(parsed.questionImages),
           sourcePageImages: normalizeTextList(parsed.sourcePageImages),
@@ -569,8 +573,7 @@ function parseImportedStudyTextInternal(
       };
     }
     if (rawQuestion.trim()) {
-      const rejectedNotes = normalizeRejectedNotes(parsed.rejectedNotes);
-      const question = cleanQuestionText(removeRejectedNotes(rawQuestion, rejectedNotes));
+      const question = cleanQuestionText(removeRejectedNotes(rawQuestion, scrubNotes));
       const questionContentSegments = normalizeQuestionContentSegments(parsed.questionContentSegments ?? parsed.contentSegments)
         ?? (structuredQuestions?.length
           ? Object.fromEntries(structuredQuestions.map((item) => [item.questionNumber, item.contentSegments]))
@@ -581,9 +584,10 @@ function parseImportedStudyTextInternal(
         attachQuestionNotes(normalizeAnswerKey(parsed.answerKey), importantNotes.questionNotes),
         parsed.difficultyByQuestion,
         question,
-      ), rejectedNotes);
+      ), scrubNotes);
       const answerResult = removeRejectedAnswers(parsed.answerKey, normalizedAnswerKey);
       const answerKey = answerResult.answers;
+      flagImportedMath(parsed.questions, parsed.answerKey, structuredQuestions, answerKey);
       const concepts = normalizeTextList(parsed.concepts);
       const difficultyScore =
         normalizeDifficultyScore(parsed.difficultyScore) ??
@@ -594,11 +598,12 @@ function parseImportedStudyTextInternal(
       const memo = removeRejectedNotes(mergeMemoAndImportantNotes(getString(parsed.memo), [
         ...importantNotes.globalNotes,
         ...concepts.map((concept) => `연결 개념: [[${concept}]]`),
-      ]), rejectedNotes);
+      ]), scrubNotes);
       const importAudit = normalizeImportAudit({ ...(parsed.audit && typeof parsed.audit === "object" ? parsed.audit : {}), rejectedItems: answerResult.rejectedItems.length || structuredResult.rejectedItems.length ? [...structuredResult.rejectedItems, ...answerResult.rejectedItems] : undefined }, {
         question: questionWithConceptLinks,
         answerKey,
         figures,
+        structuredQuestions,
       });
       return {
         detectedFormat: "json",
@@ -621,6 +626,7 @@ function parseImportedStudyTextInternal(
           questionContentSegments,
           importAudit,
           rejectedNotes,
+          rejectedNotesMode,
           mistakeAnalysis: normalizeMistakeAnalysis(parsed.mistakeAnalysis),
           questionImages: normalizeTextList(parsed.questionImages),
           sourcePageImages: normalizeTextList(parsed.sourcePageImages),

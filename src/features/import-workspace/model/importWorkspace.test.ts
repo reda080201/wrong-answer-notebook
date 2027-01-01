@@ -1,8 +1,10 @@
+import { resolveAssessmentConflict } from "../services/resolveAssessmentConflict";
 import { describe, expect, it } from "vitest";
 import {
   draftContentSegments,
   questionDraftToEntryData,
   type ImportDraftGroup,
+  type ImportWorkspace,
   type ImportQuestionDraft,
   updateDraftContentSegment,
 } from "./importWorkspace";
@@ -266,4 +268,21 @@ describe("import workspace image separation", () => {
     expect(validateImportWorkspace(workspace).some((warning) => warning.severity === "error" && warning.message.includes("여러 text segment"))).toBe(true);
     expect(() => questionDraftToEntryData(workspace.groups[0])).toThrow("여러 text segment");
   });
+});
+
+it("requires an explicit choice and saves only the active assessment", () => {
+  const draftGroup = group();
+  const first = { questionNumber: "1", important: false, updatedAt: "", note: "first" };
+  const second = { ...first, note: "second" };
+  draftGroup.entryMetadata = { questionMeta: [first, second] };
+  const workspace: ImportWorkspace = {
+    id: "draft", createdAt: "", updatedAt: "", status: "review_required",
+    groups: [draftGroup], assets: [], sourceFiles: [], warnings: [], revision: 0,
+    unassignedBlocks: [], excludedBlocks: [],
+  };
+  expect(validateImportWorkspace(workspace).some(warning => warning.id.startsWith("assessment-conflict"))).toBe(true);
+  const resolved = resolveAssessmentConflict(draftGroup, draftGroup.questions[0].id, 1);
+  expect(resolved.entryMetadata?.questionMeta).toEqual([second]);
+  expect(resolved.entryMetadata?.assessmentAlternatives?.[0].archived[0].meta).toEqual(first);
+  expect(draftGroup.entryMetadata.questionMeta).toEqual([first, second]);
 });

@@ -11,14 +11,17 @@ from pathlib import Path
 from urllib.parse import quote
 from .security import MAX_INPUT, PipelineError, digest, json_bytes, load_json, plain_path, read_bytes, relative_path, write_new
 from .vision_schema import load_vision
+from .transcription_review import entry_audit, review_reasons, number_key
 
 
 def question_identity(entry_key, question_key):
     return "/".join(quote(part, safe="") for part in (entry_key, question_key))
 
 
-def normalize_answer(value):
+def normalize_answer(value, multiple_choice=True):
     compact = str(value or "").strip()
+    if not multiple_choice:
+        return compact
     for index, token in enumerate("①②③④⑤⑥⑦⑧⑨⑩", 1):
         compact = compact.replace(token, str(index))
     compact = re.sub(r"[\s()]|번", "", compact).removesuffix(".")
@@ -69,16 +72,22 @@ def import_vision(inspection, analysis, source_map, out, excluded=()):
         for question in entry["questions"]:
             rejected_notes.extend(note for note in question.get("rejectedNotes", []) if note not in rejected_notes)
         target["template"]["rejectedNotes"] = rejected_notes
+        target["template"]["rejectedNotesMode"] = "observation"
         target["template"]["importantNotes"] = copy.deepcopy(entry.get("importantNotes", []))
+        audit = entry_audit(vision, entry)
+        target["template"]["audit"] = audit
+        notes = target["template"]["importantNotes"]
+        warnings = list(dict.fromkeys(vision["audit"]["warnings"]))
+        if len(vision["entries"]) > 1 and vision["audit"]["missingQuestionNumbers"]:
+            warnings.append("전체 자료에서 소속 회차를 확인해야 하는 누락 번호 · " + ", ".join(vision["audit"]["missingQuestionNumbers"]))
+        notes.extend({"text": text} for text in warnings if text.strip() and text not in notes)
         target["template"]["learningBlocks"] = []
         if vision["schemaVersion"] == "wrong-answer-notebook-vision-v2":
             target["template"]["questionMeta"] = []
         for q in entry["questions"]:
             key = question_identity(entry["entryKey"], q["questionKey"])
             number = q["questionNumber"]
-            def normalized(n):
-                return re.sub(r"^0+(?=\d)", "", re.sub(r"\s|번$", "", n or ""))
-            ambiguous = number is None or not number.strip() or sum(normalized(other["questionNumber"]) == normalized(number) for other in entry["questions"] if question_identity(entry["entryKey"], other["questionKey"]) not in excluded) > 1
+            ambiguous = not number_key(number) or sum(number_key(other["questionNumber"]) == number_key(number) for other in entry["questions"] if question_identity(entry["entryKey"], other["questionKey"]) not in excluded) > 1
             for f in vision["figures"]:
                 if f["entryKey"] != entry["entryKey"] or f["questionKey"] != q["questionKey"]:
                     continue
@@ -94,6 +103,7 @@ def import_vision(inspection, analysis, source_map, out, excluded=()):
             if ambiguous:
                 continue
             figures = [f for f in vision["figures"] if f["entryKey"] == entry["entryKey"] and f["questionKey"] == q["questionKey"]]
+            reasons = review_reasons(q, figures, audit)
             ids = {f["figureKey"]: identity(entry["entryKey"], q["questionKey"], f["figureKey"]) for f in figures}
             segments = copy.deepcopy(q["contentSegments"])
             for segment in segments:
@@ -109,19 +119,25 @@ def import_vision(inspection, analysis, source_map, out, excluded=()):
                 if not any(r["sourceId"] == converted["sourceId"] and r["page"] == converted["page"] for r in refs):
                     refs.append(converted)
             item = {"key": identity(entry["entryKey"], q["questionKey"]), "number": number, "questionText": q["questionText"], "contentSegments": segments, "choices": [re.sub(r"\[FIGURE:([^\]]+)\]", lambda m: f"[FIGURE:{ids[m[1]]}]", c) for c in q["choices"]], "source": refs[0], "sourceRefs": refs, "needsReview": True}
+            if reasons:
+                item["warning"] = " · ".join(reasons)
             if vision["schemaVersion"] == "wrong-answer-notebook-vision-v2":
                 assessment = copy.deepcopy(q["studyAssessment"])
                 source_answer = assessment["sourceAnswer"]
                 proposed = assessment["solution"]["proposedAnswer"]
                 has_source = source_answer["status"] in ("matched", "conflict", "source_only")
-                conflict = source_answer["status"] == "conflict" or bool(has_source and proposed and normalize_answer(source_answer["value"]) != normalize_answer(proposed))
+                choice = bool(q["choices"])
+                conflict = source_answer["status"] == "conflict" or bool(has_source and proposed and normalize_answer(source_answer["value"], choice) != normalize_answer(proposed, choice))
                 if source_answer.get("sourceKey") is not None:
                     item["answerSourceRef"] = {"sourceId": mapping[source_answer["sourceKey"]], "page": source_answer["page"]}
                 answer_value = source_answer["value"] or "" if has_source else proposed or ""
-                needs_review = conflict or not has_source or assessment["assessmentStatus"] != "solved" or bool(assessment["warnings"])
+                needs_review = conflict or not has_source or assessment["assessmentStatus"] != "solved" or bool(assessment["warnings"] or reasons)
+                item["needsReview"] = needs_review
                 provenance = {"kind": "conflict" if conflict else "source" if has_source else "gpt_estimate", "proposedAnswer": proposed, "independent": False}
                 if answer_value or q.get("explanationDraft") or assessment:
                     source_note = "원문 답안과 AI 예상 답이 다릅니다. 정답을 확인하세요." if conflict else "연결된 원문 답안" if has_source else "AI 예상 답 · 확인 전 자동 채점 제외"
+                    if reasons:
+                        source_note += " · " + item["warning"]
                     answer_item = {"id": identity(entry["entryKey"], q["questionKey"], "answer"), "questionNumber": number, "answer": answer_value, "explanation": source_answer.get("explanation") or assessment["solution"]["summary"], "strategy": assessment["solution"]["strategy"], "steps": assessment["solution"]["steps"], "importantPoints": assessment["learning"]["importantPoints"], "wrongPoint": "\n".join(assessment["learning"]["commonTraps"]), "reviewPoint": assessment["learning"]["reviewPoint"], "concepts": assessment["classification"]["concepts"], "needsReview": needs_review, "processingStatus": "needs_review" if needs_review else "ready", "sourceNote": source_note, "answerProvenance": provenance}
                     for field in ("intent", "notes", "choiceJudgements"):
                         if field in source_answer and (field == "choiceJudgements" or source_answer[field]):
@@ -162,7 +178,7 @@ def import_vision(inspection, analysis, source_map, out, excluded=()):
                 target["template"]["questionMeta"].append(meta)
             target["questions"].append(item)
             if vision["schemaVersion"] == "wrong-answer-notebook-vision-v1" and (q.get("extractedAnswer") or q.get("explanationDraft")):
-                target["template"]["answerKey"].append({"id": identity(entry["entryKey"], q["questionKey"], "answer"), "questionNumber": number, "answer": q.get("extractedAnswer", ""), "explanation": q.get("explanationDraft", ""), "importantPoints": [], "needsReview": True, "processingStatus": "needs_review"})
+                target["template"]["answerKey"].append({"id": identity(entry["entryKey"], q["questionKey"], "answer"), "questionNumber": number, "answer": q.get("extractedAnswer", ""), "explanation": q.get("explanationDraft", ""), "importantPoints": [], "needsReview": True, "processingStatus": "needs_review", "answerProvenance": {"kind": "gpt_estimate", "proposedAnswer": q.get("extractedAnswer") or None, "independent": False}})
             for f in figures:
                 ref = reference(f["source"])
                 method = "auto"
@@ -203,6 +219,10 @@ def unpack_job(path, out):
             raise PipelineError("Job archive exceeds policy")
         names = set()
         for e in entries:
+            # Older JSZip jobs add an empty directory marker. Never extract it.
+            if e.filename == "sources/" and e.file_size == 0 and not stat.S_ISLNK(e.external_attr >> 16) and "sources/" not in names:
+                names.add("sources/")
+                continue
             relative_path(out, e.filename)
             if e.is_dir() or e.filename.casefold() in names or stat.S_ISLNK(e.external_attr >> 16) or e.file_size > MAX_INPUT:
                 raise PipelineError("Unsafe/duplicate job entry")
@@ -225,7 +245,7 @@ def unpack_job(path, out):
         if source["filename"] in expected or digest(read_bytes(file)) != source["sha256"]:
             raise PipelineError("Job source hash/identity mismatch")
         expected.add(source["filename"])
-    if {e.filename for e in entries} != expected:
+    if {e.filename for e in entries if not e.is_dir()} != expected:
         raise PipelineError("Unexpected/missing job assets")
     return job
 

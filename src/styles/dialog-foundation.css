@@ -209,7 +209,7 @@
   white-space: nowrap;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .exam-builder-modal .exam-builder-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -264,7 +264,7 @@
 .settings-connection-guide p { margin: 8px 0 0; font-size: var(--text-helper); color: var(--text-muted); }
 
 .import-modal-body > .import-grid { flex: 0 0 auto; min-height: 0; }
-@media (max-width: 1399px) {
+@media (width < 1440px) {
   .import-modal .import-grid { display: flex; flex-direction: column; align-items: stretch; }
   .import-modal .import-pane { flex: 0 0 auto; }
 }
@@ -300,5 +300,5 @@
 .import-analysis-footer { flex-wrap: wrap; }
 .import-analysis-footer > .form-hint { flex: 1 1 200px; margin: 0; font-size: var(--text-helper); }
 .import-modal-footer:has(> .import-analysis-footer) { width: 100%; min-width: 0; }
-@media (max-width: 1399px) { .import-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (width < 1440px) { .import-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 768px) { .import-grid { grid-template-columns: 1fr; } }

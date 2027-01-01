@@ -1,0 +1,5 @@
+# Optional CPU-only environment. Keep separate from the diagram runtime.
+rapidocr==3.10.1
+onnxruntime==1.32.0
+pypdfium2==5.16.1
+pillow==13.0.0

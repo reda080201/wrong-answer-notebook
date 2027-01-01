@@ -43,8 +43,10 @@ private-key.pem
 /ok/
 /tools/*
 !/tools/diagram_pipeline/
+!/tools/vision_ocr/
 /.venv-diagrams/
 /build/diagram-pipeline/
+/build/vision-checks/
 __pycache__/
 .pytest_cache/
 

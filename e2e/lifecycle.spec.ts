@@ -68,6 +68,10 @@ test.describe("synthetic real-exam lifecycle", () => {
     await expect(page.getByRole("region", { name: "실전 모의고사" })).toBeVisible();
     await expect(page.locator(".real-exam-header").getByRole("heading", { name: syntheticLifecycleEntry.title })).toBeVisible();
     await expect(page.getByRole("complementary", { name: "답안지" })).toBeVisible();
+    const initialAnswerSheet = page.getByRole("complementary", { name: "답안지" });
+    if (await initialAnswerSheet.getByRole("button", { name: "답안지 펼치기" }).isVisible()) {
+      await initialAnswerSheet.getByRole("button", { name: "답안지 펼치기" }).click();
+    }
     await expect(page.locator(".real-exam-paper [data-paper-item]")).toHaveCount(30);
     await expect(page.getByRole("article", { name: "문제 2", exact: true })).toBeAttached();
     await expect(page.getByRole("button", { name: "시험 닫기", exact: true })).toHaveAttribute("aria-label", "시험 닫기");

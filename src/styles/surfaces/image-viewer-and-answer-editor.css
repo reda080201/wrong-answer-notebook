@@ -34,7 +34,7 @@
   min-height: 120px;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--line-subtle);
   border-radius: 6px;
   background: #fff;
   cursor: zoom-in;

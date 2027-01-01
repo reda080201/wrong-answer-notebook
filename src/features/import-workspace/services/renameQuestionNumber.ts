@@ -24,6 +24,8 @@ export function renameQuestionNumber(group: ImportDraftGroup, questionId: string
   return {
     ...group,
     entryMetadata: group.entryMetadata && { ...group.entryMetadata,
+      questionSourceCrops: group.entryMetadata.questionSourceCrops?.map(crop => uniqueNumber && normalizeQuestionNumber(crop.questionNumber) === normalizeQuestionNumber(question.displayQuestionNumber) ? { ...crop, questionNumber: newNumber } : crop),
+      assessmentAlternatives: group.entryMetadata.assessmentAlternatives?.map(record => record.questionId === questionId ? { ...record, questionNumber: newNumber } : record),
       questionMeta: group.entryMetadata.questionMeta?.map(meta => uniqueNumber && oldNumbers.has(normalizeQuestionNumber(meta.questionNumber)) ? { ...meta, questionNumber: newNumber } : meta),
       learningBlocks: group.entryMetadata.learningBlocks?.map(block => uniqueNumber && oldNumbers.has(normalizeQuestionNumber(block.sourceQuestionNumber ?? "")) ? { ...block, sourceQuestionNumber: newNumber } : block), questionSolutionHotspots: group.entryMetadata.questionSolutionHotspots?.filter(hotspot => unique || hotspot.questionKey !== oldKey).map(hotspot => hotspot.questionKey === oldKey ? { ...hotspot, questionKey: newKey } : hotspot) },
     solutionHotspotCandidates: group.solutionHotspotCandidates?.map(candidate => candidate.questionKey === oldKey ? { ...candidate, questionKey: unique ? newKey : "", confirmed: false } : candidate),
