@@ -155,7 +155,7 @@ test("problem sheet pane auto-collapses transiently and restores only explicit p
   expect(await overrides()).toEqual({});
 
   await page.setViewportSize({ width: 1120, height: 750 });
-  await expect(page.getByRole("button", { name: "항목 목록 펼치기" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "항목 목록 접기" })).toBeVisible();
   await page.setViewportSize({ width: 1090, height: 750 });
   await expect(page.getByRole("button", { name: "항목 목록 펼치기" })).toBeVisible();
   expect(await overrides()).toEqual({});

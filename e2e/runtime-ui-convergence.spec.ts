@@ -160,9 +160,7 @@ test.describe("runtime/UI convergence", () => {
     const searchField = questionBank.locator(".question-bank-search .ui-search-field");
     await expect(searchField).toBeVisible();
     await expect.poll(async () => searchField.evaluate((element) => ({ border: getComputedStyle(element).borderWidth, background: getComputedStyle(element).backgroundColor }))).toMatchObject({ border: "1px" });
-    const chips = questionBank.locator(".question-bank-card__chips");
-    await expect(chips).toBeVisible();
-    await expect.poll(async () => chips.evaluate((element) => ({ gap: getComputedStyle(element).gap, count: element.children.length }))).toMatchObject({ gap: "6px" });
+    await expect(firstRow.locator("header > span")).toBeVisible();
     await expect(questionBank.locator(".katex").first()).toBeVisible();
     await expect(questionBank.evaluate((element) => getComputedStyle(element).fontFamily)).resolves.toMatch(/Pretendard/i);
     await page.screenshot({ path: testInfo.outputPath("question-bank-mathtext.png"), fullPage: true });

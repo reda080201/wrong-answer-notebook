@@ -495,14 +495,14 @@ function AppContent() {
     return () => compact.removeEventListener("change", updateCompactMode);
   }, [selected?.entryKind, selectedId]);
 
-  const entryPaneCollapsed = selected?.entryKind === "problem_sheet"
+  const entryPaneCollapsed = activeSection === "problem_sheet" && selectedId
     ? selectedEntryPaneOverride ?? autoCompactEntryPane
     : autoCompactEntryPane || shell.entryPaneCollapsed;
 
   const handleEntryPaneCollapsedChange = useCallback((collapsed: boolean) => {
-    if (selected?.entryKind === "problem_sheet" && selectedId) setEntryPaneOverride(selectedId, collapsed);
+    if (activeSection === "problem_sheet" && selectedId) setEntryPaneOverride(selectedId, collapsed);
     else { setAutoCompactEntryPane(false); setEntryPaneCollapsed(collapsed); }
-  }, [selected?.entryKind, selectedId, setEntryPaneCollapsed, setEntryPaneOverride]);
+  }, [activeSection, selectedId, setEntryPaneCollapsed, setEntryPaneOverride]);
 
   const { removeEntryLinks, reload: reloadGraph, ready: graphReady } = knowledgeGraph;
   const handleFinalizedKnowledgeGraphEntry = useCallback(

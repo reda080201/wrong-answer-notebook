@@ -100,12 +100,6 @@
 }
 
 @media (1100px < width < 1440px) {
-  .entry-list {
-    width: 250px;
-    min-width: 230px;
-    max-width: 260px;
-  }
-
   .problem-sheet-primary-controls {
     flex-wrap: wrap;
     justify-content: flex-end;
