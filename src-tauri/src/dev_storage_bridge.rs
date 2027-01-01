@@ -277,15 +277,22 @@ struct ExamCorrectionsPayload {
 }
 
 async fn load_exam_corrections(State(state): State<BridgeState>) -> BridgeResult<Json<Value>> {
-    crate::read_exam_corrections(&state.data_dir).map(Json).map_err(internal)
+    crate::read_exam_corrections(&state.data_dir)
+        .map(Json)
+        .map_err(internal)
 }
 
 async fn append_exam_corrections(
     State(state): State<BridgeState>,
     Json(payload): Json<ExamCorrectionsPayload>,
 ) -> BridgeResult<StatusCode> {
-    crate::persist_exam_corrections(&state.data_dir, &state.store, payload.expected, payload.additions)
-        .map_err(invalid)?;
+    crate::persist_exam_corrections(
+        &state.data_dir,
+        &state.store,
+        payload.expected,
+        payload.additions,
+    )
+    .map_err(invalid)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -772,7 +779,10 @@ pub fn run_dev_storage_bridge() -> Result<(), String> {
             get(load_store).put(save_store).delete(clear_store),
         )
         .route("/v1/exam-submissions", post(submit_exam))
-        .route("/v1/exam-corrections", get(load_exam_corrections).post(append_exam_corrections))
+        .route(
+            "/v1/exam-corrections",
+            get(load_exam_corrections).post(append_exam_corrections),
+        )
         .route(
             "/v1/original-documents/{id}",
             get(get_original)
