@@ -33,6 +33,7 @@ pub(crate) const PERSISTENT_DATA_FILES: &[&str] = &[
     "library-folders.json",
     "import-workspace-draft.json",
     "review-sessions.json",
+    "exam-corrections.json",
     "knowledge-graph.json",
     "data-schema.json",
 ];
@@ -401,6 +402,7 @@ fn validate_optional_store_json(name: &str, bytes: &[u8]) -> Result<(), String> 
         | "gpt-solution-drafts.json"
         | "library-folders.json"
         | "review-sessions.json"
+        | "exam-corrections.json"
             if !value.is_array() =>
         {
             Err(format!(
@@ -411,7 +413,8 @@ fn validate_optional_store_json(name: &str, bytes: &[u8]) -> Result<(), String> 
         | "generated-exams.json"
         | "gpt-solution-drafts.json"
         | "library-folders.json"
-        | "review-sessions.json" => crate::validate_persistent_store_value(name, &value)
+        | "review-sessions.json"
+        | "exam-corrections.json" => crate::validate_persistent_store_value(name, &value)
             .map_err(|error| format!("백업의 {name} 형식이 올바르지 않습니다: {error}")),
         "knowledge-graph.json" => crate::validate_knowledge_graph_value(&value).map_err(|error| {
             format!("백업의 knowledge-graph.json 형식이 올바르지 않습니다: {error}")
@@ -703,6 +706,7 @@ fn restore_backup_zip_locked(
         app_dir.join("library-folders.json"),
         app_dir.join("import-workspace-draft.json"),
         app_dir.join("review-sessions.json"),
+        app_dir.join("exam-corrections.json"),
         app_dir.join("data-schema.json"),
         image_dir.clone(),
         app_dir.join("import-workspaces"),

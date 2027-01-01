@@ -20,7 +20,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 20px;
-  border-bottom: 1px solid var(--border-subtle, #d8dee8);
+  border-bottom: 1px solid var(--line-subtle);
   background: var(--surface, #fff);
   flex-wrap: wrap;
 }
@@ -71,7 +71,7 @@
   gap: 8px;
   padding: 8px 0;
   background: var(--surface);
-  border-top: 1px solid var(--border-subtle, #d8dee8);
+  border-top: 1px solid var(--line-subtle);
 }
 
 @media (max-width: 640px) {
@@ -101,7 +101,7 @@
 
 .settings-navigation-list button:hover,
 .settings-navigation-list button:focus-visible {
-  background: var(--surface-subtle, rgba(15, 23, 42, .06));
+  background: var(--surface-hover);
 }
 
 .settings-navigation-list button[aria-current="page"] {

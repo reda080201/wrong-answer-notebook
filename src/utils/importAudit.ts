@@ -67,6 +67,13 @@ export function normalizeRejectedNotes(value: unknown): string[] {
   return [...new Set(values.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean))];
 }
 
+/** A transcription observation is evidence, not an instruction to edit every occurrence. */
+export function resolveRejectedNotes(data: { rejectedNotes?: unknown; rejectedNotesMode?: unknown }) {
+  const rejectedNotes = normalizeRejectedNotes(data.rejectedNotes);
+  const rejectedNotesMode = data.rejectedNotesMode === "observation" ? "observation" as const : undefined;
+  return { rejectedNotes, rejectedNotesMode, scrubNotes: rejectedNotesMode ? [] : rejectedNotes };
+}
+
 export function removeRejectedNotes(text: string, rejectedNotes: string[]): string {
   let result = text;
   for (const note of rejectedNotes) {

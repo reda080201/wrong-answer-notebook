@@ -22,6 +22,18 @@ def test_shared_contract(case):
             parse_vision(case["text"])
 
 
+@pytest.mark.parametrize("folder,content", [("sources/", b""), ("sources/", b"not empty"), ("other/", b"")])
+def test_old_jszip_source_folder_marker(tmp_path, folder, content):
+    path = job(tmp_path)
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr(folder, content)
+    if folder == "sources/" and not content:
+        assert unpack_job(path, tmp_path / "out")["sources"][0]["sourceKey"] == "upload-1"
+    else:
+        with pytest.raises(PipelineError):
+            unpack_job(path, tmp_path / "out")
+
+
 @pytest.mark.parametrize("case", V2_CASES, ids=lambda c: c["name"])
 def test_shared_v2_contract(case):
     if case["valid"]:
@@ -43,6 +55,31 @@ def synthetic_v2():
         "sourceAnswer": {"status": "conflict", "value": "①", "explanation": "합성 답지 설명", "sourceKey": "upload-1", "page": 1}, "warnings": []
     }
     return value
+
+
+def test_v2_review_survives_package_even_with_matching_answer(tmp_path):
+    value = synthetic_v2()
+    value["audit"].update(expectedQuestionNumbers=["1", "2"], missingQuestionNumbers=["2"], warnings=["2번 누락"])
+    question = value["entries"][0]["questions"][0]
+    question["studyAssessment"]["sourceAnswer"].update(status="matched", value="②")
+    question["uncertainties"] = [{"severity": "error", "reason": "부등호 확인", "field": "choices"}]
+    question["questionText"] = "$x+3=7$"
+    question["contentSegments"][0]["text"] = "$x-3=7$"
+    run_vision(job(tmp_path, value), tmp_path / "run")
+    with zipfile.ZipFile(tmp_path / "run/output-import-v2.zip") as archive:
+        entry = json.loads(archive.read("import.json"))["entries"][0]
+    assert entry["audit"]["missingQuestionNumbers"] == ["2"]
+    assert {"text": "2번 누락"} in entry["importantNotes"]
+    assert "부등호 확인" in entry["questions"][0]["warning"]
+    assert "수식" in entry["questions"][0]["warning"]
+    assert entry["questionMeta"][0]["needsReview"]
+    assert entry["answerKey"][0]["processingStatus"] == "needs_review"
+
+
+def test_coordinate_order_is_not_a_multiple_choice_set():
+    from tools.diagram_pipeline.vision_adapter import normalize_answer
+    assert normalize_answer("(1,2)", False) != normalize_answer("(2,1)", False)
+    assert normalize_answer("②,①", True) == normalize_answer("1,2", True)
 
 
 def test_v2_semantics_reject_unreadable_answer_and_invalid_source_answer():
@@ -103,7 +140,8 @@ def test_v2_mapping_preserves_assessment_and_prefers_source_answer(tmp_path):
     assert answer["notes"] == "인쇄된 문항 메모"
     assert answer["choiceJudgements"] == [{"marker": "①", "text": "끝점 포함 오류"}]
     assert entry["rejectedNotes"] == ["entry 학생 필기", "question 학생 필기"]
-    assert entry["importantNotes"] == ["중요 참고"]
+    assert entry["importantNotes"][0] == "중요 참고"
+    assert {"text": value["audit"]["warnings"][0]} in entry["importantNotes"]
     assert len(entry["learningBlocks"]) == 2
     candidate = entry["learningBlocks"][0]
     assert candidate == {
@@ -128,6 +166,30 @@ def test_source_answer_metadata_requires_a_referenced_answer():
     value["entries"][0]["questions"][0]["studyAssessment"]["sourceAnswer"].update(status="not_provided", value=None, intent="추측 금지")
     with pytest.raises(PipelineError, match="metadata requires a referenced source answer"):
         parse_vision(json.dumps(value))
+
+
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_handwriting_observations_do_not_erase_print_or_answers(tmp_path, version):
+    value = synthetic_v2()
+    entry = value["entries"][0]
+    question = entry["questions"][0]
+    entry["rejectedNotes"] = ["공통 인쇄 조건"]
+    question["rejectedNotes"] = ["x=123"]
+    question["questionText"] = "공통 인쇄 조건 x=123"
+    question["contentSegments"][0]["text"] = question["questionText"]
+    if version == "v1":
+        value["schemaVersion"] = "wrong-answer-notebook-vision-v1"
+        del question["studyAssessment"]
+        question["extractedAnswer"] = "x=123"
+    else:
+        question["studyAssessment"]["sourceAnswer"]["value"] = "x=123"
+    run_vision(job(tmp_path, value), tmp_path / "run")
+    with zipfile.ZipFile(tmp_path / "run/output-import-v2.zip") as archive:
+        imported = json.loads(archive.read("import.json"))["entries"][0]
+    assert imported["rejectedNotesMode"] == "observation"
+    assert imported["rejectedNotes"] == ["공통 인쇄 조건", "x=123"]
+    assert imported["questions"][0]["questionText"] == "공통 인쇄 조건 x=123"
+    assert imported["answerKey"][0]["answer"] == "x=123"
 
 
 def test_learning_candidate_identity_normalizes_nfkc_and_whitespace():

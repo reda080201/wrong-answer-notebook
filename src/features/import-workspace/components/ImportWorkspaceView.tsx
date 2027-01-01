@@ -1,16 +1,19 @@
+import { importSourcePreview } from "../../import/services/importSourcePreview";
+import { resolveAssessmentConflict } from "../services/resolveAssessmentConflict";
 import { X } from "lucide-react";
 import { IconButton } from "../../../shared/ui/IconButton";
 import { Button } from "../../../shared/ui/Button";
 import { updateWorkspaceAssessment } from "../../import/vision/updateWorkspaceAssessment";
 import AssessmentCard from "../../import/vision/AssessmentCard";
 import { normalizeQuestionNumber } from "../../../utils/questionNumber";
+import { confirmAssessmentAnswer, needsAssessmentConfirmation } from "../../../utils/studyAssessment";
 import { VisionImportBridge } from "../../import/vision/VisionImportBridge";
 import FigureReviewCard from "../../figures/components/FigureReviewCard";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import HotspotLinkEditor from "../../solutions/HotspotLinkEditor";
 import { entrySolutionQuestions } from "../../solutions/solutionModel";
 import { questionDraftToEntryData } from "../model/importWorkspace";
-import type { EntryFormData, QuestionContentSegment } from "../../../types";
+import type { EntryFormData, QuestionContentSegment, SheetAnswerItem } from "../../../types";
 import { getEditableContentSegments, hasAmbiguousLegacySourceText, updateDraftContentSegment } from "../model/importWorkspace";
 import type { ImportQuestionDraft, ImportWorkspace } from "../model/importWorkspace";
 import { commitImportWorkspace } from "../services/commitImportWorkspace";
@@ -21,6 +24,7 @@ import { clearImportWorkspaceDraft, loadImportWorkspaceDraft, saveImportWorkspac
 import { useImportWorkspaceHistory } from "../hooks/useImportWorkspaceHistory";
 import Dialog from "../../../shared/ui/Dialog";
 import WorkspaceQuestionPreview from "./WorkspaceQuestionPreview";
+import ImportSourcePreview from "../../import/components/ImportSourcePreview";
 import WorkspaceReviewNotice from "./WorkspaceReviewNotice";
 import MathText from "../../../components/MathText";
 import type { TransientWriteRegistration } from "../../../hooks/useAppWriteRegistrations";
@@ -95,7 +99,21 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
   const visibleQuestions = filter === "review" ? questions.filter(needsReview) : questions;
   const memoryOnlyWithAssets = workspace.assetSession?.mode === "memory-only" && workspace.assetSession.assets.length > 0;
   const loadPageUrl = useCallback((filename: string) => { if (!resolvePageUrl) return Promise.reject(new Error("원본 이미지 미리보기를 사용할 수 없습니다.")); return resolvePageUrl(filename, workspace.assetSession); }, [resolvePageUrl, workspace.assetSession]);
+  const editLocked = busy || maintenanceBlocked || recoveryBusy || recoveryAvailable || recoveryChecking || Boolean(workspace.commitAttempt);
   const selectedMeta = selectedGroup?.entryMetadata?.questionMeta?.filter(meta => normalizeQuestionNumber(meta.questionNumber) === normalizeQuestionNumber(selectedQuestion?.displayQuestionNumber ?? ""));
+  const sourceQuestion = selectedQuestion ? {
+    questionNumber: selectedQuestion.displayQuestionNumber,
+    source: selectedQuestion.source,
+    figureIds: selectedQuestion.figureIds ?? [],
+  } : undefined;
+  const sourceDraft = {
+    structuredQuestions: questions.map(item => ({ questionNumber: item.displayQuestionNumber })),
+    questionSourceCrops: selectedGroup?.entryMetadata?.questionSourceCrops,
+    sourcePageImages: selectedQuestion?.sourcePageAssets,
+    questionImages: selectedQuestion?.questionImageAssets,
+    figures: selectedQuestion?.figures,
+  };
+  const source = sourceQuestion && resolvePageUrl ? importSourcePreview(sourceQuestion, sourceDraft) : undefined;
   const selectedIssues = warnings.filter(warning => warning.questionId === selectedQuestionId);
   const selectedContentSegments = selectedQuestion ? getEditableContentSegments(selectedQuestion) : [];
 
@@ -295,8 +313,18 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
 
   const resolveFigureUrl = useCallback((filename: string) => resolvePageUrl ? resolvePageUrl(filename, workspace.assetSession) : Promise.reject(new Error("임시 이미지 경로를 확인할 수 없습니다.")), [resolvePageUrl, workspace.assetSession]);
 
+  const chooseAssessment = (index: number) => {
+    if (!selectedQuestion || rejectMaintenanceMutation()) return;
+    setWorkspace(current => ({
+      ...current,
+      groups: current.groups.map(group => group.id === selectedGroupId
+        ? resolveAssessmentConflict(group, selectedQuestion.id, index)
+        : group),
+    }));
+  };
+
   const updateQuestion = (patch: Partial<ImportQuestionDraft>) => {
-    if (rejectMaintenanceMutation()) return;
+    if (rejectMaintenanceMutation() || (patch.needsReview === false && (selectedMeta?.length ?? 0) > 1)) return;
     setWorkspace((current) => {
     const rename = patch.displayQuestionNumber && selectedQuestion && patch.displayQuestionNumber !== selectedQuestion.displayQuestionNumber;
     return {
@@ -744,7 +772,7 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
               <WorkspaceReviewNotice
                 question={selectedQuestion}
                 issues={selectedIssues}
-                disabled={busy || maintenanceBlocked || Boolean(workspace.commitAttempt)}
+                disabled={editLocked || (selectedMeta?.length ?? 0) > 1}
                 onConfirm={() =>
                   updateQuestion({
                     status: "ready",
@@ -757,20 +785,48 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
                   })
                 }
               />
+              {(selectedMeta?.length ?? 0) > 1 && (
+                <section className="workspace-assessment-conflict" aria-label="중복 평가 선택">
+                  <p>같은 문항에 평가가 여러 건 있습니다. 사용할 평가를 선택하면 나머지는 보관됩니다.</p>
+                  {selectedMeta?.map((meta, index) => (
+                    <details key={index}>
+                      <summary>후보 {index + 1} · 추정 답 {meta.studyAssessment?.solution.proposedAnswer ?? "없음"}</summary>
+                      <AssessmentCard meta={meta} disabled />
+                      {meta.note && <p>{meta.note}</p>}
+                      <Button disabled={editLocked} onClick={() => chooseAssessment(index)}>후보 {index + 1} 사용</Button>
+                    </details>
+                  ))}
+                </section>
+              )}
+              {(selectedMeta?.length ?? 0) <= 1 && !selectedMeta?.[0]?.studyAssessment && selectedQuestion.answer &&
+                needsAssessmentConfirmation(selectedQuestion.answer as SheetAnswerItem) && (
+                <section className="workspace-answer-confirmation" aria-label="관측 답안 확인">
+                  {selectedQuestion.answer.sourceNote?.trim() && <p>{selectedQuestion.answer.sourceNote}</p>}
+                  <label>확인할 정답
+                    <input value={selectedQuestion.answer.answer ?? ""} disabled={editLocked}
+                      onChange={event => updateQuestion({ answer: { ...selectedQuestion.answer!, answer: event.target.value } })} />
+                  </label>
+                  <Button type="button" disabled={editLocked || !selectedQuestion.answer.answer?.trim()}
+                    onClick={() => updateQuestion({ answer: confirmAssessmentAnswer(selectedQuestion.answer as SheetAnswerItem) })}>
+                    이 정답 확인
+                  </Button>
+                </section>
+              )}
               {selectedMeta?.length === 1 && selectedMeta[0].studyAssessment && (
                 <AssessmentCard
                   key={selectedQuestion.id}
                   meta={selectedMeta[0]}
                   answer={selectedQuestion.answer as import("../../../types").SheetAnswerItem | undefined}
-                  disabled={busy || maintenanceBlocked}
+                  disabled={editLocked}
                   onAnswerChange={(answer) =>
                     updateQuestion({ answer: { ...selectedQuestion.answer, ...answer } })
                   }
-                  onMetaChange={(meta) =>
+                  onMetaChange={(meta) => {
+                    if (rejectMaintenanceMutation()) return;
                     setWorkspace((current) => ({
                       ...current,
                       groups: current.groups.map((group) =>
-                        group.id !== selectedGroupId
+                        group.id !== selectedGroupId || group.entryMetadata?.questionMeta?.filter(item => normalizeQuestionNumber(item.questionNumber) === normalizeQuestionNumber(meta.questionNumber)).length !== 1
                           ? group
                           : {
                               ...group,
@@ -785,14 +841,26 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
                               },
                             },
                       ),
-                    }))
-                  }
+                    }));
+                  }}
                 />
               )}{" "}
-              <WorkspaceQuestionPreview
-                question={selectedQuestion}
-                resolveImage={resolvePageUrl ? loadPageUrl : undefined}
-              />
+              <div className="workspace-question-comparison">
+                <WorkspaceQuestionPreview
+                  question={selectedQuestion}
+                  resolveImage={resolvePageUrl ? loadPageUrl : undefined}
+                />
+                {sourceQuestion && source && Boolean(source.images.length || source.regions?.length) ? (
+                  <aside aria-label="문항 원본 대조">
+                    <ImportSourcePreview
+                      key={selectedQuestion.id}
+                      question={sourceQuestion}
+                      draft={sourceDraft}
+                      resolveImageUrl={loadPageUrl}
+                    />
+                  </aside>
+                ) : null}
+              </div>
             </>
           )}
           <details className="workspace-content-editor">
@@ -801,19 +869,19 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
               수식은 LaTeX로 입력합니다. 줄을 나누려면 수식 안에 aligned 환경을 사용하고 줄 끝에 {"\\\\"}를
               입력하세요. 미리보기에서 표시를 확인할 수 있습니다.
             </p>
-            <button
+            <Button
               type="button"
-              disabled={busy || recoveryAvailable || maintenanceBlocked || Boolean(workspace.commitAttempt)}
+              disabled={editLocked}
               onClick={() => setHotspotEditorOpen(true)}
             >
               파란 점·해설 연결
-            </button>
+            </Button>
             {selectedQuestion ? (
               <>
                 <label>
                   현재 문항 번호
                   <input
-                    disabled={maintenanceBlocked}
+                    disabled={editLocked}
                     value={selectedQuestion.displayQuestionNumber}
                     onChange={(event) => updateQuestion({ displayQuestionNumber: event.target.value })}
                   />
@@ -821,7 +889,7 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
                 <label>
                   원본 문항 번호
                   <input
-                    disabled={maintenanceBlocked}
+                    disabled={editLocked}
                     value={selectedQuestion.sourceQuestionNumber ?? ""}
                     onChange={(event) => updateQuestion({ sourceQuestionNumber: event.target.value })}
                   />
@@ -846,7 +914,7 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
                     <label key={segment.id}>
                       {segmentLabel(segment)}
                       <textarea
-                        disabled={maintenanceBlocked}
+                        disabled={editLocked}
                         value={segmentValue(segment)}
                         onChange={(event) => updateQuestionSegment(segment.id, event.target.value)}
                       />
@@ -858,7 +926,7 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
                   <label key={choice.id}>
                     {choice.marker || `선지 ${index + 1}`}
                     <input
-                      disabled={maintenanceBlocked}
+                      disabled={editLocked}
                       value={choice.content}
                       onChange={(event) =>
                         updateQuestion({
@@ -893,7 +961,7 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
                   <label>
                     회차 이동
                     <select
-                      disabled={maintenanceBlocked}
+                      disabled={editLocked}
                       value={selectedGroupId}
                       onChange={(event) => moveSelectedQuestion(event.target.value, 0)}
                     >
@@ -904,24 +972,26 @@ export default function ImportWorkspaceView({ initialWorkspace, visionOriginalFi
                       ))}
                     </select>
                   </label>
-                  <button
+                  <Button
                     type="button"
+                    size="compact"
                     onClick={() => moveSelectedQuestion(selectedGroupId, selectedQuestionIndex - 1)}
-                    disabled={maintenanceBlocked || selectedQuestionIndex <= 0}
+                    disabled={editLocked || selectedQuestionIndex <= 0}
                   >
                     위로
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    size="compact"
                     onClick={() => moveSelectedQuestion(selectedGroupId, selectedQuestionIndex + 1)}
                     disabled={
-                      maintenanceBlocked ||
+                      editLocked ||
                       selectedQuestionIndex < 0 ||
                       selectedQuestionIndex >= questions.length - 1
                     }
                   >
                     아래로
-                  </button>
+                  </Button>
                 </div>
               </>
             ) : (

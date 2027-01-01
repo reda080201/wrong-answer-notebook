@@ -1,7 +1,7 @@
 import { validSolutionHotspot } from "../features/solutions/hotspotValidation";
 import type { EntryFormData, ImportAudit } from "../types";
 import { parseQuestionText } from "./textLayout";
-import { normalizeImportAudit, normalizeRejectedNotes } from "./importAudit";
+import { normalizeImportAudit, resolveRejectedNotes } from "./importAudit";
 import { normalizeQuestionNumber } from "./questionMeta";
 import { cropValidationMessage, isValidNormalizedCrop } from "./normalizedCrop";
 import { getEntryQuestions } from "./entryQuestions";
@@ -197,7 +197,7 @@ export function validateImportedStudyData(data: Partial<EntryFormData>, context:
   const audit = data.importAudit
     ? normalizeImportAudit(data.importAudit, data)
     : undefined;
-  const rejectedNotes = normalizeRejectedNotes(data.rejectedNotes);
+  const { rejectedNotes, rejectedNotesMode } = resolveRejectedNotes(data);
   issues.push(...structuredQuestionIssues);
 
   if (data.questionSolutionHotspots !== undefined && (!Array.isArray(data.questionSolutionHotspots) || !data.questionSolutionHotspots.every(validSolutionHotspot))) {
@@ -277,7 +277,9 @@ export function validateImportedStudyData(data: Partial<EntryFormData>, context:
     issues.push({
       id: "audit-rejected-notes",
       severity: "warning",
-      message: `학생 필기 의심 내용 ${rejectedNotes.length}개가 학습 데이터에서 제외되었습니다.`,
+      message: rejectedNotesMode === "observation"
+        ? `학생 필기 후보 ${rejectedNotes.length}개를 별도로 기록했습니다. 같은 글자가 인쇄된 부분은 유지했습니다.`
+        : `학생 필기 의심 내용 ${rejectedNotes.length}개가 학습 데이터에서 제외되었습니다.`,
     });
     const learningFields = [
       data.question ?? "",
@@ -300,8 +302,10 @@ export function validateImportedStudyData(data: Partial<EntryFormData>, context:
     if (leakedNotes.length) {
       issues.push({
         id: "rejected-note-possible-leak",
-        severity: "error",
-        message: "학생 필기 의심 내용이 문제/메모/답안에 남아 있을 수 있습니다. 미리보기에서 직접 확인하세요.",
+        severity: rejectedNotesMode === "observation" ? "warning" : "error",
+        message: rejectedNotesMode === "observation"
+          ? "필기 후보와 비슷한 문구가 문제·메모·답안에 있습니다. 원본에서 인쇄 여부를 확인하세요."
+          : "학생 필기 의심 내용이 문제/메모/답안에 남아 있을 수 있습니다. 미리보기에서 직접 확인하세요.",
       });
     }
   }

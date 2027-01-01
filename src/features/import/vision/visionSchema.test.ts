@@ -21,7 +21,7 @@ describe("shared vision contract", () => {
     value.figures = [];
     const question = value.entries[0].questions[0]; question.contentSegments = question.contentSegments.slice(0, 1); question.figureKeys = [];
     value.sources.push({ sourceKey: "upload-2", pageCount: 1 });
-    question.source = { sourceKey: "upload-2", page: 1, questionRect: question.source.questionRect };
+    question.source = { sourceKey: "upload-2", page: 1, questionRect: { x: 0, y: 0, width: 1, height: 1 } };
     const files = [new File(["a"], "one.png"), new File(["b"], "two.png")];
     const prepared = await prepareOriginalVisionImport(parseVisionAnalysis(JSON.stringify(value)), files, [{ sourceKey: "upload-1", pages: [files[0]] }, { sourceKey: "upload-2", pages: [files[1]] }]);
     expect(prepared.document).toMatchObject({ entries: [{ sourcePageImages: ["two.png"], questions: [{ source: { page: 1 } }], questionSourceCrops: [{ sourcePageImage: "two.png", page: 1 }] }] });
@@ -45,6 +45,7 @@ describe("shared vision contract", () => {
     const result = await createVisionJob(JSON.stringify(example), [file]);
     const zip = await JSZip.loadAsync(await result.arrayBuffer());
     const job = JSON.parse(await zip.file("job.json")!.async("string"));
+    expect(zip.files["sources/"]).toBeUndefined();
     expect(job.sources[0].sha256).toBe("039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81");
     expect([...await zip.file(job.sources[0].filename)!.async("uint8array")]).toEqual([1,2,3]);
     expect(job.sources[0].sourceKey).toBe("upload-1");

@@ -32,6 +32,8 @@ commands.allow = [
   "save_entries",
   "save_entries_if_revision",
   "load_exam_sessions",
+  "load_exam_corrections",
+  "append_exam_corrections",
   "save_exam_sessions",
   "save_exam_session",
   "submit_exam_transaction",

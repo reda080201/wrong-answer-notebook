@@ -1,3 +1,5 @@
+import { applyExamCorrections, type ExamCorrection } from "./features/exam/services/examCorrections";
+import { loadExamCorrections } from "./services/api/examCorrections";
 import { readRecentStudyPosition, type RecentStudyPosition } from "./utils/recentStudyPosition";
 import { useQuestionRenderPersistence } from "./features/entries/hooks/useQuestionRenderPersistence";
 import { getStorageBackend } from "./services/storageBackend";
@@ -55,7 +57,7 @@ import { useGptSolutionRoundtripDrafts } from "./hooks/useGptSolutionRoundtripDr
 import { useAppWriteRegistrations } from "./hooks/useAppWriteRegistrations";
 import { SettingsProvider, useSettingsContext } from "./contexts/SettingsContext";
 import { normalizeQuestionNumber } from "./utils/questionMeta";
-import { confirmAssessmentAnswer } from "./utils/studyAssessment";
+import { confirmAssessmentAnswer, needsAssessmentConfirmation } from "./utils/studyAssessment";
 import type { GeneratedExam, WrongAnswerEntry } from "./types";
 import { renderStructuredQuestionsCompatibilityText } from "./utils/entryQuestions";
 import { useUiShellPreferences } from "./hooks/useUiShellPreferences";
@@ -273,7 +275,7 @@ function AppContent() {
     loadError: examSessionsLoadError,
     reload: reloadExamSessions,
     updateSession: updateExamSession,
-    savedSessions: savedExamSessions,
+    savedSessions: originalExamSessions,
     activeGeneratedExam,
     open: openExamSession,
     close: closeExamSession,
@@ -282,6 +284,25 @@ function AppContent() {
     submit: handleExamSubmit,
   } = examWorkspace;
 
+  const [examCorrections, setExamCorrections] = useState<ExamCorrection[]>([]);
+  const savedExamSessions = useMemo(() => originalExamSessions.map(session => applyExamCorrections(session, examCorrections)), [originalExamSessions, examCorrections]);
+  const [examCorrectionError, setExamCorrectionError] = useState("");
+  const refreshExamCorrections = useCallback(async () => {
+    try {
+      setExamCorrections(await loadExamCorrections());
+      setExamCorrectionError("");
+      return true;
+    } catch (error) {
+      setExamCorrectionError(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  }, []);
+  useEffect(() => {
+    void refreshExamCorrections();
+    const refreshOnFocus = () => { void refreshExamCorrections(); };
+    window.addEventListener("focus", refreshOnFocus);
+    return () => window.removeEventListener("focus", refreshOnFocus);
+  }, [refreshExamCorrections]);
   const realProtection = useRealExamProtection();
   useEffect(() => {
     if (realProtection.sourceIds.size || realProtection.unavailable) void clearMcpSharedContexts().catch(() => setExamSaveError("실전 자료의 이전 MCP 공유를 해제하지 못했습니다. 연결을 확인해 주세요."));
@@ -467,7 +488,7 @@ function AppContent() {
   const selectedEntryPaneOverride = selectedId ? shell.entryPaneOverrides[selectedId] : undefined;
 
   useEffect(() => {
-    const compact = window.matchMedia(selected?.entryKind === "problem_sheet" ? "(max-width: 1200px)" : "(max-width: 1100px)");
+    const compact = window.matchMedia("(max-width: 1100px)");
     const updateCompactMode = () => setAutoCompactEntryPane(Boolean(selectedId) && compact.matches);
     updateCompactMode();
     compact.addEventListener("change", updateCompactMode);
@@ -610,7 +631,10 @@ function AppContent() {
     upsertMemoTemplate,
     removeMemoTemplate,
     refreshSettings,
-    refreshExamSessions: reloadExamSessions,
+    refreshExamSessions: async () => {
+      const [sessions, corrections] = await Promise.all([reloadExamSessions(), refreshExamCorrections()]);
+      return sessions && corrections;
+    },
     refreshReviewSessions: reviewSessions.refresh,
     setReviewSessionsRestoreReloadBlocked: reviewSessions.setRestoreReloadBlocked,
     discardActiveSessionAfterRestore,
@@ -1009,6 +1033,7 @@ function AppContent() {
           </div>
         )}
         {error && <ErrorNotice message={error} onRetry={() => void refresh()} onDismiss={clearError} />}
+        {examCorrectionError && <p role="alert">{examCorrectionError}</p>}
         {examSessionsLoadError && (
           <ErrorNotice
             message={examSessionsLoadError}
@@ -1170,7 +1195,7 @@ function AppContent() {
           {examSession ? (
             <Suspense fallback={<LoadingPlaceholder layout="detail" className="detail-panel" message="시험을 여는 중…" />}>
             <ExamSessionOverlay
-              session={hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams)}
+              session={applyExamCorrections(hydrateSessionSourceReferences(studyExamSession ?? examSession, generatedExamController.exams), examCorrections)}
               generated={Boolean(activeGeneratedExam)}
               hideAnswers={settings.viewPreferences.hideAnswers}
               examPreferences={settings.examPreferences}
@@ -1328,6 +1353,8 @@ function AppContent() {
               onTitleChange={(entry, title) =>
                 patchEntry(entry.id, { title })
               }
+              onSaveAssessmentRecovery={patch => patchEntry(selected.id, patch)}
+              onExamRegraded={refreshExamCorrections}
               onQuestionMetaChange={(entry, nextQuestionMeta) =>
                 patchEntry(entry.id, (current) => ({
                   questionMeta: typeof nextQuestionMeta === "function"
@@ -1478,7 +1505,7 @@ function AppContent() {
           if (matches.length !== 1) throw new Error("확인할 문항을 고유하게 찾지 못했습니다.");
           const target = matches[0];
           const answer = target.snapshot.solutionAnswer;
-          if (!answer || !["gpt_estimate", "conflict"].includes(answer.answerProvenance?.kind ?? "")) throw new Error("이 문항은 정답 확인이 필요하지 않거나 저장된 답을 찾을 수 없습니다.");
+          if (!answer || !needsAssessmentConfirmation(answer)) throw new Error("이 문항은 정답 확인이 필요하지 않거나 저장된 답을 찾을 수 없습니다.");
           const confirmed = confirmAssessmentAnswer(answer);
           const updated: GeneratedExam = {
             ...exam,

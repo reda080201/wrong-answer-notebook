@@ -46,7 +46,7 @@ export interface ImportQuestionDraft {
   confirmed?: { groupId?: boolean; order?: boolean; content?: boolean; answer?: boolean; figures?: boolean };
 }
 export type ImportEntryMetadata = Partial<Pick<EntryFormData,
-  "problemSource" | "importAudit" | "questionMeta" | "sheetGroup" | "tags" |
+  "problemSource" | "importAudit" | "assessmentAlternatives" | "questionMeta" | "sheetGroup" | "tags" |
   "difficulty" | "difficultyScore" | "concepts" | "checklist" | "learningBlocks" |
   "originalDocuments" | "questionSourceCrops" | "questionSolutionHotspots" | "memo" | "myAnswer" | "correctAnswer" | "annotations" | "difficult" | "mastered"
 >> & { unknownFields?: Record<string, unknown> };

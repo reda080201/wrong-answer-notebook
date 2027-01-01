@@ -89,6 +89,16 @@ export function createImportCommitActions({
         stagedImageMap.set(normalizeImportImageKey(staged), staged);
       });
     }
+    if (visualResult) {
+      const required = [
+        ...(normalizedDraft.sourcePageImages ?? []),
+        ...(normalizedDraft.questionSourceCrops ?? []).flatMap(crop => [crop.image, crop.sourcePageImage]),
+      ];
+      if (required.some(image => image && !stagedImageMap.has(normalizeImportImageKey(image)))) {
+        setOperationError("문항 원본 또는 페이지의 임시 파일 연결이 누락되었습니다. 원본을 다시 확인하세요.");
+        return;
+      }
+    }
     const safeDraft = visualResult
       ? mapEntryImportImageReferences(
           normalizedDraft,
@@ -107,7 +117,8 @@ export function createImportCommitActions({
             : [...new Set([...(draft.questionImages ?? []), ...images])],
       sourcePageImages: isSupplementalMode
         ? sourceImages
-        : (visualResult?.sourcePageImages ?? draft.sourcePageImages ?? []),
+        // Page numbers refer to this entry's ordered subset, even when other pages were staged.
+        : (safeDraft.sourcePageImages?.length ? safeDraft.sourcePageImages : visualResult?.sourcePageImages ?? []),
     };
     const saved = await runSave(async () => {
       if (isSupplementalMode) {

@@ -1,10 +1,12 @@
 declare module "pdfjs-dist/legacy/build/pdf.mjs" {
   interface PDFPageViewport {
+    convertToViewportPoint(x: number, y: number): number[];
     width: number;
     height: number;
   }
 
   interface PDFPageProxy {
+    getTextContent(): Promise<{ items: unknown[] }>;
     cleanup(): boolean;
     getViewport(options: { scale: number }): PDFPageViewport;
     render(options: {

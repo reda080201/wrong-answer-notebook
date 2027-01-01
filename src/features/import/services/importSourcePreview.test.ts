@@ -11,8 +11,9 @@ describe("import original preview", () => {
     expect(importSourcePreview({ ...question, source: { page: 3 } }, { structuredQuestions: [question], sourcePageImages: ["page1.png"] }).images).toEqual([]);
   });
   it("does not use normalized duplicate numbers to attach figures", () => {
-    const result = importSourcePreview({ ...question, source: undefined }, { structuredQuestions: [question, { ...question, questionNumber: "01번" }], figures: [figure] });
+    const result = importSourcePreview({ ...question, source: undefined }, { structuredQuestions: [question, { ...question, questionNumber: "01번" }], figures: [figure], questionSourceCrops: [{questionNumber: "1", image: "unknown.png"}] });
     expect(result.images).toEqual([]); expect(result.ambiguous).toBe(true);
+    expect(result.regions).toBeUndefined();
   });
   it("allows unique explicit figure IDs even when question numbers repeat", () => {
     expect(importSourcePreview({ ...question, source: undefined, figureIds: ["f"] }, { structuredQuestions: [question, question], figures: [figure] }).images).toEqual(["page2.png", "crop.png"]);

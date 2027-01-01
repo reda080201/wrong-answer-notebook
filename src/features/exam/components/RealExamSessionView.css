@@ -83,7 +83,7 @@
 .real-exam-result-detail { margin-top: var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
 .real-exam-result-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .real-exam-expired, .real-exam-warning { padding: var(--space-2) var(--space-4); color: var(--state-warning-text); background: color-mix(in srgb, var(--warning) 12%, var(--surface)); }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .real-exam-layout, .real-exam-layout--sheet-collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(320px, 1fr) auto; gap: 8px; padding: 8px; overflow: auto; }
   .real-exam-answer-sheet { border-inline-start: 0; border-top: 1px solid var(--border); max-height: 42dvh; }
   .real-exam-layout--sheet-collapsed .real-exam-answer-sheet { max-height: 52px; }

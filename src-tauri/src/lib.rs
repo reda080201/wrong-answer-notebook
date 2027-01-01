@@ -545,6 +545,77 @@ fn load_exam_sessions(
 }
 
 #[tauri::command]
+fn load_exam_corrections(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    read_exam_corrections(&app_dir(&app)?)
+}
+
+fn read_exam_corrections(directory: &std::path::Path) -> Result<serde_json::Value, String> {
+    let value = load_array_json_file(
+        &directory.join("exam-corrections.json"),
+        "재채점 기록 형식을 확인할 수 없습니다.",
+    )?;
+    validate_persistent_store_value("exam-corrections.json", &value)?;
+    Ok(value)
+}
+
+#[tauri::command]
+fn append_exam_corrections(
+    app: tauri::AppHandle,
+    store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
+    expected: Vec<serde_json::Value>,
+    additions: Vec<serde_json::Value>,
+) -> Result<(), String> {
+    persist_exam_corrections(&app_dir(&app)?, &store, expected, additions)
+}
+
+fn persist_exam_corrections(
+    directory: &std::path::Path,
+    store: &notebook_store::NotebookStore,
+    expected: Vec<serde_json::Value>,
+    additions: Vec<serde_json::Value>,
+) -> Result<(), String> {
+    store.with_write_lock(|| {
+        let current = read_exam_corrections(directory)?;
+        if current.as_array() != Some(&expected) {
+            return Err("재채점 기록이 변경되었습니다. 다시 미리 보세요.".into());
+        }
+        let updates = serde_json::Value::Array(additions);
+        validate_persistent_store_value("exam-corrections.json", &updates)?;
+        let sessions_path = directory.join("exam-sessions.json");
+        exam_submission::reconcile_locked(
+            store,
+            &sessions_path,
+            &directory.join(exam_submission::EXAM_SUBMISSION_JOURNAL_FILE),
+        )?;
+        let sessions = load_array_json_file(&sessions_path, "시험 기록 형식을 확인할 수 없습니다.")?;
+        let sessions = sessions.as_array().ok_or("시험 기록 형식을 확인할 수 없습니다.")?;
+        let mut next = expected;
+        for update in updates.as_array().ok_or("재채점 기록을 확인할 수 없습니다.")? {
+            let session = sessions.iter().find(|session| {
+                session["id"] == update["sessionId"] && session["updatedAt"] == update["submittedVersion"]
+                    && session["status"] == "submitted"
+            }).ok_or("제출 기록이 변경되었습니다. 다시 미리 보세요.")?;
+            let questions = session["questions"].as_array().ok_or("시험 문항을 확인할 수 없습니다.")?;
+            let mut matching = questions.iter().filter(|item| item["id"] == update["questionId"]);
+            let question = matching.next().ok_or("재채점 대상 문항을 찾을 수 없습니다.")?;
+            if matching.next().is_some() {
+                return Err("재채점 대상 문항이 중복됩니다.".into());
+            }
+            let current_answer = next.iter().rev().find(|item| {
+                item["sessionId"] == update["sessionId"]
+                    && item["submittedVersion"] == update["submittedVersion"]
+                    && item["questionId"] == update["questionId"]
+            }).map(|item| &item["answer"]).unwrap_or(&question["correctAnswer"]);
+            if *current_answer != update["previousAnswer"] || update["answer"] == update["previousAnswer"] {
+                return Err("채점 정답이 변경되었습니다. 다시 미리 보세요.".into());
+            }
+            next.push(update.clone());
+        }
+        write_json_atomic(&directory.join("exam-corrections.json"), &serde_json::Value::Array(next))
+    })
+}
+
+#[tauri::command]
 fn save_exam_sessions(
     app: tauri::AppHandle,
     store: tauri::State<'_, Arc<notebook_store::NotebookStore>>,
@@ -994,6 +1065,17 @@ pub(crate) fn validate_persistent_store_value(
         .ok_or_else(|| format!("{name} 형식이 올바르지 않습니다. 배열이어야 합니다."))?;
     match name {
         "exam-sessions.json" => exam_submission::validate_sessions_value(value),
+        "exam-corrections.json" => {
+            let keys = ["sessionId", "submittedVersion", "questionId", "previousAnswer", "answer", "correctedAt"];
+            if items.iter().all(|item| keys.iter().all(|key| {
+                item.get(*key).and_then(serde_json::Value::as_str)
+                    .is_some_and(|value| !value.trim().is_empty())
+            })) {
+                Ok(())
+            } else {
+                Err("재채점 기록에 필요한 값이 비어 있습니다.".into())
+            }
+        }
         "generated-exams.json" => {
             for item in items {
                 let object = item
@@ -1293,6 +1375,30 @@ mod tests {
         extension_from_magic, resolve_import_image_extension, validate_image_header_bytes,
         validate_import_filename_hint, MAX_IMPORT_IMAGE_BYTES,
     };
+
+    #[test]
+    fn exam_corrections_keep_submissions_and_reject_partial_or_stale_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let store = notebook_store::NotebookStore::new(path.join("entries.json"), path.join("images"));
+        let sessions = serde_json::json!([{
+            "id": "session", "status": "submitted", "updatedAt": "version",
+            "questions": [{"id": "question", "correctAnswer": "A"}]
+        }]);
+        write_json_atomic(&path.join("exam-sessions.json"), &sessions).unwrap();
+        let correction = serde_json::json!({
+            "sessionId": "session", "submittedVersion": "version", "questionId": "question",
+            "previousAnswer": "A", "answer": "B", "correctedAt": "2026-12-30T09:00:00Z"
+        });
+        let mut invalid = correction.clone();
+        invalid["questionId"] = serde_json::json!("missing");
+        assert!(persist_exam_corrections(path, &store, vec![], vec![correction.clone(), invalid]).is_err());
+        assert_eq!(read_exam_corrections(path).unwrap(), serde_json::json!([]));
+        persist_exam_corrections(path, &store, vec![], vec![correction.clone()]).unwrap();
+        assert!(persist_exam_corrections(path, &store, vec![], vec![correction.clone()]).is_err());
+        assert_eq!(read_exam_corrections(path).unwrap(), serde_json::json!([correction]));
+        assert_eq!(load_array_json_file(&path.join("exam-sessions.json"), "").unwrap(), sessions);
+    }
 
     fn sample_entry() -> WrongAnswerEntry {
         WrongAnswerEntry {
@@ -1717,6 +1823,8 @@ pub fn run() {
             save_entries_if_revision,
             save_entries,
             load_exam_sessions,
+            load_exam_corrections,
+            append_exam_corrections,
             save_exam_sessions,
             save_exam_session,
             submit_exam_transaction,

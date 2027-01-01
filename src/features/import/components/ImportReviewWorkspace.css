@@ -166,3 +166,16 @@
   .import-review-footer-shell { align-items: stretch; flex-direction: column; gap: 0; }
   .import-review-navigation-actions { justify-content: space-between; padding: 0.75rem 1rem 0; }
 }
+
+.import-source-actions:has(#gpt-all-in-one-file:focus-visible) label[for="gpt-all-in-one-file"],
+.import-source-actions:has(#gpt-import-file:focus-visible) label[for="gpt-import-file"],
+.import-visual-paper:has(#visual-paper-file:focus-visible) label[for="visual-paper-file"] {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+.import-source-actions:has(#gpt-all-in-one-file:disabled) label[for="gpt-all-in-one-file"],
+.import-source-actions:has(#gpt-import-file:disabled) label[for="gpt-import-file"],
+.import-visual-paper:has(#visual-paper-file:disabled) label[for="visual-paper-file"] {
+  opacity: .55;
+  cursor: not-allowed;
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { moveQuestion } from "./reorderQuestions";
+import { renameQuestionNumber } from "./renameQuestionNumber";
 import { questionDraftToEntryData, type ImportDraftGroup } from "../model/importWorkspace";
 
 const group = (id: string, ids: string[]): ImportDraftGroup => ({
@@ -10,6 +11,17 @@ const group = (id: string, ids: string[]): ImportDraftGroup => ({
 });
 
 describe("import workspace question movement", () => {
+  it("retains all original regions when a question is renumbered", () => {
+    const draft = group("a", ["a1", "a2"]);
+    draft.entryMetadata = { questionSourceCrops: [
+      { questionNumber: "1", image: "first.png" },
+      { questionNumber: "1", image: "continued.png" },
+      { questionNumber: "2", image: "other.png" },
+    ] };
+    const renamed = renameQuestionNumber(draft, "a1", "7");
+    expect(renamed.entryMetadata?.questionSourceCrops?.map(crop => crop.questionNumber)).toEqual(["7", "7", "2"]);
+    expect(draft.entryMetadata.questionSourceCrops?.[0].questionNumber).toBe("1");
+  });
   it("moves source crops and confirmed solution hotspots with the question", () => {
     const a = group("a", ["a1"]), b = group("b", ["b2", "b3"]);
     a.questions[0].sourcePageAssets = ["a.png"];

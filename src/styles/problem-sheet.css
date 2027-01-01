@@ -92,14 +92,14 @@
 
 .problem-sheet-aux-controls .problem-sheet-select-compact { display: none; }
 
-@media (max-width: 800px) {
+@media (max-width: 1100px) {
   .problem-sheet-primary-controls { justify-content: flex-start; gap: var(--space-1); }
   .problem-sheet-primary-controls .problem-sheet-select-wide { display: none; }
   .problem-sheet-aux-controls .problem-sheet-select-compact { display: inline-flex; }
   .problem-sheet-primary-controls > .ui-button { min-height: var(--control-height-compact); }
 }
 
-@media (min-width: 1101px) and (max-width: 1200px) {
+@media (1100px < width < 1440px) {
   .entry-list {
     width: 250px;
     min-width: 230px;

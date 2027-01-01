@@ -5,6 +5,7 @@ interface ImportSourceLauncherProps {
   onSelectPackage: (files: FileList | null) => void;
   onSelectText: (file: File | undefined) => void;
   zipProgress: { phase: string; completed: number; total: number } | null;
+  disabled?: boolean;
   onCancel: () => void;
 }
 
@@ -12,6 +13,7 @@ export default function ImportSourceLauncher({
   onSelectPackage,
   onSelectText,
   zipProgress,
+  disabled,
   onCancel,
 }: ImportSourceLauncherProps) {
   return (
@@ -35,6 +37,7 @@ export default function ImportSourceLauncher({
           className="import-source-file-input"
           aria-label="올인원 가져오기"
           type="file"
+          disabled={disabled || Boolean(zipProgress)}
           multiple
           accept=".zip,.json,.png,.jpg,.jpeg,.webp,application/zip,application/json,image/png,image/jpeg,image/webp"
           onChange={(event) => onSelectPackage(event.target.files)}
@@ -47,6 +50,7 @@ export default function ImportSourceLauncher({
           className="import-source-file-input"
           aria-label="텍스트 파일 업로드"
           type="file"
+          disabled={disabled || Boolean(zipProgress)}
           accept=".txt,.md,.json,text/plain,text/markdown,application/json"
           onChange={(event) => onSelectText(event.target.files?.[0])}
         />

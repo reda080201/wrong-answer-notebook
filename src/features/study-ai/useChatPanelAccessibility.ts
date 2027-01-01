@@ -4,9 +4,9 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
 
 /** The side panel becomes a modal only when it covers the entire app. */
 export function useChatPanelAccessibility(open: boolean, panelRef: RefObject<HTMLElement | null>, launcherRef: RefObject<HTMLButtonElement | null>) {
-    const [compact, setCompact] = useState(() => window.matchMedia?.("(max-width: 700px)").matches ?? false);
+    const [compact, setCompact] = useState(() => window.matchMedia?.("(max-width: 768px)").matches ?? false);
     useEffect(() => {
-        const media = window.matchMedia?.("(max-width: 700px)");
+        const media = window.matchMedia?.("(max-width: 768px)");
         if (!media) return;
         const change = () => setCompact(media.matches);
         media.addEventListener("change", change);

@@ -14,6 +14,9 @@ export function validateImportWorkspace(workspace: ImportWorkspace): ImportWorks
       const sourceNumber = normalizeQuestionNumber(question.sourceQuestionNumber ?? question.displayQuestionNumber);
       if (displayNumbers.has(displayNumber)) warnings.push({ id: `duplicate-display-${group.id}-${displayNumber}`, severity: "error", message: `표시 문항 번호가 중복되었습니다: ${question.displayQuestionNumber}`, questionId: question.id, groupId: group.id });
       displayNumbers.add(displayNumber);
+      if ((group.entryMetadata?.questionMeta ?? []).filter(meta => normalizeQuestionNumber(meta.questionNumber) === displayNumber).length > 1) {
+        warnings.push({ id: `assessment-conflict-${question.id}`, severity: "error", message: "중복 평가 중 사용할 후보를 선택해 주세요.", questionId: question.id, groupId: group.id });
+      }
       if (sourceNumbers.has(sourceNumber)) warnings.push({ id: `duplicate-source-${group.id}-${sourceNumber}`, severity: "warning", message: `원본 문항 번호가 중복되었습니다: ${question.sourceQuestionNumber ?? question.displayQuestionNumber}`, questionId: question.id, groupId: group.id });
       sourceNumbers.add(sourceNumber);
       if (question.groupId !== group.id) warnings.push({ id: `group-${question.id}`, severity: "error", message: "문항이 존재하지 않거나 다른 group을 참조합니다.", questionId: question.id, groupId: group.id });

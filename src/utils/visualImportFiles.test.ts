@@ -30,3 +30,28 @@ it.each(["success", "failure", "oversized", "cancel"])("releases canvas/page/doc
   if (mode === "oversized") expect(render).not.toHaveBeenCalled();
   else { expect(canvas?.width).toBe(0); expect(canvas?.height).toBe(0); }
 });
+
+it("renders 13 pages in paged import mode and retains raster evidence even when text extraction fails", async () => {
+  const cleanup = vi.fn();
+  const onPdfText = vi.fn();
+  const getPage = async (number: number) => ({
+    getViewport: ({ scale }: { scale: number }) => ({
+      width: 200 * scale, height: 300 * scale, convertToViewportPoint: () => [50, 90],
+    }),
+    getTextContent: async () => {
+      if (number === 7) throw new Error("invalid character map");
+      return { items: [{ str: number + ". 수학", transform: [1,0,0,1,20,30] }] };
+    },
+    render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }), cleanup,
+  });
+  mocks.getDocument.mockReturnValue({promise:Promise.resolve({numPages:13,getPage,destroy:async () => undefined})});
+  vi.spyOn(HTMLCanvasElement.prototype,"getContext").mockReturnValue({} as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype,"toBlob").mockImplementation(callback => callback(new Blob(["fixture"], {type:"image/png"})));
+  const file = {name:"test.pdf",type:"application/pdf",arrayBuffer:async () => new ArrayBuffer(0)} as File;
+  await expect(rasterizeVisualImportFile(file, {pageBudget:12})).rejects.toThrow("12페이지");
+  const pages = await rasterizeVisualImportFile(file, {pageBudget:300,onPdfText});
+  expect(pages).toHaveLength(13);
+  expect(onPdfText).toHaveBeenNthCalledWith(7,7,[]);
+  expect(onPdfText).toHaveBeenNthCalledWith(13,13,[{text:"13. 수학",x:0.1,y:0.12}]);
+  expect(cleanup).toHaveBeenCalledTimes(13);
+});

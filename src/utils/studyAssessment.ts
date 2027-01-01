@@ -19,7 +19,7 @@ export function normalizeAnswerProvenance(raw: unknown, stored = false): AnswerP
   if (raw === undefined) return undefined;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("정답 출처 형식이 잘못되었습니다.");
   const value = raw as Partial<AnswerProvenance>;
-  if (!["gpt_estimate", "source", "conflict", "user_confirmed"].includes(value.kind ?? "")) throw new Error("정답 출처 형식이 잘못되었습니다.");
+  if (!["gpt_estimate", "source", "conflict", "unverified_import", "user_confirmed"].includes(value.kind ?? "")) throw new Error("정답 출처 형식이 잘못되었습니다.");
   const confirmed = stored && value.kind === "user_confirmed" && typeof value.confirmedAt === "string" && Number.isFinite(Date.parse(value.confirmedAt));
   return {
     kind: value.kind === "user_confirmed" ? confirmed ? "user_confirmed" : "gpt_estimate" : value.kind!,
@@ -29,10 +29,19 @@ export function normalizeAnswerProvenance(raw: unknown, stored = false): AnswerP
   };
 }
 
-export function isAnswerReadyForGrading(answer: Pick<SheetAnswerItem, "answer" | "answerProvenance"> | undefined): boolean {
+type GradingAnswer = Pick<SheetAnswerItem, "answer" | "answerProvenance" | "needsReview" | "processingStatus">;
+
+export function isAnswerReadyForGrading(answer: GradingAnswer | undefined): boolean {
   if (!answer?.answer?.trim()) return false;
   const provenance = answer.answerProvenance;
-  return !provenance || provenance.kind === "source" || provenance.kind === "user_confirmed" && typeof provenance.confirmedAt === "string" && Number.isFinite(Date.parse(provenance.confirmedAt));
+  // A legacy/manual answer has no model provenance. Its unrelated review flags are unchanged.
+  if (!provenance) return true;
+  if (provenance.kind === "source") return !answer.needsReview && answer.processingStatus !== "needs_review" && answer.processingStatus !== "rejected";
+  return provenance.kind === "user_confirmed" && typeof provenance.confirmedAt === "string" && Number.isFinite(Date.parse(provenance.confirmedAt));
+}
+
+export function needsAssessmentConfirmation(answer: GradingAnswer | undefined): boolean {
+  return Boolean(answer?.answerProvenance && !isAnswerReadyForGrading(answer));
 }
 
 export function confirmAssessmentAnswer(answer: SheetAnswerItem, now = new Date().toISOString()): SheetAnswerItem {

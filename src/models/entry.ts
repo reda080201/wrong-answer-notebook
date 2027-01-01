@@ -357,6 +357,19 @@ export interface QuestionMeta {
   updatedAt: string;
 }
 
+export interface AssessmentAlternative {
+  id: string;
+  meta: QuestionMeta;
+  learningBlocks?: LearningBlock[];
+}
+
+export interface AssessmentAlternatives {
+  questionId: string;
+  questionNumber: string;
+  activeId: string;
+  archived: AssessmentAlternative[];
+}
+
 export interface SheetGroup {
   groupId: string;
   groupTitle: string;
@@ -452,6 +465,7 @@ export interface WrongAnswerEntry {
   answerKey?: SheetAnswerItem[];
   figures?: SheetFigureItem[];
   questionMeta?: QuestionMeta[];
+  assessmentAlternatives?: AssessmentAlternatives[];
   /** Authoritative v2 question data. Older entries continue to use `question`. */
   structuredQuestions?: StructuredQuestion[];
   /** Malformed legacy structured data retained without making it active. */
@@ -461,6 +475,8 @@ export interface WrongAnswerEntry {
   sheetGroup?: SheetGroup;
   importAudit?: ImportAudit;
   rejectedNotes?: string[];
+  /** Vision has already separated handwriting. Matching print is not a deletion target. */
+  rejectedNotesMode?: "observation";
   mistakeAnalysis?: MistakeAnalysis;
   review?: ReviewState;
   reviewAttempts?: ReviewAttempt[];
