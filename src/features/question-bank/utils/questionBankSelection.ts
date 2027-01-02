@@ -11,8 +11,10 @@ export function filtersForPreferences(filters: QuestionBankFilters): QuestionBan
   ) as QuestionBankStoredFilters;
 }
 
+const compareQuestionNumber = new Intl.Collator("ko", { numeric: true }).compare;
+
 function naturalQuestionOrder(left: QuestionBankItem, right: QuestionBankItem): number {
-  return left.questionNumber.localeCompare(right.questionNumber, "ko", { numeric: true }) || left.id.localeCompare(right.id);
+  return compareQuestionNumber(left.questionNumber, right.questionNumber) || left.id.localeCompare(right.id);
 }
 
 export function sortQuestionBankItems(items: QuestionBankItem[], sort: QuestionBankSort): QuestionBankItem[] {

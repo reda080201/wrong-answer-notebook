@@ -39,7 +39,7 @@ body:has(> .study-ai-launcher) :is(.library-resource-pane, .learning-hub) {
   font: var(--type-body);
 }
 
-body:has(.study-control-row--primary .study-control-nav-button[aria-label="AI 학습 대화 열기"],
+body:has(.study-control-row--primary .study-control-nav-button.study-ai-open,
          .question-bank-view, .exam-session-view, .real-exam-session) > .study-ai-launcher {
   display: none;
 }

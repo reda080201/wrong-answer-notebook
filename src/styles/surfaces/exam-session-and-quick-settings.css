@@ -1,7 +1,7 @@
 .exam-session-overlay {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-study-overlay);
   overflow: auto;
   padding: 1rem;
   background: var(--surface);

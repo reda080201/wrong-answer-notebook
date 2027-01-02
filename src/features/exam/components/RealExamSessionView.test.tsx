@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ExamSession } from "../../../types";
 import RealExamSessionView from "./RealExamSessionView";
@@ -13,6 +13,27 @@ function createEssaySession(): ExamSession {
 }
 
 describe("RealExamSessionView response editors", () => {
+  it("continues to expire the exam when the timer display is hidden", async () => {
+    vi.useFakeTimers();
+    try {
+      const onSubmit = vi.fn();
+      const session = {
+        ...createEssaySession(),
+        mode: "real" as const,
+        showTimer: false,
+        deadlineAt: new Date(Date.now() + 2_000).toISOString(),
+      };
+      render(<RealExamSessionView session={session} onChange={vi.fn()} onSubmit={onSubmit} onClose={vi.fn()} />);
+      expect(screen.getByLabelText("남은 시간")).toHaveTextContent("타이머 숨김");
+      expect(screen.getAllByRole("textbox", { name: "1번 답안" })[0]).toBeEnabled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      expect(screen.getAllByRole("textbox", { name: "1번 답안" })[0]).toBeDisabled();
+      expect(onSubmit).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("uses a dedicated 72px expand rail when the answer sheet is collapsed", () => {
     const onChange = vi.fn();
     const session = { ...createEssaySession(), answerSheetOpen: false };

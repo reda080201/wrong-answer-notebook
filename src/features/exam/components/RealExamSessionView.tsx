@@ -1,5 +1,5 @@
 import StudyAiButton from "../../study-ai/StudyAiButton";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prefersCompactExamLayout } from "../services/examLayout";
 import type { ExamPreferences, ExamSession } from "../../../types";
 import MathText from "../../../components/MathText";
@@ -35,12 +35,72 @@ function formatTime(seconds: number): string {
   return `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
+function ExamTimer({ deadlineAt, hidden }: { deadlineAt?: string; hidden: boolean }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!deadlineAt || hidden) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [deadlineAt, hidden]);
+
+  return <strong aria-label="남은 시간">{!deadlineAt
+    ? "시간 제한 없음"
+    : hidden ? "타이머 숨김" : formatTime(getRemainingExamSeconds(deadlineAt, new Date(now)))}</strong>;
+}
+
+function readDeadlinePhase(deadlineAt?: string) {
+  if (!deadlineAt) return "untimed";
+  const remaining = getRemainingExamSeconds(deadlineAt);
+  return remaining === 0 ? "expired" : remaining <= 300 ? "warning" : "running";
+}
+
 function resolveAnswerSheetLayout(session: ExamSession): "vertical" | "horizontal" {
   if (session.answerSheetLayout === "vertical" || session.answerSheetLayout === "horizontal") return session.answerSheetLayout;
   const mathOrMixed = /수학|math/i.test(session.subject)
     || !session.questions.every((question) => isMultipleChoiceQuestion(question.questionType, question.choices));
   return mathOrMixed ? "vertical" : "horizontal";
 }
+
+interface ExamAnswerRowProps {
+  question: ExamSession["questions"][number];
+  response?: ExamSession["responses"][number];
+  index: number;
+  current: boolean;
+  disabled: boolean;
+  navigateToQuestion(index: number): void;
+  changeResponse(number: string, patch: PaperResponsePatch): void;
+}
+
+const ExamAnswerRow = memo(function ExamAnswerRow({
+  question, response, index, current, disabled, navigateToQuestion, changeResponse,
+}: ExamAnswerRowProps) {
+  const answered = Boolean(response?.response.trim());
+  return (
+    <div
+      className={`real-exam-answer-item ${answered ? "is-answered" : "is-unanswered"}${current ? " is-current" : ""}${response?.markedForReview ? " is-marked" : ""}`}
+    >
+      <button
+        type="button"
+        className="real-exam-answer-jump"
+        aria-current={current ? "step" : undefined}
+        aria-label={`${question.questionNumber}번 ${answered ? "응답" : "미응답"}${response?.markedForReview ? ", 검토 표시" : ""}${current ? ", 현재 문항" : ""}`}
+        onClick={() => navigateToQuestion(index)}
+      >
+        <strong>{question.questionNumber}</strong>
+        <span className="real-exam-answer-status-dot" aria-hidden="true" />
+        <span className="real-exam-answer-status-label">{answered ? "응답" : "미응답"}</span>
+        {response?.markedForReview && <em>검토</em>}
+      </button>
+      <ExamResponseEditor
+        question={question}
+        response={response}
+        compact
+        disabled={disabled}
+        onChange={(value) => changeResponse(question.questionNumber, { response: value })}
+      />
+    </div>
+  );
+});
 
 export default function RealExamSessionView({ session, onChange, onUpdateSession, onSubmit, onSubmittingChange, hideAnswers = false, examPreferences, onClose, closeDisabled = false, saveError = null, saving = false, onRetrySave, onStartReview }: RealExamSessionViewProps) {
   const sessionRef = useRef(session);
@@ -57,25 +117,42 @@ export default function RealExamSessionView({ session, onChange, onUpdateSession
   const [submitError, setSubmitError] = useState<string | null>(null);
   const submittingRef = useRef(false);
   const [answerSheetOpen, setAnswerSheetOpen] = useState(() => session.answerSheetOpen ?? (prefersCompactExamLayout() ? false : examPreferences?.realExamAnswerSheetOpen ?? true));
-  const [now, setNow] = useState(() => Date.now());
+  const [deadlineState, setDeadlineState] = useState(() => ({ deadlineAt: session.deadlineAt, phase: readDeadlinePhase(session.deadlineAt) }));
   const [filter, setFilter] = useState<"all" | "wrong" | "unanswered" | "marked">("all");
   const selectedResultNumber = session.questions[session.currentQuestionIndex]?.questionNumber;
   const [deadlineWarning, setDeadlineWarning] = useState(false);
   const deadlineWarnedRef = useRef(false);
   const autoSubmittedRef = useRef(false);
-  const expired = isExamExpired(session, new Date(now));
-  const remaining = session.deadlineAt ? getRemainingExamSeconds(session.deadlineAt, new Date(now)) : 0;
+  const phase = deadlineState.deadlineAt === session.deadlineAt ? deadlineState.phase : readDeadlinePhase(session.deadlineAt);
+  const expired = session.mode === "real" && phase === "expired";
   const score = session.status === "submitted" ? (session.score ?? scoreExamSession(session)) : null;
   const responses = useMemo(() => new Map(session.responses.map((item) => [item.questionNumber, item])), [session.responses]);
-  const unanswered = session.questions.filter((question) => !responses.get(question.questionNumber)?.response.trim()).map((question) => question.questionNumber);
-  const marked = session.questions.filter((question) => responses.get(question.questionNumber)?.markedForReview).map((question) => question.questionNumber);
+  const { unanswered, marked, answeredCount } = useMemo(() => {
+    const unanswered: string[] = [];
+    const marked: string[] = [];
+    for (const question of session.questions) {
+      const response = responses.get(question.questionNumber);
+      if (!response?.response.trim()) unanswered.push(question.questionNumber);
+      if (response?.markedForReview) marked.push(question.questionNumber);
+    }
+    return { unanswered, marked, answeredCount: session.responses.filter(item => item.response.trim()).length };
+  }, [responses, session.questions, session.responses]);
   const currentQuestionIndex = session.currentQuestionIndex ?? 0;
   const safeCurrentQuestionIndex = Math.max(0, Math.min(currentQuestionIndex, session.questions.length - 1));
   const answerSheetLayout = resolveAnswerSheetLayout(session);
 
   useEffect(() => {
     if (session.status !== "in_progress" || !session.deadlineAt) return undefined;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const deadlineAt = session.deadlineAt;
+    let previousPhase: ReturnType<typeof readDeadlinePhase> | undefined;
+    const check = () => {
+      const next = readDeadlinePhase(deadlineAt);
+      if (next === previousPhase) return;
+      previousPhase = next;
+      setDeadlineState(current => current.deadlineAt === deadlineAt && current.phase === next
+        ? current : { deadlineAt, phase: next });
+    };
+    const timer = window.setInterval(check, 1000);
     return () => window.clearInterval(timer);
   }, [session.deadlineAt, session.status]);
 
@@ -118,7 +195,7 @@ export default function RealExamSessionView({ session, onChange, onUpdateSession
 
   useEffect(() => {
     if (sessionRef.current.status !== "in_progress" || !sessionRef.current.deadlineAt) return;
-    if (examPreferences?.warnBeforeEnd !== false && remaining > 0 && remaining <= 300 && !deadlineWarnedRef.current) {
+    if (examPreferences?.warnBeforeEnd !== false && phase === "warning" && !deadlineWarnedRef.current) {
       deadlineWarnedRef.current = true;
       setDeadlineWarning(true);
     }
@@ -127,7 +204,7 @@ export default function RealExamSessionView({ session, onChange, onUpdateSession
       void submit();
     }
     if (!expired) autoSubmittedRef.current = false;
-  }, [examPreferences?.autoSubmitOnTimeExpired, examPreferences?.warnBeforeEnd, expired, remaining, session.deadlineAt, submit]);
+  }, [examPreferences?.autoSubmitOnTimeExpired, examPreferences?.warnBeforeEnd, expired, phase, session.deadlineAt, submit]);
 
   const visibleQuestions = score && filter !== "all"
     ? session.questions.filter((question) => {
@@ -175,15 +252,9 @@ export default function RealExamSessionView({ session, onChange, onUpdateSession
         </div>
         <div className="real-exam-header-status">
           <StudyAiButton />
-          <strong aria-label="남은 시간">
-            {session.deadlineAt
-              ? session.showTimer === false
-                ? "타이머 숨김"
-                : formatTime(remaining)
-              : "시간 제한 없음"}
-          </strong>
+          <ExamTimer deadlineAt={session.deadlineAt} hidden={session.showTimer === false} />
           <span>
-            응답 {session.responses.filter((item) => item.response.trim()).length}/{session.questions.length}
+            응답 {answeredCount}/{session.questions.length}
           </span>
           <Button
             variant="primary"
@@ -382,37 +453,18 @@ export default function RealExamSessionView({ session, onChange, onUpdateSession
           )}
           {answerSheetOpen && (
             <div className={`real-exam-answer-grid real-exam-answer-grid--${answerSheetLayout}`}>
-              {session.questions.map((question, index) => {
-                const response = responses.get(question.questionNumber);
-                const answered = Boolean(response?.response.trim());
-                const current = index === safeCurrentQuestionIndex;
-                return (
-                  <div
-                    key={question.id}
-                    className={`real-exam-answer-item ${answered ? "is-answered" : "is-unanswered"}${current ? " is-current" : ""}${response?.markedForReview ? " is-marked" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      className="real-exam-answer-jump"
-                      aria-current={current ? "step" : undefined}
-                      aria-label={`${question.questionNumber}번 ${answered ? "응답" : "미응답"}${response?.markedForReview ? ", 검토 표시" : ""}${current ? ", 현재 문항" : ""}`}
-                      onClick={() => navigateToQuestion(index)}
-                    >
-                      <strong>{question.questionNumber}</strong>
-                      <span className="real-exam-answer-status-dot" aria-hidden="true" />
-                      <span className="real-exam-answer-status-label">{answered ? "응답" : "미응답"}</span>
-                      {response?.markedForReview && <em>검토</em>}
-                    </button>
-                    <ExamResponseEditor
-                      question={question}
-                      response={response}
-                      compact
-                      disabled={session.status === "submitted" || expired}
-                      onChange={(value) => changeResponse(question.questionNumber, { response: value })}
-                    />
-                  </div>
-                );
-              })}
+              {session.questions.map((question, index) => (
+                <ExamAnswerRow
+                  key={question.id}
+                  question={question}
+                  response={responses.get(question.questionNumber)}
+                  index={index}
+                  current={index === safeCurrentQuestionIndex}
+                  disabled={session.status === "submitted" || expired}
+                  navigateToQuestion={navigateToQuestion}
+                  changeResponse={changeResponse}
+                />
+              ))}
             </div>
           )}
         </aside>

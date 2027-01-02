@@ -13,6 +13,18 @@ export function buildStudyStatistics(exams: ExamSession[], reviews: ReviewSessio
     return { day: localDay(date), examAnswers: 0, reviewRatings: 0 };
   });
   const byDay = new Map(activity.map(day => [day.day, day]));
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (days - 1));
+  const end = new Date(now);
+  end.setHours(0, 0, 0, 0);
+  end.setDate(end.getDate() + 1);
+  const startTime = start.getTime();
+  const endTime = end.getTime();
+  const findDay = (timestamp: string) => {
+    const time = Date.parse(timestamp);
+    return time >= startTime && time < endTime ? byDay.get(localDay(new Date(time))) : undefined;
+  };
   const subjects = new Map<string, { subject: string; graded: number; correct: number }>();
   const units = new Map<string, { label: string; graded: number; wrong: number }>();
   const mistakes = new Map<string, { key: string; title: string; number: string; wrong: number }>();
@@ -23,7 +35,7 @@ export function buildStudyStatistics(exams: ExamSession[], reviews: ReviewSessio
   let completedReviews = 0;
   for (const exam of exams) {
     if (exam.status !== "submitted" || !exam.score || testIds.has(exam.id)) continue;
-    const day = byDay.get(localDay(new Date(exam.submittedAt ?? exam.score.scoredAt)));
+    const day = findDay(exam.submittedAt ?? exam.score.scoredAt);
     if (!day) continue;
     testIds.add(exam.id);
     const questions = new Map(exam.questions.map(question => [normalizeQuestionNumber(question.questionNumber), question]));
@@ -59,9 +71,9 @@ export function buildStudyStatistics(exams: ExamSession[], reviews: ReviewSessio
     }
   }
   for (const review of reviews) {
-    if (review.completedAt && byDay.has(localDay(new Date(review.completedAt)))) completedReviews++;
+    if (review.completedAt && findDay(review.completedAt)) completedReviews++;
     for (const event of review.reviewEvents) {
-      const day = byDay.get(localDay(new Date(event.reviewedAt)));
+      const day = findDay(event.reviewedAt);
       if (!day || reviewIds.has(event.id)) continue;
       reviewIds.add(event.id);
       day.reviewRatings++;

@@ -63,21 +63,15 @@ export async function rasterizeVisualImportFile(
   const data = new Uint8Array(await file.arrayBuffer());
   throwIfAborted();
   const loadingTask = pdfjs.getDocument({ data, isEvalSupported: false });
-  const cancelLoading = () => { void loadingTask.destroy().catch(() => undefined); };
+  let disposal: Promise<void> | undefined;
+  const destroy = () => disposal ??= loadingTask.destroy();
+  const cancelLoading = () => { void destroy().catch(() => undefined); };
   options.signal?.addEventListener("abort", cancelLoading, { once: true });
-  let pdf: Awaited<typeof loadingTask.promise>;
   try {
-    pdf = await loadingTask.promise;
-  } catch (error) {
-    if (!options.signal?.aborted) await loadingTask.destroy().catch(() => undefined);
-    throw error;
-  } finally {
-    options.signal?.removeEventListener("abort", cancelLoading);
-  }
-  const baseName = file.name.replace(/\.pdf$/i, "");
-  const pages: File[] = [];
-  try {
+    const pdf = await loadingTask.promise;
     throwIfAborted();
+    const baseName = file.name.replace(/\.pdf$/i, "");
+    const pages: File[] = [];
     const limit = Math.min(options.pageBudget ?? MAX_VISUAL_IMPORT_PAGES, IMPORT_LIMITS.MAX_IMAGE_COUNT);
     if (options.physicalPage === undefined && pdf.numPages > limit) throw new Error(`남은 처리 범위는 ${limit}페이지입니다. PDF를 나눠서 선택하세요.`);
     let bytesLeft = options.byteBudget ?? IMPORT_LIMITS.MAX_UNCOMPRESSED_BYTES;
@@ -90,50 +84,54 @@ export async function rasterizeVisualImportFile(
       const page = await pdf.getPage(pageNumber);
       let canvas: HTMLCanvasElement | undefined;
       try {
-      const base = page.getViewport({ scale: 1 });
-      const scale = options.pageBudget === undefined ? 1.5 : Math.min(2.5, 3000 / Math.max(base.width, base.height));
-      const viewport = page.getViewport({ scale: options.scale ?? scale });
-      const size = validatePdfViewport(viewport.width, viewport.height, pageNumber);
-      if (options.onPdfText) {
-        let runs: PdfTextRun[] = [];
-        try {
-          const content = await page.getTextContent();
-          runs = collectPdfRuns(content.items, viewport);
-        } catch {
-          // A damaged or missing text layer must not prevent a valid page raster from being read.
-          throwIfAborted();
+        const base = page.getViewport({ scale: 1 });
+        const scale = options.pageBudget === undefined ? 1.5 : Math.min(2.5, 3000 / Math.max(base.width, base.height));
+        const viewport = page.getViewport({ scale: options.scale ?? scale });
+        const size = validatePdfViewport(viewport.width, viewport.height, pageNumber);
+        if (options.onPdfText) {
+          let runs: PdfTextRun[] = [];
+          try {
+            const content = await page.getTextContent();
+            runs = collectPdfRuns(content.items, viewport);
+          } catch {
+            // A damaged or missing text layer must not prevent a valid page raster from being read.
+            throwIfAborted();
+          }
+          options.onPdfText(pageNumber, runs);
         }
-        options.onPdfText(pageNumber, runs);
-      }
-      throwIfAborted();
-      canvas = document.createElement("canvas");
-      canvas.width = size.width;
-      canvas.height = size.height;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("PDF 페이지 캔버스를 준비하지 못했습니다.");
-      const renderTask = page.render({ canvas, canvasContext: context, viewport });
-      const cancelRender = () => renderTask.cancel();
-      options.signal?.addEventListener("abort", cancelRender, { once: true });
-      try {
-        await renderTask.promise;
-      } finally {
-        options.signal?.removeEventListener("abort", cancelRender);
-      }
-      throwIfAborted();
-      const image = await canvasToFile(canvas, `${baseName}-page-${String(pageNumber).padStart(3, "0")}.png`);
-      bytesLeft -= image.size;
-      if (bytesLeft < 0 || image.size > IMPORT_LIMITS.MAX_IMAGE_BYTES)
-        throw new Error(`PDF ${pageNumber}쪽에서 원본 이미지 용량 한도를 넘었습니다. PDF를 나눠서 선택하세요.`);
-      pages.push(image);
-      throwIfAborted();
-      options.onProgress?.({ phase: "rasterize", current: pageNumber, total: pdf.numPages });
+        throwIfAborted();
+        canvas = document.createElement("canvas");
+        canvas.width = size.width;
+        canvas.height = size.height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("PDF 페이지 캔버스를 준비하지 못했습니다.");
+        const renderTask = page.render({ canvas, canvasContext: context, viewport });
+        const cancelRender = () => renderTask.cancel();
+        options.signal?.addEventListener("abort", cancelRender, { once: true });
+        try {
+          await renderTask.promise;
+        } finally {
+          options.signal?.removeEventListener("abort", cancelRender);
+        }
+        throwIfAborted();
+        const image = await canvasToFile(canvas, `${baseName}-page-${String(pageNumber).padStart(3, "0")}.png`);
+        bytesLeft -= image.size;
+        if (bytesLeft < 0 || image.size > IMPORT_LIMITS.MAX_IMAGE_BYTES)
+          throw new Error(`PDF ${pageNumber}쪽에서 원본 이미지 용량 한도를 넘었습니다. PDF를 나눠서 선택하세요.`);
+        pages.push(image);
+        throwIfAborted();
+        options.onProgress?.({ phase: "rasterize", current: pageNumber, total: pdf.numPages });
       } finally {
         if (canvas) { canvas.width = 0; canvas.height = 0; }
         page.cleanup();
       }
     }
     return pages;
+  } catch (error) {
+    throwIfAborted();
+    throw error;
   } finally {
-    await pdf.destroy();
+    options.signal?.removeEventListener("abort", cancelLoading);
+    await destroy().catch(() => undefined);
   }
 }

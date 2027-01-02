@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import Dialog from "./Dialog";
 
 interface ConfirmOptions {
+  errorDetails?: string;
   title?: string;
   message: string;
   confirmLabel?: string;
@@ -92,16 +93,19 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
           initialFocusRef={request.kind === "prompt" ? promptInputRef : undefined}
           footer={(
             <>
-              <Button data-dialog-initial-focus={request.kind === "confirm" || undefined} onClick={() => close(request.kind === "confirm" ? false : null)}>
+              {!(request.kind === "confirm" && request.options.errorDetails) && <Button data-dialog-initial-focus={request.kind === "confirm" || undefined} onClick={() => close(request.kind === "confirm" ? false : null)}>
                 {request.options.cancelLabel ?? "취소"}
-              </Button>
-              <Button variant={request.kind === "confirm" && request.options.variant === "destructive" ? "danger" : "primary"} onClick={() => close(request.kind === "confirm" ? true : promptValue)}>
+              </Button>}
+              <Button data-dialog-initial-focus={request.kind === "confirm" && request.options.errorDetails ? true : undefined} variant={request.kind === "confirm" && request.options.variant === "destructive" ? "danger" : "primary"} onClick={() => close(request.kind === "confirm" ? true : promptValue)}>
                 {request.options.confirmLabel ?? "확인"}
               </Button>
             </>
           )}
         >
           <p>{request.options.message}</p>
+          {request.kind === "confirm" && request.options.errorDetails && (
+            <details><summary>오류 상세 보기</summary><p style={{ overflowWrap: "anywhere" }}>{request.options.errorDetails}</p></details>
+          )}
           {request.kind === "prompt" && (
             <input
               ref={promptInputRef}

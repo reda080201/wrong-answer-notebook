@@ -36,12 +36,14 @@ body {
   color: var(--ink-primary);
 }
 
-input,
-textarea,
-select,
-optgroup,
-option {
-  font-family: var(--font-ui);
+@layer base {
+  input,
+  textarea,
+  select,
+  optgroup,
+  option {
+    font-family: var(--font-ui);
+  }
 }
 
 #root {
@@ -70,20 +72,22 @@ samp {
   --radius-ui-lg: 0.75rem;
 }
 
-button {
-  font-family: var(--font-ui);
-  cursor: pointer;
-  border: none;
-  background: none;
-}
+@layer base {
+  button {
+    font-family: var(--font-ui);
+    cursor: pointer;
+    border: none;
+    background: none;
+  }
 
-input,
-textarea,
-select {
-  font-family: var(--font-ui);
-  font-size: 0.95rem;
-  color: var(--text);
-  background: var(--bg);
+  input,
+  textarea,
+  select {
+    font-family: var(--font-ui);
+    font-size: 0.95rem;
+    color: var(--text);
+    background: var(--bg);
+  }
 }
 
 ::-webkit-scrollbar {

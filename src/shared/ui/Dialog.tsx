@@ -14,6 +14,25 @@ const FOCUSABLE_SELECTOR = [
 ].join(", ");
 let nextDialogLayer = 0;
 
+// Multiple dialogs can cover the same element and close in any order.
+const hiddenBackgrounds = new WeakMap<HTMLElement, { count: number; inert: boolean; aria: string | null }>();
+function hideBackground(element: HTMLElement) {
+  const state = hiddenBackgrounds.get(element) ?? {
+    count: 0, inert: element.inert, aria: element.getAttribute("aria-hidden"),
+  };
+  state.count++;
+  hiddenBackgrounds.set(element, state);
+  element.inert = true;
+  element.setAttribute("aria-hidden", "true");
+  return () => {
+    if (--state.count) return;
+    hiddenBackgrounds.delete(element);
+    element.inert = state.inert;
+    if (state.aria === null) element.removeAttribute("aria-hidden");
+    else element.setAttribute("aria-hidden", state.aria);
+  };
+}
+
 export type DialogSize = "sm" | "md" | "lg" | "xl" | "fullscreen";
 export type DialogScrollMode = "body" | "custom";
 
@@ -26,6 +45,7 @@ export interface DialogProps {
   titleId?: string;
   backdropClassName?: string;
   className?: string;
+  surfaceOnly?: boolean;
   closeOnBackdrop?: boolean;
   closeDisabled?: boolean;
   busy?: boolean;
@@ -49,6 +69,7 @@ function OpenDialog({
   titleId,
   backdropClassName = "modal-backdrop",
   className = "modal-card",
+  surfaceOnly = false,
   closeOnBackdrop = true,
   closeDisabled = false,
   busy = false,
@@ -82,13 +103,13 @@ function OpenDialog({
     if (!open) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
-    const previouslyHidden = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][data-dialog-layer]'))
+    const root = document.getElementById("root");
+    const background = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][data-dialog-layer]'))
       .filter((candidate) => candidate !== dialog && Number(candidate.dataset.dialogLayer) < dialogLayer)
-      .map((candidate) => ({ element: candidate, inert: candidate.inert, ariaHidden: candidate.getAttribute("aria-hidden") }));
-    previouslyHidden.forEach(({ element }) => {
-      element.inert = true;
-      element.setAttribute("aria-hidden", "true");
-    });
+      .filter(candidate => !candidate.contains(dialog));
+    if (root && !root.contains(dialog)) background.push(root);
+    if (background.some(element => element.contains(previousFocus))) dialog?.focus({ preventScroll: true });
+    const restoreBackground = background.map(hideBackground);
     const available = (element: HTMLElement) => {
       if (!element.isConnected || !dialog?.contains(element) || element.matches(":disabled")) return false;
       if (element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
@@ -147,11 +168,7 @@ function OpenDialog({
     return () => {
       window.cancelAnimationFrame(frame);
       document.removeEventListener("keydown", handleKeyDown, true);
-      previouslyHidden.forEach(({ element, inert, ariaHidden }) => {
-        element.inert = inert;
-        if (ariaHidden === null) element.removeAttribute("aria-hidden");
-        else element.setAttribute("aria-hidden", ariaHidden);
-      });
+      restoreBackground.forEach(restore => restore());
       const resolveReturnTarget = () => previousFocus?.isConnected && previousFocus !== document.body
         ? previousFocus
         : returnFocusFallbackRef.current?.();
@@ -164,6 +181,15 @@ function OpenDialog({
   }, [dialogLayer, initialFocusRef, open]);
 
   if (!open) return null;
+
+  if (surfaceOnly) return createPortal(
+    <div ref={dialogRef} className={className} role="dialog" aria-modal="true"
+      aria-label={ariaLabel} data-dialog-layer={dialogLayer} tabIndex={-1}>
+      {children}
+      <NotificationDialogHost layer={dialogLayer} />
+    </div>,
+    document.body,
+  );
 
   const resolvedClassName = ["modal-card", className, size && `dialog-size-${size}`, fitContent && "dialog-fit-content", `dialog-scroll-${scrollMode}`].filter(Boolean).join(" ");
   const titleNode = title ? <h2 id={resolvedTitleId}>{title}</h2> : null;

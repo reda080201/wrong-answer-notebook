@@ -13,6 +13,20 @@ export interface ExamCorrection {
   correctedAt: string;
 }
 
+export function applyExamCorrectionsToSessions(sessions: ExamSession[], corrections: ExamCorrection[]): ExamSession[] {
+  if (!corrections.length) return sessions;
+  const bySession = new Map<string, ExamCorrection[]>();
+  for (const item of corrections) {
+    const group = bySession.get(item.sessionId);
+    if (group) group.push(item);
+    else bySession.set(item.sessionId, [item]);
+  }
+  return sessions.map(session => {
+    const applicable = bySession.get(session.id);
+    return applicable ? applyExamCorrections(session, applicable) : session;
+  });
+}
+
 export function applyExamCorrections(session: ExamSession, corrections: ExamCorrection[]): ExamSession {
   if (session.status !== "submitted" || !session.score) return session;
   const applicable = corrections.filter(item => item.sessionId === session.id && item.submittedVersion === session.updatedAt);

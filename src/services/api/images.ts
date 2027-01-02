@@ -130,12 +130,15 @@ function fileToDataUrl(file: Blob): Promise<string> {
 }
 
 export async function getImageUrl(filename: string): Promise<string> {
-  discardExpiredFileUrls();
   const cached = imageUrlCache.get(filename);
   if (cached) {
-    imageUrlCache.delete(filename);
-    imageUrlCache.set(filename, { ...cached, lastUsed: Date.now() });
-    return cached.url;
+    const now = Date.now();
+    if (cached.url.startsWith("blob:") || cached.lastUsed > now - FILE_URL_EXPIRY) {
+      imageUrlCache.delete(filename);
+      imageUrlCache.set(filename, { ...cached, lastUsed: now });
+      return cached.url;
+    }
+    forgetImageUrl(filename);
   }
   const pending = imageRequests.get(filename);
   if (pending) return pending;

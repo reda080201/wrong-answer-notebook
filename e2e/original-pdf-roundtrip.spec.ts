@@ -155,3 +155,33 @@ test("preserves two same-name PDF originals through import, download and backup 
   await assertDownload(dialog, 1);
   testInfo.annotations.push({ type: "verified SHA-256", description: hashes.map((hash, i) => `${hash} (${originals[i].length} bytes)`).join(", ") });
 });
+
+test("repeated PDF rasterization releases its workers", async ({ page, context }) => {
+  await seedBrowserStorage(page, []);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const session = await context.newCDPSession(page);
+  const workerCount = page.workers().length;
+  const heap = async () => {
+    await session.send("HeapProfiler.collectGarbage");
+    return (await session.send("Runtime.getHeapUsage")).usedSize;
+  };
+  const bytes = pdf("stress", 0, 1).toString("base64");
+  const rasterize = (cycles: number) => page.evaluate(async ({ cycles, bytes }) => {
+    const { rasterizeVisualImportFile } = await import("/src/utils/visualImportFiles.ts");
+    const file = new File([Uint8Array.from(atob(bytes), char => char.charCodeAt(0))], "stress.pdf", { type: "application/pdf" });
+    for (let i = 0; i < cycles; i++) {
+      const pages = await rasterizeVisualImportFile(file);
+      if (pages.length !== 1) throw new Error("Expected one rasterized page");
+    }
+  }, { cycles, bytes });
+  try {
+    await rasterize(1);
+    const before = await heap();
+    await rasterize(50);
+    await expect.poll(() => page.workers().length).toBe(workerCount);
+    const after = await heap();
+    console.log(JSON.stringify({ pdfCycles: 50, rendererHeapBefore: before, rendererHeapAfter: after }));
+  } finally {
+    await session.detach();
+  }
+});

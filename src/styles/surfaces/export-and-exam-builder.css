@@ -29,6 +29,6 @@
 .generated-exam-list > header { display: flex; justify-content: space-between; align-items: center; padding-right: 2rem; }
 .generated-exam-list > header h2 { margin: .15rem 0; }
 .generated-exam-list > div { display: grid; gap: .6rem; }
-.exam-session-overlay--generated { position: fixed; z-index: 90; inset: 0; overflow: auto; padding: 1rem; background: var(--app-bg); }
+.exam-session-overlay--generated { position: fixed; z-index: var(--z-study-overlay); inset: 0; overflow: auto; padding: 1rem; background: var(--app-bg); }
 @media (max-width: 768px) { .exam-builder-presets, .exam-builder-grid { grid-template-columns: 1fr; } .exam-builder-question-list li, .generated-exam-list article { flex-direction: column; } }
 /* Import workspace */

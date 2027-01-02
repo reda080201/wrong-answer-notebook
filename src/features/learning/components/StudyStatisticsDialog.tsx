@@ -1,5 +1,5 @@
 import { loadExamCorrections } from "../../../services/api/examCorrections";
-import { applyExamCorrections } from "../../exam/services/examCorrections";
+import { applyExamCorrectionsToSessions } from "../../exam/services/examCorrections";
 import { useEffect, useMemo, useState } from "react";
 import { getStorageBackend } from "../../../services/storageBackend";
 import { loadExamSessions } from "../../../services/api/examStorage";
@@ -18,7 +18,7 @@ export default function StudyStatisticsDialog({ onClose }: { onClose(): void }) 
     const backend = getStorageBackend();
     void Promise.all([loadExamSessions(), backend.loadReviewSessions?.() ?? Promise.resolve([]), loadExamCorrections()])
       .then(([exams, reviews, corrections]) => {
-        if (active) setState({ data: [exams.map(exam => applyExamCorrections(exam, corrections)), reviews] });
+        if (active) setState({ data: [applyExamCorrectionsToSessions(exams, corrections), reviews] });
       })
       .catch(error => { if (active) setState({ error: String(error) }); });
     return () => { active = false; };

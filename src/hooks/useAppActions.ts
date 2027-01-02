@@ -1,8 +1,6 @@
 import { useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { isTauri } from "@tauri-apps/api/core";
-import { loadImportWorkspaceDraft, saveImportWorkspaceDraft } from "../features/import-workspace/hooks/useImportWorkspaceAutosave";
-import { importEntryDigest, validatePlannedIds } from "../features/import-workspace/services/importCommitProof";
 import {
   deleteImage,
   rewriteImportAssetReferences,
@@ -27,7 +25,6 @@ import type {
   Subject,
   WrongAnswerEntry,
 } from "../types";
-import { findDuplicateEntries } from "../utils/duplicates";
 import { getEntryTitle, normalizeEntry } from "../utils/entry";
 import type { GptSolutionApplyMode } from "../utils/gptSolution";
 import { resolveSheetGroupId } from "../utils/sheetGroup";
@@ -257,6 +254,7 @@ export function useAppActions({
             }
           : undefined,
     };
+    const { findDuplicateEntries } = await import("../utils/duplicates");
     let duplicates = findDuplicateEntries(entries, preparedData, editingEntry?.id, 3);
     if (readFormCandidates) {
       duplicates = [];
@@ -593,6 +591,11 @@ export function useAppActions({
   ) => {
     if (maintenanceRef.current || restoreReloadPending) throw new Error("백업·복원 또는 재로딩이 끝난 뒤 가져오기를 저장해 주세요.");
     if (!importedEntries.length) return [];
+    const [{ loadImportWorkspaceDraft, saveImportWorkspaceDraft }, { importEntryDigest, validatePlannedIds }, { prepareImportedEntry }] = await Promise.all([
+      import("../features/import-workspace/hooks/useImportWorkspaceAutosave"),
+      import("../features/import-workspace/services/importCommitProof"),
+      import("../features/import-workspace/services/prepareImportedEntry"),
+    ]);
     const commitDraft = plannedIds ? await loadImportWorkspaceDraft() : null;
     if (plannedIds && (!commitDraft?.commitAttempt || JSON.stringify(commitDraft.commitAttempt.entryIds) !== JSON.stringify(plannedIds))) throw new Error("고정 ID에 대응하는 확정 기록을 찾을 수 없습니다.");
     const receipt = commitDraft?.commitAttempt;
@@ -615,63 +618,7 @@ export function useAppActions({
       sourceToSaved = importedAssets.sourceToSaved;
     }
     try {
-      let forms = receipt?.preparedEntries ?? importedEntries.map((rawImported): EntryFormData => {
-      const imported = rewriteImportAssetReferences(rawImported, sourceToSaved);
-      const entryKind: EntryKind =
-        imported.entryKind === "wrong_answer" ||
-        imported.entryKind === "problem_sheet" ||
-        imported.entryKind === "concept" ||
-        imported.entryKind === "lecture"
-          ? imported.entryKind
-          : "concept";
-      const subject: Subject =
-        imported.subject && SUBJECTS.includes(imported.subject as Subject)
-          ? (imported.subject as Subject)
-          : "기타";
-      return {
-        subject,
-        title: imported.title?.trim() || (
-          entryKind === "lecture"
-            ? "특강자료"
-            : entryKind === "concept"
-              ? "개념"
-              : "가져온 문제"
-        ),
-        question: imported.question ?? "",
-        questionImages: imported.questionImages ?? [],
-        sourcePageImages: imported.sourcePageImages ?? [],
-        originalDocuments: imported.originalDocuments,
-        questionSourceCrops: imported.questionSourceCrops,
-        questionSolutionHotspots: imported.questionSolutionHotspots,
-        entryKind,
-        difficult: imported.difficult ?? false,
-        difficulty: imported.difficulty ?? "none",
-        difficultyScore: imported.difficultyScore,
-        annotations: imported.annotations ?? [],
-        myAnswer: imported.myAnswer ?? "",
-        correctAnswer: imported.correctAnswer ?? "",
-        explanationParts: imported.explanationParts ?? [],
-        memo: imported.memo ?? "",
-        tags: imported.tags ?? [],
-        answerKey: imported.answerKey ?? [],
-        figures: imported.figures ?? [],
-        questionContentSegments: imported.questionContentSegments,
-        questionMeta: imported.questionMeta ?? [],
-        structuredQuestions: imported.structuredQuestions,
-        sheetGroup: imported.sheetGroup,
-        importAudit: imported.importAudit,
-        rejectedNotes: imported.rejectedNotes ?? [],
-        rejectedNotesMode: imported.rejectedNotesMode,
-        mistakeAnalysis: imported.mistakeAnalysis ?? { causes: [] },
-        review: imported.review,
-        mastered: imported.mastered ?? false,
-        learningBlocks: imported.learningBlocks ?? [],
-        sourceType: imported.sourceType,
-        linkedEntryIds: imported.linkedEntryIds ?? [],
-        concepts: imported.concepts ?? [],
-        checklist: imported.checklist ?? [],
-      };
-      });
+      let forms = receipt?.preparedEntries ?? importedEntries.map(raw => prepareImportedEntry(rewriteImportAssetReferences(raw, sourceToSaved)));
       validatePlannedIds(forms, plannedIds);
       if (forms.some(form => form.originalDocuments?.length)) {
         const { readOriginal } = await import("../services/originalDocuments");
