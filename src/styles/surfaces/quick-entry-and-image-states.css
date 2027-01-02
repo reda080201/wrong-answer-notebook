@@ -29,6 +29,13 @@
   gap: 0.45rem;
 }
 
+.quick-concept-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font: var(--type-meta);
+}
+
 .quick-concept-fields input {
   min-width: 0;
   width: 100%;
@@ -41,7 +48,6 @@
 }
 
 .quick-concept-fields input:focus {
-  outline: none;
   border-color: var(--accent);
 }
 

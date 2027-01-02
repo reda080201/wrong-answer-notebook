@@ -58,7 +58,6 @@
 
 /* Short viewports reserve the available height for the question itself. */
 @media (max-height: 900px) {
-  .detail-toolbar--problem-sheet .problem-sheet-secondary-controls { display: none; }
   .detail-content--problem-sheet, .problem-sheet-content { min-height: 60dvh; }
 }
 /* Wrap commands according to the available detail width, including resized panes. */

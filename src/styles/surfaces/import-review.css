@@ -335,22 +335,22 @@
 }
 
 .import-validation-section--blocking {
-  border: 1px solid #d14343;
-  background: #fff1f1;
-  color: #7a1f1f;
+  border: 1px solid var(--status-error-border);
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
 }
 
 .import-validation-section--confirmable {
-  border: 1px solid rgba(245, 166, 35, 0.5);
-  background: rgba(245, 166, 35, 0.12);
-  color: #6c4a00;
+  border: 1px solid var(--state-warning-border);
+  background: var(--state-warning-bg);
+  color: var(--state-warning-text);
 }
 
 .import-format-warning {
   padding: 0.65rem 0.75rem;
-  border: 1px solid rgba(245, 166, 35, 0.45);
+  border: 1px solid var(--state-warning-border);
   border-radius: 8px;
-  background: rgba(245, 166, 35, 0.12);
+  background: var(--state-warning-bg);
   color: var(--state-warning-text);
   font-size: 0.82rem;
   line-height: 1.5;
@@ -360,17 +360,17 @@
   display: grid;
   gap: 8px;
   padding: 14px 16px;
-  border: 1px solid #d8a62b;
+  border: 1px solid var(--state-warning-border);
   border-left-width: 5px;
   border-radius: 6px;
-  background: #fff9e8;
-  color: #5f4500;
+  background: var(--state-warning-bg);
+  color: var(--state-warning-text);
 }
 
 .import-audit-summary--danger {
-  border-color: #d14343;
-  background: #fff1f1;
-  color: #7a1f1f;
+  border-color: var(--status-error-border);
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
 }
 
 .import-audit-summary p,
@@ -384,8 +384,8 @@
   margin-left: 8px;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(37, 99, 235, 0.12);
-  color: #1d4ed8;
+  background: var(--surface-selected);
+  color: var(--accent-ink);
   font-size: 0.74rem;
   font-weight: 700;
 }

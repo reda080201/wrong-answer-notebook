@@ -269,7 +269,7 @@
 .entry-file-row__favorite { display: inline-grid; width: 32px; height: 32px; place-items: center; border: 0; background: transparent; color: var(--text-muted); }
 .entry-file-row__favorite[aria-pressed="true"] { color: var(--accent-strong); }
 .entry-file-row__menu { justify-self: center; }
-.entry-file-row__error { position: absolute; right: 76px; bottom: -18px; z-index: 2; color: var(--status-error-text); font-size: 0.6875rem; }
+.entry-file-row__error { grid-column: 1 / -1; padding: 4px 12px 8px; color: var(--status-error-text); font: var(--type-meta); overflow-wrap: anywhere; }
 @media (max-width: 1100px) { .entry-file-row__main { grid-template-columns: 22px minmax(0, 1fr) 68px 32px; } .entry-file-row__main .entry-file-row__meta:nth-last-of-type(2) { display: none; } }
 @container (max-width: 360px) { .entry-file-row__main { grid-template-columns: 22px minmax(0, 1fr); } .entry-file-row__main .entry-file-row__meta { display: none; } }
 .settings-study-subnav { display: flex; gap: 4px; margin-bottom: var(--space-4); border-bottom: 1px solid var(--border); }

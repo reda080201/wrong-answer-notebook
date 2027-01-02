@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlightTextSegments, parseSearchQuery, rankSearchCandidates } from "./search";
+import { createSearchPredicate, highlightTextSegments, parseSearchQuery, rankSearchCandidates } from "./search";
 
 describe("shared search", () => {
   const candidates = [
@@ -12,6 +12,14 @@ describe("shared search", () => {
     expect(rankSearchCandidates(candidates, "ㅁㅂ").map((item) => item.id)).toEqual(["a"]);
     expect(rankSearchCandidates(candidates, "unit:미분 OR unit:경우").map((item) => item.id)).toEqual(["a", "b"]);
   });
+  it.each(["ㅁㅂ", "수학 ㅁㅂ", 'subject:수학 "미분의 극값"', "unit:미분 OR unit:경우", "unit:ㅁㅂ", "subject:", "행렬"])(
+    "matches the ranked search results for %s",
+    (query) => {
+      const filtered = candidates.filter(createSearchPredicate(parseSearchQuery(query))).map(item => item.id);
+      expect(filtered.sort()).toEqual(rankSearchCandidates(candidates, query).map(item => item.id).sort());
+    },
+  );
+
   it("returns safe text segments without injecting markup", () => {
     expect(highlightTextSegments("<b>미분</b>", "미분")).toEqual([
       { value: "<b>", highlighted: false }, { value: "미분", highlighted: true }, { value: "</b>", highlighted: false },

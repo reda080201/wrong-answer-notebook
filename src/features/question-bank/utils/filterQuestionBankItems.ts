@@ -1,5 +1,5 @@
 import type { QuestionBankFilters, QuestionBankItem } from "../model/questionBankTypes";
-import { parseSearchQuery, rankSearchCandidates, type SearchCandidate } from "../../../utils/search";
+import { createSearchPredicate, parseSearchQuery, type SearchCandidate } from "../../../utils/search";
 
 function matchesStructuredFilters(item: QuestionBankItem, filters: QuestionBankFilters): boolean {
   const classification = item.classification;
@@ -45,7 +45,6 @@ export function filterQuestionBankItems(items: QuestionBankItem[], filters: Ques
   const search = filters.search.trim();
   if (!search) return candidates;
   if (indexedIds) return candidates.filter((item) => indexedIds.has(item.id));
-  const query = parseSearchQuery(search);
-  const matchedSearchIds = new Set(rankSearchCandidates(candidates.map(questionBankSearchCandidate), query).map((item) => item.id));
-  return candidates.filter((item) => matchedSearchIds.has(item.id));
+  const matches = createSearchPredicate(parseSearchQuery(search));
+  return candidates.filter(item => matches(questionBankSearchCandidate(item)));
 }

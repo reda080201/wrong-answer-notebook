@@ -100,3 +100,30 @@ test("saving an entry reports validation and successful persistence", async ({ p
   await expect(page.getByRole("region", { name: "알림" }).getByRole("status")).toContainText("자료를 저장했습니다.");
   await expect(page.locator(".entry-list")).toContainText("접근성 저장 검사");
 });
+
+test("real exam isolates background, keeps the answer field inside its cell and restores the app", async ({ page }) => {
+  await seedBrowserStorage(page);
+  await page.goto("/");
+  await openSyntheticSheet(page);
+  await page.getByRole("button", { name: "실전 모드", exact: true }).click();
+  await page.getByRole("button", { name: "실전 모드 시작", exact: true }).click();
+  const exam = page.getByRole("dialog", { name: "실전 시험", exact: true });
+  const root = page.locator("#root");
+  await expect(exam).toHaveAttribute("aria-modal", "true");
+  await expect(root).toHaveJSProperty("inert", true);
+  await expect(root).toHaveAttribute("aria-hidden", "true");
+  await expect.poll(() => exam.evaluate(node => node.contains(document.activeElement))).toBe(true);
+  const sheet = exam.getByRole("complementary", { name: "답안지" });
+  const field = sheet.getByLabel("2번 답안", { exact: true });
+  await expect(field).toBeVisible();
+  await expect(sheet.locator(".is-current .real-exam-answer-status-label").first()).toBeVisible();
+  await expect.poll(() => field.evaluate(node => {
+    const cell = node.closest(".real-exam-answer-item")!.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return box.left >= cell.left && box.right <= cell.right;
+  })).toBe(true);
+  await exam.getByRole("button", { name: "시험 닫기", exact: true }).click();
+  await expect(exam).toHaveCount(0);
+  await expect(root).toHaveJSProperty("inert", false);
+  await expect(root).not.toHaveAttribute("aria-hidden", "true");
+});

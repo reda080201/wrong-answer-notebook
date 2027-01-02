@@ -62,23 +62,6 @@
 .learning-hub-pages { display: flex; justify-content: center; align-items: center; gap: var(--space-2); padding-block: var(--space-2); font: 500 var(--type-control-compact); font-variant-numeric: tabular-nums; }
 .learning-hub-selected { min-width: 0; padding: 0 var(--space-5); }
 .learning-hub-selected .learning-hub-card { max-width: 880px; margin: 0 auto; }
-.learning-candidate-list { display: grid; gap: var(--space-2); }
-.learning-candidate-row { display: flex; gap: var(--space-3); padding: var(--space-3); border-bottom: 1px solid var(--border); background: transparent; }
-.learning-candidate-row span { display: grid; gap: var(--space-1); }
-.learning-candidate-row small { white-space: pre-wrap; }
-.learning-candidate-row em { color: var(--text-muted); font-size: 12px; font-style: normal; }
-.similar-question-links { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.similar-question-links header, .similar-question-links li, .similar-question-suggestions article { display: flex; align-items: center; gap: var(--space-2); justify-content: space-between; }
-.similar-question-links ul { display: grid; gap: var(--space-1); padding-left: var(--space-4); }
-.similar-question-suggestions { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
-.similar-question-suggestions article { padding: var(--space-2); background: var(--surface-soft); }
-.similar-question-suggestions article div { display: grid; gap: var(--space-1); flex: 1; min-width: 0; }
-.similar-question-suggestions span { color: var(--text-muted); font-size: 12px; }
-.concept-link-popover { width: min(420px, calc(100vw - var(--space-6))); max-height: min(560px, calc(100vh - var(--space-6))); overflow: auto; padding: var(--space-4); }
-.concept-link-popover header, .concept-link-popover footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.concept-link-popover footer button { border: 1px solid var(--border); background: var(--surface); padding: var(--space-2) var(--space-3); cursor: pointer; }
-.concept-link-popover section { margin-top: var(--space-3); }
-
 @media (max-width: 1100px) {
   .learning-hub-workspace { grid-template-columns: minmax(0, 1fr); }
   .learning-hub-outline { max-height: 240px; overflow: auto; border-right: 0; border-bottom: 1px solid var(--border); }

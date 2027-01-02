@@ -85,9 +85,13 @@
   line-height: 1.75;
 }
 
+.study-zoom-viewport:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: -3px;
+}
+
 .study-zoom-viewport {
   position: relative;
-  outline: none;
 }
 
 .study-zoom-content {

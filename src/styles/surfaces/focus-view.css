@@ -134,7 +134,7 @@
 .detail-panel--focus-expanded .sheet-study-panel {
   max-width: 860px;
   margin: 0 auto;
-  background: white;
+  background: var(--surface-primary);
 }
 
 .focus-study-hints {
@@ -164,7 +164,7 @@
 }
 
 .focus-study-hints header strong {
-  color: #1d4ed8;
+  color: var(--accent-ink);
   font-size: 0.92rem;
 }
 

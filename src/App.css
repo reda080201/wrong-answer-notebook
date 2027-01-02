@@ -22,10 +22,9 @@
 @import "./styles/surfaces/paper-and-solution-presentation.css";
 @import "./styles/surfaces/image-viewer-and-answer-editor.css";
 @import "./styles/surfaces/detail-and-export-actions.css";
-@import "./features/learning/learningHub.css";
+@import "./features/learning/learningLinks.css";
 @import "./styles/surfaces/exam-session-and-quick-settings.css";
 @import "./styles/surfaces/export-and-exam-builder.css";
-@import "./styles/surfaces/import-workspace.css";
 @import "./styles/ui-foundation.css";
 @import "./styles/library.css";
 @import "./styles/learning-hub-foundation.css";

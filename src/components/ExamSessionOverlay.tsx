@@ -1,7 +1,6 @@
 import type { ChatGptMcpPreferences, ExamPreferences, ExamSession } from "../types";
 import type { ExamSessionRecipe } from "../hooks/useExamSessionController";
 import { useEffect } from "react";
-import { createPortal } from "react-dom";
 import type { SettingsTab } from "./SettingsModal";
 import ExamSessionView from "../features/exam/components/ExamSessionView";
 import RealExamSessionView from "../features/exam/components/RealExamSessionView";
@@ -95,8 +94,10 @@ export default function ExamSessionOverlay({
     onStartReview={onStartReview}
   />;
 
-  const overlay = (
-    <div className={`exam-session-overlay${generated ? " exam-session-overlay--generated" : ""}${session.mode === "real" ? " exam-session-overlay--real" : ""}`}>
+  return (
+    <Dialog open surfaceOnly closeDisabled onClose={onClose}
+      ariaLabel={session.mode === "real" ? "실전 시험" : "연습 시험"}
+      className={`exam-session-overlay${generated ? " exam-session-overlay--generated" : ""}${session.mode === "real" ? " exam-session-overlay--real" : ""}`}>
       {saveError && session.mode !== "real" && (
         <div className="exam-session-save-error" role="alert">
           <span>진행 상태 저장 실패: {saveError}</span>
@@ -104,7 +105,6 @@ export default function ExamSessionOverlay({
         </div>
       )}
       {content}
-    </div>
+    </Dialog>
   );
-  return createPortal(overlay, document.body);
 }

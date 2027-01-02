@@ -85,6 +85,7 @@ function KeyedStudyZoomViewport({ storageKey, children, dockControls }: StudyZoo
   return (
     <div
       className="study-zoom-viewport"
+      role="region"
       tabIndex={0}
       ref={viewportRef}
       onKeyDown={(event) => {

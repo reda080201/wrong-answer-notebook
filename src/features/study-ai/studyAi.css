@@ -20,6 +20,7 @@
 
 
 /* Blocking dialogs own focus and pointer input; keep the chat state behind them. */
+body:has(.exam-session-overlay) > .study-ai-panel,
 body:has([role="dialog"][data-dialog-layer]):not(:has(.app-dialog-card)) > .study-ai-panel {
     visibility: hidden;
     pointer-events: none;
@@ -194,7 +195,7 @@ body:has(.question-theater[aria-modal="true"], [role="dialog"][data-dialog-layer
 @media (pointer: coarse) {
   .study-ai-launcher,
   .study-ai-panel .ai-chat-compose button,
-  .study-ai-panel button[aria-label="AI 대화 닫기"] {
+  .study-ai-panel button.study-ai-close {
     min-inline-size: var(--control-height-touch);
     min-block-size: var(--control-height-touch);
   }

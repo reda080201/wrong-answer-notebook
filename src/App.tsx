@@ -1,4 +1,4 @@
-import { applyExamCorrections, type ExamCorrection } from "./features/exam/services/examCorrections";
+import { applyExamCorrections, applyExamCorrectionsToSessions, type ExamCorrection } from "./features/exam/services/examCorrections";
 import { loadExamCorrections } from "./services/api/examCorrections";
 import { readRecentStudyPosition, type RecentStudyPosition } from "./utils/recentStudyPosition";
 import { useQuestionRenderPersistence } from "./features/entries/hooks/useQuestionRenderPersistence";
@@ -285,7 +285,7 @@ function AppContent() {
   } = examWorkspace;
 
   const [examCorrections, setExamCorrections] = useState<ExamCorrection[]>([]);
-  const savedExamSessions = useMemo(() => originalExamSessions.map(session => applyExamCorrections(session, examCorrections)), [originalExamSessions, examCorrections]);
+  const savedExamSessions = useMemo(() => applyExamCorrectionsToSessions(originalExamSessions, examCorrections), [originalExamSessions, examCorrections]);
   const [examCorrectionError, setExamCorrectionError] = useState("");
   const refreshExamCorrections = useCallback(async () => {
     try {
@@ -678,7 +678,7 @@ function AppContent() {
     }
     if (!workspaceRequested && typeof intent !== "string") {
       void loadScopedReview(intent.review, subjectFilter).then(startScopedReview).catch(error =>
-        confirm({ title: "복습을 열지 못했습니다", message: String(error) }));
+        confirm({ title: "복습을 열지 못했습니다", message: "복습할 문항을 불러오지 못했습니다. 목록을 새로 고친 뒤 다시 시도해 주세요.", errorDetails: String(error) }));
       return;
     }
     if (selectedId || intent === "builder" || intent === "generated" || typeof intent !== "string") setExamDataRequested(true);
@@ -829,7 +829,7 @@ function AppContent() {
         scopedWork.setEntry(entry);
       }
     } catch (cause) {
-      await confirm({ title: "자료를 열지 못했습니다", message: String(cause) });
+      await confirm({ title: "자료를 열지 못했습니다", message: "자료가 목록에 남아 있는지 확인하고 다시 시도해 주세요.", errorDetails: String(cause) });
     }
   };
 
@@ -891,7 +891,7 @@ function AppContent() {
         setReadingResume(current => ({ position, requestId: (current?.requestId ?? 0) + 1 }));
       }
     } catch (error) {
-      await confirm({ title: "최근 학습을 열지 못했습니다", message: String(error) });
+      await confirm({ title: "최근 학습을 열지 못했습니다", message: "저장된 위치로 이동할 수 없습니다. 자료 목록에서 해당 문제지를 다시 열어 주세요.", errorDetails: String(error) });
     }
   };
   const questionBankSidebar = useMemo(() => {
@@ -976,7 +976,7 @@ function AppContent() {
       if (!entry && storageBackendKind === "tauri" && !workspaceRequested) {
         try { entry = await readScopedEntry(source.sourceEntryId) ?? undefined; }
         catch (error) {
-          await confirm({ title: "원본을 열 수 없습니다", message: String(error) });
+          await confirm({ title: "원본을 열 수 없습니다", message: "연결된 원본 파일이 있는지 확인하고 다시 시도해 주세요.", errorDetails: String(error) });
           return;
         }
       }
@@ -1033,7 +1033,11 @@ function AppContent() {
           </div>
         )}
         {error && <ErrorNotice message={error} onRetry={() => void refresh()} onDismiss={clearError} />}
-        {examCorrectionError && <p role="alert">{examCorrectionError}</p>}
+        {examCorrectionError && <div role="alert">
+          <p>정답 수정 기록을 불러오지 못해 채점 결과가 다를 수 있습니다.</p>
+          <button type="button" onClick={() => void refreshExamCorrections()}>다시 시도</button>
+          <details><summary>오류 상세 보기</summary><p>{examCorrectionError}</p></details>
+        </div>}
         {examSessionsLoadError && (
           <ErrorNotice
             message={examSessionsLoadError}
@@ -1143,7 +1147,7 @@ function AppContent() {
                   if (!entry) throw new Error("학습 후보 시험지를 찾을 수 없습니다.");
                   setScopedLearningCandidate(entry);
                   setLearningCandidateEntryId(id);
-                }).catch(error => confirm({ title: "학습 후보를 열지 못했습니다", message: String(error) }));
+                }).catch(error => confirm({ title: "학습 후보를 열지 못했습니다", message: "학습 후보 목록을 새로 고친 뒤 문항을 다시 선택해 주세요.", errorDetails: String(error) }));
               }}
               aiProviderStatus={aiProviderStatus}
               onOpenAiSettings={() => openSettings("gpt-mcp")}

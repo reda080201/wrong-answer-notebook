@@ -4,6 +4,30 @@ import type { ReactNode } from "react";
 import Dialog from "./Dialog";
 
 describe("Dialog", () => {
+  it("keeps the app hidden until the last modal closes and restores the opener", () => {
+    const root = document.createElement("div");
+    root.id = "root";
+    root.setAttribute("aria-hidden", "false");
+    const opener = document.createElement("button");
+    root.append(opener);
+    document.body.append(root);
+    opener.focus();
+    const exam = render(<Dialog open surfaceOnly closeDisabled ariaLabel="시험" onClose={vi.fn()}><button>제출</button></Dialog>);
+    const surface = screen.getByRole("dialog", { name: "시험" });
+    expect(surface).toHaveAttribute("aria-modal", "true");
+    expect(root.inert).toBe(true);
+    const nested = render(<Dialog open title="확인" onClose={vi.fn()}>내용</Dialog>);
+    expect(surface.inert).toBe(true);
+    nested.unmount();
+    expect(root).toHaveAttribute("aria-hidden", "true");
+    expect(surface.inert).toBeFalsy();
+    exam.unmount();
+    expect(root.inert).toBeFalsy();
+    expect(root).toHaveAttribute("aria-hidden", "false");
+    expect(opener).toHaveFocus();
+    root.remove();
+  });
+
   it("moves focus inside, traps Tab, closes with Escape, and restores focus", async () => {
     const onClose = vi.fn();
     const opener = document.createElement("button");

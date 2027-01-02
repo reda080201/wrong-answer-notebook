@@ -108,25 +108,25 @@ export default function QuestionBankView({ entries, projectedItems, availability
     return sortQuestionBankItems(matches, sort);
   }, [items, appliedFilterSnapshot, indexedIds, sort, subjectFilter, viewMode]);
   const visibleItems = useMemo(() => filtered.slice(0, visibleLimit), [filtered, visibleLimit]);
-  const picked = useMemo(() => pickedIds.map((id) => filtered.find((item) => item.id === id)).filter((item): item is QuestionBankItem => Boolean(item)), [filtered, pickedIds]);
+  const filteredById = useMemo(() => new Map(filtered.map(item => [item.id, item])), [filtered]);
+  const picked = useMemo(() => pickedIds.flatMap(id => {
+    const item = filteredById.get(id);
+    return item ? [item] : [];
+  }), [filteredById, pickedIds]);
   const [previousResults, setPreviousResults] = useState<QuestionBankItem[]>();
   if (!indexedSearchPending && filtered !== previousResults) {
     setPreviousResults(filtered);
     if (!narrowViewport) {
-      setSelectedItemId((current) => current && filtered.some((item) => item.id === current) ? current : (filtered[0]?.id ?? null));
+      setSelectedItemId((current) => current && filteredById.has(current) ? current : (filtered[0]?.id ?? null));
     }
   }
   const inspectQuestion = useCallback((item: QuestionBankItem) => {
     setSelectedItemId(item.id);
     if (narrowViewport) setNarrowDetailId(item.id);
   }, [narrowViewport]);
-  const narrowDetailItem = narrowViewport ? filtered.find(item => item.id === narrowDetailId) ?? null : null;
-  const detailItem = useMemo(() => filtered.find((item) => item.id === selectedItemId) ?? null, [filtered, selectedItemId]);
-  const groups = useMemo(() => groupQuestionBankItems(filtered, viewMode), [filtered, viewMode]);
-  const groupedItems = useMemo(() => {
-    const visibleIds = new Set(visibleItems.map(item => item.id));
-    return groups.map(group => ({ ...group, items: group.items.filter(item => visibleIds.has(item.id)) })).filter(group => group.items.length > 0);
-  }, [groups, visibleItems]);
+  const narrowDetailItem = narrowViewport ? (narrowDetailId ? filteredById.get(narrowDetailId) : undefined) ?? null : null;
+  const detailItem = (selectedItemId ? filteredById.get(selectedItemId) : undefined) ?? null;
+  const groupedItems = useMemo(() => visibleItems.length ? groupQuestionBankItems(visibleItems, viewMode) : [], [visibleItems, viewMode]);
   useEffect(() => {
     filtersRef.current = filters;
     sortRef.current = sort;

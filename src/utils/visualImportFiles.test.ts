@@ -44,7 +44,7 @@ it("renders 13 pages in paged import mode and retains raster evidence even when 
     },
     render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }), cleanup,
   });
-  mocks.getDocument.mockReturnValue({promise:Promise.resolve({numPages:13,getPage,destroy:async () => undefined})});
+  mocks.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 13, getPage }), destroy: async () => undefined });
   vi.spyOn(HTMLCanvasElement.prototype,"getContext").mockReturnValue({} as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype,"toBlob").mockImplementation(callback => callback(new Blob(["fixture"], {type:"image/png"})));
   const file = {name:"test.pdf",type:"application/pdf",arrayBuffer:async () => new ArrayBuffer(0)} as File;
@@ -54,4 +54,18 @@ it("renders 13 pages in paged import mode and retains raster evidence even when 
   expect(onPdfText).toHaveBeenNthCalledWith(7,7,[]);
   expect(onPdfText).toHaveBeenNthCalledWith(13,13,[{text:"13. 수학",x:0.1,y:0.12}]);
   expect(cleanup).toHaveBeenCalledTimes(13);
+});
+
+it("destroys the worker when cancelled during page retrieval", async () => {
+  const controller = new AbortController();
+  let rejectPage: (error: Error) => void = () => undefined;
+  const destroy = vi.fn(async () => rejectPage(new Error("worker terminated")));
+  const getPage = () => new Promise((_, reject) => {
+    rejectPage = reject;
+    controller.abort();
+  });
+  mocks.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 1, getPage }), destroy });
+  const input = { name: "fixture.pdf", type: "application/pdf", arrayBuffer: async () => new ArrayBuffer(0) } as File;
+  await expect(rasterizeVisualImportFile(input, { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+  expect(destroy).toHaveBeenCalledOnce();
 });

@@ -68,6 +68,21 @@ export function initials(value: string): string {
   }).join("");
 }
 
+const searchableFields = ["title", "body", "subject", "unit", "source", "tag", "metadata"] as const;
+
+export function createSearchPredicate(query: SearchQuery): (candidate: SearchCandidate) => boolean {
+  const groups = query.groups.map(group => group.map(term => {
+    const needle = term.value.toLocaleLowerCase("ko-KR");
+    // An initials match can contain other characters after a Korean onset.
+    const useInitials = !term.field && /[ㄱ-ㅎ]/u.test(needle);
+    return { needle, useInitials, fields: term.field ? [term.field] : searchableFields };
+  }));
+  return candidate => groups.length === 0 || groups.some(group => group.every(({ needle, useInitials, fields }) =>
+    fields.some(field => values(candidate.fields[field]).some(raw =>
+      raw.toLocaleLowerCase("ko-KR").includes(needle)
+      || (useInitials && initials(raw).toLocaleLowerCase("ko-KR").includes(needle))))));
+}
+
 function values(value: string | string[] | undefined): string[] { return value === undefined ? [] : Array.isArray(value) ? value : [value]; }
 
 function matchesTerm(candidate: SearchCandidate, term: SearchTerm): { matched: boolean; score: number } {

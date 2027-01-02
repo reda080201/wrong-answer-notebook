@@ -577,7 +577,6 @@ pub(crate) fn page_filtered(
         }
         if !alternatives.is_empty() { search.push_str(&format!(" AND ({})", alternatives.join(" OR "))); }
         let values = arguments.iter().map(|value| value.as_str());
-        let total = tx.query_row(&format!("SELECT count(*){search}"), params_from_iter(values.clone()), |row| row.get(0)).map_err(error)?;
         let review_order = format!("{scheduled_review} DESC, julianday(CASE WHEN r.entry_kind='wrong_answer' THEN json_extract(f.data,'$.noteDue') ELSE json_extract(f.data,'$.due') END) ASC NULLS LAST,");
         let order = if filters.sample { "random()," } else { match filters.sort.as_deref() {
             Some("difficulty") => "json_extract(f.data,'$.difficulty') DESC,",
@@ -586,13 +585,21 @@ pub(crate) fn page_filtered(
             Some("review_due") => &review_order,
             _ => "",
         }};
+        let limit = limit.clamp(1, 100);
+        let offset = offset.min(i64::MAX as usize);
         let mut result = tx.prepare(&format!("SELECT r.id,r.entry_kind,q.title,q.subject,q.number,substr(q.body,1,240){search}
-             ORDER BY {order} json_extract(r.summary,'$.updatedAt') DESC,r.ordinal,q.position LIMIT {} OFFSET {}", limit.clamp(1,100), offset.min(total))).map_err(error)?;
-        let items = result.query_map(params_from_iter(values), |row| Ok(QuestionRow {
+             ORDER BY {order} json_extract(r.summary,'$.updatedAt') DESC,r.ordinal,q.position LIMIT {limit} OFFSET {offset}")).map_err(error)?;
+        let items = result.query_map(params_from_iter(values.clone()), |row| Ok(QuestionRow {
             entry_id: row.get(0)?, entry_kind: row.get(1)?, title: row.get(2)?, subject: row.get(3)?,
             number: row.get(4)?, excerpt: row.get(5)?,
         })).map_err(error)?.collect::<Result<Vec<_>,_>>().map_err(error)?;
         drop(result);
+        // A partial page proves the total unless the offset landed beyond the final row.
+        let total = if items.len() < limit && (offset == 0 || !items.is_empty()) {
+            offset + items.len()
+        } else {
+            tx.query_row(&format!("SELECT count(*){search}"), params_from_iter(values), |row| row.get(0)).map_err(error)?
+        };
         tx.commit().map_err(error)?;
         Ok(QuestionPage { items, total, counts, facets, revision, protected: false })
     })
@@ -722,6 +729,10 @@ mod tests {
         let next = page(&store, search(), None, 30, 30).unwrap();
         assert_eq!((next.total, next.items.len()), (34, 4));
         assert_eq!(next.items[0].entry_id, "sheet-30");
+        let past_end = page(&store, search(), None, 99, 30).unwrap();
+        assert_eq!((past_end.total, past_end.items.len()), (34, 0));
+        let only_page = page(&store, search(), None, 0, 100).unwrap();
+        assert_eq!((only_page.total, only_page.items.len()), (34, 34));
         assert_eq!(entry(&store, "sheet-30").unwrap().unwrap().id, "sheet-30");
         let short = |value: &str, field: Option<&str>| {
             vec![vec![Term {

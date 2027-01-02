@@ -94,24 +94,30 @@ export default function QuickConceptPanel({ subject, onCreate }: QuickConceptPan
         <span>짧게 적어두고 나중에 자세히 보강하세요.</span>
       </div>
       <div className="quick-concept-fields">
-        <input
-          aria-label="빠른 개념명"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="개념명"
-        />
-        <input
-          aria-label="빠른 개념 요약"
-          value={summary}
-          onChange={(event) => setSummary(event.target.value)}
-          placeholder="한 줄 요약"
-        />
-        <input
-          aria-label="빠른 개념 태그"
-          value={tags}
-          onChange={(event) => setTags(event.target.value)}
-          placeholder="태그, 쉼표로 구분"
-        />
+        <label>
+          빠른 개념명
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="개념명"
+          />
+        </label>
+        <label>
+          빠른 개념 요약
+          <input
+            value={summary}
+            onChange={(event) => setSummary(event.target.value)}
+            placeholder="한 줄 요약"
+          />
+        </label>
+        <label>
+          빠른 개념 태그
+          <input
+            value={tags}
+            onChange={(event) => setTags(event.target.value)}
+            placeholder="태그, 쉼표로 구분"
+          />
+        </label>
         <Button type="submit" variant="primary" disabled={!canCreate || saving}>
           {saving ? "추가 중..." : "추가"}
         </Button>

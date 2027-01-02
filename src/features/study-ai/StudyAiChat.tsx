@@ -635,7 +635,7 @@ export default function StudyAiChat({ entries, selectedEntryId, session, onSaveE
                 </button>
               </>
             )}
-            <button type="button" aria-label="AI 대화 닫기" title="닫기" onClick={close}>
+            <button type="button" className="study-ai-close" aria-label="AI 대화 닫기" title="닫기" onClick={close}>
               <X size={19} />
             </button>
           </header>
